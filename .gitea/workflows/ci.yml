@@ -28,3 +28,7 @@ jobs:
         run: |
           pnpm build
           node scripts/check-api-body-types.mjs
+      - name: 投影单源门禁（自 service 迁入，批六四六）
+        run: bash scripts/check-legacy-projection-paths.sh
+      - name: 会话 URL 单源门禁（自 service 迁入，批六四六）
+        run: bash scripts/check-session-url-single-source.sh
