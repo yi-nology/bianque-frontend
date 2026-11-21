@@ -90,3 +90,66 @@ describe('sessionStore 加载更早补页', () => {
     expect(s.eventsDropped).toBe(0);
   });
 });
+
+describe('sessionStore loadEarlierAll 终态自动补全（批647 F2）', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clearSelected();
+    useSessionStore.setState({ selectedId: 's1', earlierLoading: false, earlierExhausted: false });
+    mockedBefore.mockReset();
+  });
+
+  it('循环补页到判尽：多页历史全部落窗（长会话早期步骤观测还原）', async () => {
+    // 窗内已有尾部 1 页（id 2001..2500）；更早还有 3 页（1501..2000 / 1001..1500 / 501..1000），
+    // 第 4 页到会话起点只剩 2 条（id 1..2）→ 短页判尽
+    useSessionStore.setState({ events: Array.from({ length: 500 }, (_, i) => ev(i + 2001)) });
+    let page = 0;
+    mockedBefore.mockImplementation(async (_sid: string, _before: number) => {
+      page += 1;
+      const hi = 2001 - page * 500;
+      const n = page <= 3 ? 500 : 2;
+      return Array.from({ length: n }, (_, i) => ev(hi + i));
+    });
+    await useSessionStore.getState().loadEarlierAll();
+    const s = useSessionStore.getState();
+    expect(mockedBefore).toHaveBeenCalledTimes(4);
+    expect(s.events).toHaveLength(2002); // 500 窗内 + 3 满页 + 2 短页
+    expect(s.events[0].id).toBe(1); // 会话起点也进窗
+    expect(s.earlierExhausted).toBe(true);
+  });
+
+  it('页数上限：病理性超长会话不无限翻页', async () => {
+    useSessionStore.setState({ events: Array.from({ length: 500 }, (_, i) => ev(i + 999999)) });
+    let base = 900000; // 每页 500 条全新鲜帧（都带进展），永不短页
+    mockedBefore.mockImplementation(async () => {
+      const rows = Array.from({ length: 500 }, (_, i) => ev(base - i));
+      base -= 500;
+      return rows;
+    });
+    await useSessionStore.getState().loadEarlierAll(3);
+    expect(mockedBefore).toHaveBeenCalledTimes(3); // 恰好 3 页后止步
+    expect(useSessionStore.getState().earlierExhausted).toBe(false);
+  });
+
+  it('无进展守卫：补页失败（不判尽零新增）止步不空转', async () => {
+    useSessionStore.setState({ events: [ev(100)] });
+    mockedBefore.mockRejectedValue(new Error('network down'));
+    await useSessionStore.getState().loadEarlierAll(20);
+    expect(mockedBefore).toHaveBeenCalledTimes(1); // 失败一次即止步，不原地重试 20 次
+    expect(useSessionStore.getState().earlierExhausted).toBe(false);
+  });
+
+  it('切会话守卫：循环中途切走，不为新会话继续补页', async () => {
+    useSessionStore.setState({ events: [ev(200)] });
+    let calls = 0;
+    mockedBefore.mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) {
+        useSessionStore.getState().selectSession('s2'); // 第一页回包前切走
+        return [ev(100)];
+      }
+      return [ev(50)];
+    });
+    await useSessionStore.getState().loadEarlierAll(10);
+    expect(mockedBefore).toHaveBeenCalledTimes(1); // 第二轮检测 sid 不符即止
+  });
+});

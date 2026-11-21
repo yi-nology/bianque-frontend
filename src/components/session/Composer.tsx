@@ -711,9 +711,6 @@ export function Composer(props: {
                         停止
                       </Button>
                     </Tooltip>
-                    <Button size="small" danger icon={<PauseCircleOutlined />}>
-                      停止
-                    </Button>
                   </Popconfirm>
                   <Tooltip title={value.trim() ? '中断当前编排，立即以这条消息开新一轮（已完成环节的摘要会带入下一轮）' : '先输入内容，再接管并重启（用这条输入开新一轮）'}>
                     <Button size="small" type="primary" ghost disabled={!value.trim()} onClick={takeoverSend}>

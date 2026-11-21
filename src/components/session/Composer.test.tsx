@@ -241,6 +241,13 @@ describe('Composer 输入历史与字数提示（批三百，octop 对标）', (
 });
 
 describe('Composer Esc 中断快捷键（批次六百三十九，ZCode escapeStop 对标）', () => {
+  it('运行中只渲染一颗「停止」钮（批647 F3：批639 Tooltip 化时残留裸钮重复渲染）', () => {
+    const onStop = vi.fn();
+    const { r } = mount({ running: true, onStop });
+    const stops = Array.from(r.container.querySelectorAll('button')).filter((b) => (b.textContent ?? '').trim() === '停止');
+    expect(stops).toHaveLength(1);
+  });
+
   it('运行中+输入空+面板关 ⇒ Esc=停止编排', () => {
     const onStop = vi.fn();
     const { r } = mount({ running: true, onStop });

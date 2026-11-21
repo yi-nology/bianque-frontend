@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { clientId, notifyUnauthorized, token, TOKEN_CHANGED_EVENT } from '../api/client';
 import { getSessionSnapshot, listEventsBefore } from '../api/sessions';
 import { useSessionStore } from '../store/sessionStore';
+import { isTerminalStatus } from '../utils/sessionStatus';
 import { normalizeWireEvent } from '../utils/wireEvent';
 import type { WireEvent } from '../types/domain';
 
@@ -72,6 +73,7 @@ export function useSessionEvents(sessionID: string | null): void {
   //（只有换会话才清零），不整窗重放。
   const reconnectTick = useSessionStore((s) => s.reconnectTick);
   const hydrateSnapshot = useSessionStore((s) => s.hydrateSnapshot);
+  const loadEarlierAll = useSessionStore((s) => s.loadEarlierAll);
   const cursor = useRef(0);
   const lastSid = useRef<string | null>(null);
 
@@ -160,6 +162,13 @@ export function useSessionEvents(sessionID: string | null): void {
             for (const e of rows ?? []) applyEvent(e);
           } catch {
             /* 历史补页失败不阻断 SSE 续传（时间线退回 steps/报告兜底） */
+          }
+          // 批647（F2）：终态会话=纯回放、事件面有界 ⇒ 自动补页到判尽，否则长会话早期
+          // 步骤的 tool_call/tool_result 落在首窗之外，「执行过程」面板整面板消失
+          //（批642 实弹）。运行中会话不做：首屏轻载，后续事件由 SSE 实况流入。
+          // fire-and-forget：SSE 订阅不等补页（页面先渲染窗内内容，历史渐进点亮）。
+          if (isTerminalStatus(snap.session.status)) {
+            void loadEarlierAll().catch(() => {});
           }
         }
       } catch {

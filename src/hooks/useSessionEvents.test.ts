@@ -15,6 +15,7 @@ const applyEvent = vi.fn();
 const setConnected = vi.fn();
 const setReconnectCount = vi.fn();
 const hydrateSnapshot = vi.fn();
+const loadEarlierAll = vi.fn().mockResolvedValue(undefined);
 // 手动重连触发器（批三百）：桩态可变——测试改 tick 后 rerender 驱动效应重跑。
 const tickState = { reconnectTick: 0 };
 vi.mock('../store/sessionStore', () => ({
@@ -24,6 +25,7 @@ vi.mock('../store/sessionStore', () => ({
       setConnected,
       setReconnectCount,
       hydrateSnapshot,
+      loadEarlierAll,
       get reconnectTick() {
         return tickState.reconnectTick;
       },
@@ -320,5 +322,46 @@ describe('useSessionEvents 首屏：先快照后订阅（P2）', () => {
     } finally {
       window.removeEventListener(TOKEN_CHANGED_EVENT, on);
     }
+  });
+});
+
+describe('useSessionEvents 终态自动补全（批647 F2）', () => {
+  beforeEach(() => {
+    vi.mocked(listEventsBefore).mockResolvedValue([]);
+    loadEarlierAll.mockClear();
+  });
+
+  it('终态会话（succeeded）首载后自动补全历史（loadEarlierAll 被调一次）', async () => {
+    localStorage.setItem('bianque_token', 't');
+    vi.mocked(getSessionSnapshot).mockResolvedValue({
+      session: { session_id: 'sess-1', status: 'succeeded' }, steps: [], approvals: [], last_event_id: 5000,
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([
+      { id: 4999, type: 'tool_result' } as never,
+      { id: 5000, type: 'session_finished' } as never,
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([])));
+
+    renderHook(() => useSessionEvents('sess-1'));
+
+    await waitFor(() => expect(applyEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 5000 })));
+    expect(loadEarlierAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('运行中会话（running）不自动补全（首屏轻载，实况靠 SSE 流入）', async () => {
+    localStorage.setItem('bianque_token', 't');
+    vi.mocked(getSessionSnapshot).mockResolvedValue({
+      session: { session_id: 'sess-1', status: 'running' }, steps: [], approvals: [], last_event_id: 5000,
+    } as never);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sseResponse([])));
+
+    renderHook(() => useSessionEvents('sess-1'));
+
+    await waitFor(() => expect(hydrateSnapshot).toHaveBeenCalled());
+    // 给 fire-and-forget 分支留一拍：running 分支不该触发
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(loadEarlierAll).not.toHaveBeenCalled();
   });
 });

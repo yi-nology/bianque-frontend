@@ -99,6 +99,7 @@ interface SessionState {
   hydrateSnapshot(snap: SessionSnapshotView): void;
   applyEvent(ev: WireEvent): void;
   loadEarlier(): Promise<void>;
+  loadEarlierAll(maxPages?: number): Promise<void>;
 }
 // 详情重拉去抖（模块级：不参与渲染）。
 let refetchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -545,6 +546,24 @@ export const useSessionStore = create<SessionState>((set, get) => {
         // 失败保持可重试（按钮原地再点），不判尽
       } finally {
         if (get().selectedId === sid) set({ earlierLoading: false });
+      }
+    },
+
+    // 批647（F2 根因）：终态会话首载只补尾部一页（批623「避免多页首屏」决策），长会话
+    // 早期步骤的 tool_call/tool_result 落在窗外 ⇒ 投影期 observations 为空 ⇒ 步骤卡
+    // 「执行过程」面板判据 length>0 不成立而整面板消失。回放场景事件面有界，循环补页
+    // 到判尽即可完整还原各步骤观测；页数上限挡病理性超长会话。无进展守卫：补页失败
+    // （catch 不判尽）时 events 数不变，继续循环=原地空转，检测到即停。切会话守卫：
+    // sid 捕获于入口，中途切走即止步（loadEarlier 每次重读 selectedId，不拦会把
+    // 本会话的自动补页错打到新会话头上）。
+    loadEarlierAll: async (maxPages = 20) => {
+      const sid = get().selectedId;
+      for (let page = 0; page < maxPages; page++) {
+        if (get().earlierExhausted || get().selectedId !== sid) return;
+        const before = get().events.length;
+        await get().loadEarlier();
+        if (get().earlierExhausted || get().selectedId !== sid) return;
+        if (get().events.length <= before) return; // 零新增且未判尽=失败/重叠，止步
       }
     },
   };
