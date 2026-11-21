@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: pnpm（corepack，不引第三方 action）
+        run: |
+          corepack enable
+          corepack prepare pnpm@11 --activate
+          pnpm --version
+      - name: install
+        run: pnpm install --frozen-lockfile
+      - name: lint
+        run: pnpm lint
+      - name: test（全量落文件）
+        run: pnpm test
+      - name: build + api-body-types 契约
+        run: |
+          pnpm build
+          node scripts/check-api-body-types.mjs
