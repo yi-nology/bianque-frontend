@@ -5,12 +5,13 @@
 // UI 可浮出「回到底部」按钮（state 仅在越阈翻转时变更，滚动高频事件不触发重渲染）；
 // stickToBottom 供按钮主动恢复跟随。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { JSX, RefObject } from 'react'; // 批六五四 React 19：JSX namespace 移出全局
 
 const PIN_THRESHOLD_PX = 48;
 
 export function useAutoScroll<T extends HTMLElement>(dep: unknown): {
-  ref: RefObject<T>;
+  // 批六五四 React 19：useRef<T>(null) 返回 RefObject<T | null>，类型放宽对齐
+  ref: RefObject<T | null>;
   pinned: boolean;
   stickToBottom: () => void;
 } {

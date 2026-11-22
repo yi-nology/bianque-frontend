@@ -15,6 +15,7 @@ import {
   UserSwitchOutlined,
 } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { JSX } from 'react'; // 批六五四 React 19：JSX namespace 移出全局，显式取 type
 import * as chainsApi from '../../../api/chains';
 import { errMsg } from '../../../api/client';
 import type { ExpertView, McpServerView } from '../../../types/api';

@@ -8,7 +8,7 @@
 // 拉取失败 ⇒ 用 FALLBACK_VAR_KEYS（保守键表）⇒ 编辑器**不会因为一个辅助接口
 // 不可达就打不开**（兜底表刻意不给不确定的键）。
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react'; // 批六五四 React 19：JSX namespace 移出全局
 
 import { EMPTY_VAR_KEYS, FALLBACK_VAR_KEYS, loadVarKeys } from './varKeys';
 import type { GraphVarKeys } from './varKeys';

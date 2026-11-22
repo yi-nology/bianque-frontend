@@ -11,6 +11,7 @@
 // 差异：octop 另有「全屏」子态（Esc 退出），本仓**不做**——底部停靠已经覆盖
 // 「要看大」的诉求，再加一个半吊子全屏只会多一个记不住的快捷键。
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { JSX } from 'react'; // 批六五四 React 19：JSX namespace 移出全局
 import { lsGetString, lsSetString } from '../../utils/localStorage';
 
 const KEY_POPUP = 'bianque:workbench:popup';
@@ -62,7 +63,8 @@ export function readPopupGeometry(): PopupGeometry {
 
 export interface PopupGeometryHandlers {
   /** 浮窗卡片元素（拖拽/缩放期直接改它的 style）。 */
-  panelRef: React.RefObject<HTMLDivElement>;
+  // 批六五四 React 19：useRef<T>(null) 返回 RefObject<T | null>，类型放宽对齐（官方迁移路径）
+  panelRef: React.RefObject<HTMLDivElement | null>;
   geom: PopupGeometry;
   /** 在标题栏按下 ⇒ 拖动。 */
   onDragStart: (e: React.PointerEvent<HTMLElement>) => void;
