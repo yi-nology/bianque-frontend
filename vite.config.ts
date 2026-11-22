@@ -21,6 +21,10 @@ export default defineConfig({
     //   exclude 兜住依赖目录。★ 判据面要显式，不能靠「谁 cd 到哪儿」。
     include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
     exclude: ['**/node_modules/**', '**/dist/**'],
+    // 批六五五：全局桩（ResizeObserver/matchMedia）——antd 6 挂载期无条件调
+    // ResizeObserver，jsdom 无此 API。setupFiles 在**每个测试文件前**执行，局部桩
+    // （测试内自写）在本桩之后加载仍可覆盖（vitestSetup 只在 API 缺失时落）。
+    setupFiles: ['src/vitestSetup.ts'],
     // 全量并发负载假红治理（批一百四十四/一百六十九/二百四十八）：56 文件 jsdom 全开时
     // 慢渲染超 5s 缺省超时——失败清单逐轮漂移、隔离单跑全绿=纯时序假红。只放宽渲染
     // 等待窗口，断言失败语义不变（真实回归照样红）。

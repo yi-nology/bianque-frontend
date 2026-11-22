@@ -113,6 +113,8 @@ describe('判定域 AutoComplete（批617）', () => {
     renderPanel(conditionNode);
     const input = screen.getByDisplayValue('n1.output.confidence') as HTMLInputElement;
     expect(input.getAttribute('role')).toBe('combobox');
-    expect(input.className).toContain('ant-select-selection-search-input');
+    // 批六五五 antd 6：Select 搜索框 class 更名 ant-select-selection-search-input →
+    // ant-select-input（rc-select 结构简化）；role=combobox 与值渲染语义不变。
+    expect(input.className).toContain('ant-select-input');
   });
 });
