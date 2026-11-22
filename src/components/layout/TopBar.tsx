@@ -6,7 +6,7 @@
 import { Button, Tag, Tooltip } from 'antd';
 import { useEffect, useState } from 'react';
 import {
-  routeLabel, settingsTabLabel, settingsTabSubtitle, settingsTabVisible, VIEW_SUBTITLES,
+  routeLabel, settingsTabLabel, settingsTabSubtitle, settingsTabVisible, SETTINGS_TAB_ALIAS, VIEW_SUBTITLES,
 } from '../../routes';
 import { useAuthStore } from '../../store/authStore';
 import { usePageHeaderStore } from '../../store/pageHeaderStore';
@@ -17,9 +17,12 @@ import type { AssetView } from '../../store/assetNavStore';
 // 设置页 Tab 键（批次一百二十五，批次六百一十五扩到基础五段）：Tab 只变 hash 不变
 // view（assetNav 停在 settings），标题/副标题要跟随 tab——本组件自听 hashchange
 // 读 ?tab= 键。标签与副标题文案单源在 routes（settingsTabLabel/settingsTabSubtitle）。
+// HIDDEN_NAV 深链别名：与 useSettingsTab 同源（routes.ts 的 SETTINGS_TAB_ALIAS），
+// skills/mcp 深链渲染插件页标题——不别名的话标题会显示「设置 · 技能」而内容区是插件页。
 function readSettingsTabKey(): string | null {
   const m = window.location.hash.match(/[?&]tab=([a-z]+)/);
-  return m?.[1] ?? null;
+  const key = m?.[1] ?? null;
+  return key ? (SETTINGS_TAB_ALIAS[key] ?? key) : null;
 }
 
 export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconnect: boolean }) {

@@ -43,6 +43,11 @@ export const VIEW_KEYS: readonly AssetView[] = ROUTES.map((r) => r.key);
 // 内嵌资产 Tab（扩展中心）；settings 是本页自身。批次五十三续 + 批次一百零五。
 export const HIDDEN_NAV: readonly string[] = ['skills', 'mcp', 'settings'];
 
+// 批六五十：HIDDEN_NAV 深链别名单源——skills/mcp 深链渲染插件页（菜单不展示这两键，
+// 已并入插件页内嵌资产 Tab；消费方=useSettingsTab 的 tab 解析 + TopBar 的标题渲染，
+// 两半皮必须同源，否则标题与内容区对不上）。
+export const SETTINGS_TAB_ALIAS: Record<string, 'plugins'> = { skills: 'plugins', mcp: 'plugins' };
+
 export function routeLabel(key: AssetView): string {
   return ROUTES.find((r) => r.key === key)?.label ?? key;
 }

@@ -34,6 +34,73 @@ const pendingTwo: ApprovalListView = {
   total: 2,
 };
 
+const pendingMixed: ApprovalListView = {
+  items: [
+    mkApproval('appr-low', {
+      plan_report: JSON.stringify({
+        agent_name: 'memory-analysis',
+        conclusion: '内存水位偏高',
+        recommendation: { action: '重启占用异常的 java 进程并观察 swap 回落', steps: ['systemctl restart app'] },
+      }),
+    }),
+    mkApproval('appr-high', { risk_level: 4 }),
+  ],
+  total: 2,
+};
+
+describe('批六五十：搜索/风险过滤/方案摘要', () => {
+  beforeAll(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: false, media: q, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; },
+    })) as unknown as typeof window.matchMedia;
+  });
+  // mockResolvedValue 会盖掉顶部工厂的 pendingTwo——用例结束必须还原，否则后续
+  // describe 的旧用例（依赖 appr-a）吃到 pendingMixed 而红。
+  afterEach(() => {
+    cleanup();
+    vi.mocked(listApprovals).mockReset();
+    vi.mocked(listApprovals).mockResolvedValue(pendingTwo);
+  });
+
+  it('pending 行决策列渲染方案动作摘要（点开前可判读）', async () => {
+    vi.mocked(listApprovals).mockResolvedValue(pendingMixed);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    expect(await screen.findByText(/重启占用异常的 java 进程/)).toBeTruthy();
+  });
+
+  it('仅高危 ≥L3 过滤掉低风险行', async () => {
+    vi.mocked(listApprovals).mockResolvedValue(pendingMixed);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('appr-low');
+    fireEvent.click(screen.getByText('仅高危 ≥L3'));
+    expect(screen.queryByText('appr-low')).toBeFalsy();
+    expect(screen.getByText('appr-high')).toBeTruthy();
+  });
+
+  it('搜索框按方案文本过滤（AND 词命中摘要）', async () => {
+    vi.mocked(listApprovals).mockResolvedValue(pendingMixed);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('appr-high');
+    fireEvent.change(screen.getByLabelText('搜索审批单'), { target: { value: 'java 进程' } });
+    expect(screen.getByText('appr-low')).toBeTruthy();
+    expect(screen.queryByText('appr-high')).toBeFalsy();
+  });
+
+  it('planActionSummary：无 recommendation.action 回落 conclusion，坏 JSON 回落 null', async () => {
+    const { planActionSummary } = await import('./ApprovalsView');
+    expect(planActionSummary('not json at all')).toBeNull();
+    expect(planActionSummary(JSON.stringify({ conclusion: '仅结论无动作' }))).toBe('仅结论无动作');
+    // 真实 plan_report 必带 conclusion（looksLikeReport 守卫字段），夹具同形态
+    expect(
+      planActionSummary(
+        JSON.stringify({ conclusion: 'x', recommendation: { action: '  清理 /tmp 大文件 ' } }),
+      ),
+    ).toBe('清理 /tmp 大文件');
+  });
+});
+
 describe('ApprovalsView', () => {
   beforeAll(() => {
     window.matchMedia = ((q: string) => ({

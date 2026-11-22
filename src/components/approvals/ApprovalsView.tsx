@@ -1,10 +1,17 @@
 // 审批中心页（对标 OpenOcta approvals view）：跨会话审批单集中浏览 + 行展开复用
 // ApprovalCard 做决策（L4 双确认/倒计时/方案详情全在卡内，不重复实现）。
 // 10s 轮询兜住卡内决策后的列表状态收敛；行点会话列跳会话时间线。
-import { App as AntApp, Button, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+// 批六五十深化（用户令「继续优化其他页面…丰富功能」）：
+//   ① 搜索框——按单号/case_id/决策人/方案文本客户端过滤（listApprovals 无服务端
+//      搜索参数，纯客户端 AND 匹配，命中与 Cmd+K 同款多词口径）；
+//   ② 风险速滤——只看高危（risk_level≥3），pending 多时先处置最险的；
+//   ③ 「方案」列——pending 行原占位文案「展开行进行批准/驳回」是纯浪费（点开前
+//      不知道要批的是什么操作）⇒ 换成 plan_report 的方案动作摘要（recommendation.
+//      action 优先，截断+Tooltip 全文），点开前可判读。
+import { App as AntApp, Button, Input, Segmented, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
-import { ReloadOutlined } from '@ant-design/icons';
-import { useState , useRef} from 'react';
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { useMemo, useState, useRef } from 'react';
 import { listApprovals } from '../../api/approvals';
 import type { ApprovalView } from '../../types/api';
 import { useAssetNav } from '../../store/assetNavStore';
@@ -15,6 +22,7 @@ import { errMsg, isAuthError } from '../../api/client';
 import { ApprovalStatusTag } from '../shared/StatusTag';
 import { usePolling } from '../../hooks/usePolling';
 import { requestTypePlain } from '../../utils/vocab';
+import { parsePlanReport } from '../../utils/planReport';
 
 const POLL_MS = 10_000;
 
@@ -34,6 +42,18 @@ const TABS: { key: string; label: string }[] = [
   { key: '', label: '全部' },
 ];
 
+// 方案动作摘要：plan_report 的 recommendation.action 优先（一步说清要干什么），
+// 回退 conclusion/summary；都没有=null（渲染层回落占位文案）。
+// 解析走单源 parsePlanReport（与 ApprovalCard 同一解析器，两行不各写一份）。
+export function planActionSummary(planReport: string): string | null {
+  const parsed = parsePlanReport(planReport);
+  if (!parsed) return null;
+  const action = parsed.recommendation?.action?.trim();
+  if (action) return action;
+  const conclusion = (parsed.conclusion || parsed.summary || '').trim();
+  return conclusion || null;
+}
+
 
 export function ApprovalsView() {
   const { message } = AntApp.useApp();
@@ -42,6 +62,10 @@ export function ApprovalsView() {
   const [rows, setRows] = useState<ApprovalView[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  // 批六五十：客户端搜索词 + 风险速滤（'all' | 'high'）。搜索纯客户端（服务端
+  // listApprovals 无搜索参数），AND 多词命中单号/case_id/决策人/方案摘要/决策备注。
+  const [query, setQuery] = useState('');
+  const [riskFilter, setRiskFilter] = useState<'all' | 'high'>('all');
 
   // 轮询失败只 toast 一次（评审 P1：10s 一条轰炸复发）；成功复位，恢复后再失败可再提示。
   const failedRef = useRef(false);
@@ -72,15 +96,64 @@ export function ApprovalsView() {
     openSession(sessionID);
   };
 
+  // 客户端过滤（批六五十）：风险速滤先行（cheap），搜索词 AND 命中多字段。
+  // 方案摘要每行解析一次进 useMemo——parsePlanReport 对坏 JSON 有 looseParse
+  // 双尝试，千行级列表也只在一轮渲染里跑。
+  const visibleRows = useMemo(() => {
+    let out = rows;
+    if (riskFilter === 'high') out = out.filter((r) => r.risk_level >= 3);
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) {
+      out = out.filter((r) => {
+        const hay = [
+          r.approval_id,
+          r.case_id,
+          r.session_id,
+          r.decided_by,
+          r.decision_note,
+          r.request_type,
+          planActionSummary(r.plan_report) ?? '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        return words.every((w) => hay.includes(w));
+      });
+    }
+    return out;
+  }, [rows, query, riskFilter]);
+
   return (
     <div className="page">
       <Tabs
         activeKey={tab}
         onChange={(k) => setTab(k)}
         tabBarExtraContent={
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => fetchList(tab)} loading={loading}>
-            刷新
-          </Button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* 批六五十：搜索 + 风险速滤（客户端）。riskFilter 用 allowClear 语义的双态
+                Segmented——「全部」是缺省态不强调，「高危」给出视觉权重。 */}
+            <Segmented
+              size="small"
+              value={riskFilter}
+              onChange={(v) => setRiskFilter(v as 'all' | 'high')}
+              options={[
+                { label: '全部风险', value: 'all' },
+                { label: '仅高危 ≥L3', value: 'high' },
+              ]}
+            />
+            <Input
+              size="small"
+              allowClear
+              prefix={<SearchOutlined style={{ color: 'var(--text-secondary)' }} />}
+              placeholder="搜单号 / 会话 / 决策人 / 方案…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ width: 220 }}
+              aria-label="搜索审批单"
+            />
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => fetchList(tab)} loading={loading}>
+              刷新
+            </Button>
+          </div>
         }
         items={TABS.map((t) => ({ key: t.key, label: t.label }))}
       />
@@ -88,7 +161,7 @@ export function ApprovalsView() {
         size="small"
         rowKey="approval_id"
         loading={loading}
-        dataSource={rows}
+        dataSource={visibleRows}
         // 列宽契约（批次四百六十九）：
         // ① tableLayout="fixed"：rc-table 只在列定义有 ellipsis 时才切 fixed 布局
         //    ⇒ 否则声明宽度只是建议、实际由浏览器按内容分配（此前「决策」列被压到
@@ -213,29 +286,50 @@ export function ApprovalsView() {
             // width 之和时，浏览器压缩最后一列到 29px ⇒ 表头「决策」竖排成「决」「策」
             // （实弹）。⇒ 给显式宽度 + 内容省略（完整值走 Tooltip）。
             width: 228,
-            render: (_, r) =>
-              r.decided_by ? (
-                <Typography.Text
-                  type="secondary"
-                  style={{ fontSize: 12 }}
-                  ellipsis={{ tooltip: r.decision_note ? `${r.decided_by} · ${r.decision_note}` : r.decided_by }}
-                >
-                  {r.decided_by === 'system_policy' ? (
-                    <Tooltip title="按会话执行方式自动批准（低风险放行），与人工决策同等留痕">
-                      <Tag color="blue" style={{ marginRight: 4 }}>
-                        系统自动批准
-                      </Tag>
-                    </Tooltip>
-                  ) : (
-                    r.decided_by
-                  )}
-                  {r.decision_note ? ` · ${r.decision_note}` : ''}
-                </Typography.Text>
-              ) : (
+            render: (_, r) => {
+              if (r.decided_by) {
+                return (
+                  <Typography.Text
+                    type="secondary"
+                    style={{ fontSize: 12 }}
+                    ellipsis={{ tooltip: r.decision_note ? `${r.decided_by} · ${r.decision_note}` : r.decided_by }}
+                  >
+                    {r.decided_by === 'system_policy' ? (
+                      <Tooltip title="按会话执行方式自动批准（低风险放行），与人工决策同等留痕">
+                        <Tag color="blue" style={{ marginRight: 4 }}>
+                          系统自动批准
+                        </Tag>
+                      </Tooltip>
+                    ) : (
+                      r.decided_by
+                    )}
+                    {r.decision_note ? ` · ${r.decision_note}` : ''}
+                  </Typography.Text>
+                );
+              }
+              // 批六五十：pending 行原占位文案「展开行进行批准/驳回」点开前不知道要批
+              // 什么 ⇒ 换成方案动作摘要（截断 + Tooltip 全文），可判读才谈得上快速决策。
+              if (r.status === 'pending') {
+                const summary = planActionSummary(r.plan_report);
+                if (summary) {
+                  return (
+                    <Typography.Text style={{ fontSize: 12 }} ellipsis={{ tooltip: summary }}>
+                      {summary}
+                    </Typography.Text>
+                  );
+                }
+                return (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    展开行查看方案详情
+                  </Typography.Text>
+                );
+              }
+              return (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {r.status === 'pending' ? '展开行进行批准/驳回' : '-'}
+                  -
                 </Typography.Text>
-              ),
+              );
+            },
           },
         ]}
       />
