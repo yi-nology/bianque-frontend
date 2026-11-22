@@ -369,6 +369,9 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {s.status === 'running' && <span className="history-run-dot" aria-label="运行中" />}
                                 {s.status === 'waiting_approval' && <Badge color="gold" style={{ marginRight: 6 }} />}
+                                {/* 未读蓝点（批六四八）：终态落定后没打开过（报告等回看）。
+                                    打开即由 applyDetail 落游标+刷列表消点。 */}
+                                {s.unread && <Badge color="blue" style={{ marginRight: 6 }} />}
                                 {s.title || s.case_id}
                               </span>
                               <span className="history-item-actions">

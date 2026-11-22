@@ -272,3 +272,9 @@ export function revokeSessionShare(sessionId: string): Promise<void> {
 export function resolveSessionShare(token: string): Promise<ShareResolveView> {
   return get(`${BASE}/shares/${encodeURIComponent(token)}`);
 }
+
+// markSessionRead 打开会话即落已读游标（批六四八）：幂等；失败静默（未读徽标是
+// 增强面，标记失败只意味着蓝点多亮一会，不值得打断会话打开主链路）。
+export function markSessionRead(sessionID: string): Promise<void> {
+  return post<void>(`${BASE}/sessions/${encodeURIComponent(sessionID)}/read`, {});
+}

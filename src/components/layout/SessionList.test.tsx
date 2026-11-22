@@ -377,3 +377,28 @@ describe('SessionHistory 置顶分组（批次六百三十九，ZCode TaskList p
     expect(screen.queryByRole('button', { name: /置顶分组/ })).toBeNull();
   });
 });
+
+describe('未读蓝点（批六四八）', () => {
+  it('unread 会话行渲染蓝点；已读行不渲染', () => {
+    act(() => {
+      useSessionStore.setState({
+        sessions: [
+          fixture({ session_id: 's-u', case_id: 'c-u', title: '未读会话', status: 'succeeded', unread: true }),
+          fixture({ session_id: 's-r', case_id: 'c-r', title: '已读会话', status: 'succeeded' }),
+        ],
+      });
+    });
+    const { container } = render(
+      <AntApp>
+        <SessionHistory refresh={() => {}} />
+      </AntApp>,
+    );
+    expect(screen.getByText('未读会话')).toBeTruthy();
+    // 蓝点=未读行内有 .ant-badge；已读行没有
+    const unreadRow = screen.getByText('未读会话').closest('.history-item');
+    expect(unreadRow?.querySelector('.ant-badge')).toBeTruthy();
+    const readRow = screen.getByText('已读会话').closest('.history-item');
+    expect(readRow?.querySelector('.ant-badge')).toBeFalsy();
+    void container;
+  });
+});

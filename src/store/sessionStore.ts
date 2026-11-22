@@ -18,6 +18,7 @@ import { isKnownKind } from '../types/events';
 import type { MetricsState } from '../runtime/projections';
 import { applyMetrics, emptyMetrics } from '../runtime/projections';
 import { isTerminalStatus } from '../utils/sessionStatus';
+import { markSessionRead } from '../api/sessions';
 import { sessionUsageTally } from '../utils/usage';
 
 // 事件累积上限：超出后丢最老的（回放场景防御长会话内存膨胀）。
@@ -111,16 +112,25 @@ export const useSessionStore = create<SessionState>((set, get) => {
   // wasLive 在覆盖 liveWatch 前快照：终态回包本身会把它翻 false，报告联动要的是"翻之前在不在场"。
   function applyDetail(d: SessionDetailView): void {
     const wasLive = get().liveWatch;
+    const wasTerminal = isTerminalStatus(d.session.status);
     set(() => ({
       session: d.session,
       steps: d.steps,
       // 进入终态即告别实况观看（打字机只在实况追完一轮后到达的报告上启用，回放秒出）。
-      liveWatch: !isTerminalStatus(d.session.status),
+      liveWatch: !wasTerminal,
       // 服务端汇总独立记账（覆盖式：最新回包即权威），不并入事件账本——回放事件会在事件账本里再记一遍
       serverUsage: sessionUsageTally(d.session),
     }));
     if (d.session.status === 'succeeded' && d.session.case_id && get().report === null) {
       void fetchReport(d.session.case_id, wasLive);
+    }
+    // 批六四八未读标记：终态详情到手=「打开过」，落已读游标并刷列表消蓝点。
+    // 只在终态触发（运行中 refetch 频繁，没必要每次打点；运行中本就不挂未读）。
+    // fire-and-forget：标记失败只意味着蓝点多亮一会，不阻断会话渲染。
+    if (wasTerminal) {
+      void markSessionRead(d.session.session_id)
+        .then(() => get().refreshSessions())
+        .catch(() => {});
     }
   }
 

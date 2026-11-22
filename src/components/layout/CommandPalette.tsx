@@ -1,8 +1,11 @@
-// ⌘K 命令面板（批次三十七，对标 ZCode CommandCenterDialog）：一个输入框统一「页面命令 +
-// 会话跳转」两类搜索——scope 前缀（> 命令 / # 会话）与下方胶囊 tab 双通道，多词 AND 匹配
-// 命中高亮，空查询显示搜索历史 chips（localStorage 持久化，点击回填）。↑↓ 选择、Enter
-// 执行、Esc 关闭。侧栏内联搜索保留为「当前列表过滤」，本面板承担「全局跳转」。
-import { Modal, Segmented, Tag, Typography } from 'antd';
+// ⌘K 命令面板（批次三十七，对标 ZCode CommandCenterDialog；批六四八段式重构——
+// ZCode quickpick 空查询分区直列/每段限量+「更多」展开两形态的裁剪版）：一个输入框
+// 统一「页面命令 + 会话跳转」两类搜索——scope 前缀（> 命令 / # 会话）与下方胶囊 tab
+// 双通道，多词 AND 匹配命中高亮，空查询显示搜索历史 chips（localStorage 持久化）。
+// 空查询=「导航 / 操作 / 最近会话」三分区（导航段限量+更多展开；ZCode 空查询直列惯例：
+// 打开即可浏览，无需先输入）；↑↓ 选择、Enter 执行、Esc 关闭。侧栏内联搜索保留为
+// 「当前列表过滤」，本面板承担「全局跳转」。
+import { Badge, Modal, Segmented, Tag, Typography } from 'antd';
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -31,11 +34,19 @@ const HISTORY_MAX = 12;
 
 type Scope = 'all' | 'commands' | 'sessions';
 
+// 段 id（批六四八段式）：导航=页面跳转、操作=即时动作；会话独立段（含最近会话）。
+type SectionId = 'nav' | 'action' | 'sessions';
+const SECTION_LABELS: Record<SectionId, string> = { nav: '导航', action: '操作', sessions: '会话' };
+// 每段限量（ZCode COMMAND_CENTER_SECTION_LIMIT=3 同款形态）：空查询分区直列只显 3 条，
+// 「更多」行展开全量；有查询词时不限量（搜索语义下藏结果=伤害）。
+const SECTION_LIMIT = 3;
+
 interface Cmd {
   id: string;
   title: string;
   keywords: string;
   icon: React.ReactNode;
+  section: SectionId;
   run: () => void;
 }
 
@@ -93,6 +104,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [history, setHistory] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const navigate = useAssetNav((s) => s.navigate);
   const sessions = useSessionStore((s) => s.sessions);
   const openSession = useAssetNav((s) => s.openSession);
@@ -111,6 +123,7 @@ export function CommandPalette() {
       setQuery('');
       setActive(0);
       setHistory(readHistory());
+      setExpanded(new Set()); // 展开态不跨开合残留（ZCode 每次 open 重置 expandedSections 同款）
       setOpen((v) => !v);
     },
   });
@@ -123,6 +136,7 @@ export function CommandPalette() {
       title,
       keywords,
       icon,
+      section: 'nav',
       run: () => {
         navigate(v);
         close();
@@ -145,6 +159,7 @@ export function CommandPalette() {
         title: '新会话',
         keywords: 'create new 新建 创建 会话 诊断 对话',
         icon: <PlusOutlined />,
+        section: 'action',
         run: () => {
           openWelcome(); // 回欢迎台空态直发（二百一十三，与侧栏「新会话」同语义）
           close();
@@ -155,6 +170,7 @@ export function CommandPalette() {
         title: '刷新会话列表',
         keywords: 'refresh 刷新 重载',
         icon: <ReloadOutlined />,
+        section: 'action',
         run: () => {
           useSessionStore.getState().refreshSessions();
           close();
@@ -190,42 +206,81 @@ export function CommandPalette() {
           return words.every((w) => hay.includes(w));
         });
 
-  const rows: Array<{ key: string; node: React.ReactNode; run: () => void }> = [
-    ...hitCmds.map((c) => ({
-      key: c.id,
-      node: (
-        <>
-          <span style={{ marginRight: 8, color: 'var(--text-secondary)' }}>{c.icon}</span>
-          <span style={{ flex: 1 }}>
-            <HighlightText text={c.title} query={effectiveText} />
-          </span>
-          <Tag style={{ marginRight: 0 }}>命令</Tag>
-        </>
-      ),
-      run: c.run,
-    })),
-    ...hitSessions.slice(0, 40).map((s) => ({
-      key: `s:${s.session_id}`,
-      node: (
-        <>
-          <SearchOutlined style={{ marginRight: 8, color: 'var(--text-secondary)' }} />
-          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <HighlightText text={s.title || s.case_id} query={effectiveText} />
-            <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>
-              {/* 批次四百四十七：状态走人话词表（此前直出英文枚举，运维要自己翻译） */}
-              {sessionStatusPlain(s.status, s.status)}
-            </Typography.Text>
-          </span>
-          <Tag style={{ marginRight: 0 }}>会话</Tag>
-        </>
-      ),
-      run: () => {
-        openSession(s.session_id); // 会话选择进 URL（批次二百追加二）
-        close();
-      },
-    })),
-  ];
+  // 行模型统一为「带段标题的扁平序列」（键盘 active 索引跨段连续）：
+  //   空查询（all）：[导航(限量+更多) / 操作 / 最近会话(≤8)]；搜索：[命令 / 会话]。
+  // 段标题行不占 active 索引，仅视觉分隔。
+  const recentSessions = useMemo(
+    () => [...sessions].sort((a, b) => (Date.parse(b.updated_at ?? '') || 0) - (Date.parse(a.updated_at ?? '') || 0)).slice(0, 8),
+    [sessions],
+  );
 
+  type Row = { key: string; node: React.ReactNode; run: () => void };
+  type RenderedSection = { label: string; rows: Row[]; limited: boolean; total: number; sectionId: string };
+  const sections: RenderedSection[] = (() => {
+    const out: RenderedSection[] = [];
+    if (scope !== 'sessions') {
+      for (const id of ['nav', 'action'] as SectionId[]) {
+        const items = hitCmds.filter((c) => c.section === id);
+        if (!items.length) continue;
+        const isEmptyQuery = !words.length;
+        const limited = isEmptyQuery && items.length > SECTION_LIMIT;
+        out.push({
+          label: SECTION_LABELS[id],
+          sectionId: id,
+          limited,
+          total: items.length,
+          rows: (limited && !expanded.has(id) ? items.slice(0, SECTION_LIMIT) : items).map((c) => ({
+            key: c.id,
+            node: (
+              <>
+                <span style={{ marginRight: 8, color: 'var(--text-secondary)' }}>{c.icon}</span>
+                <span style={{ flex: 1 }}>
+                  <HighlightText text={c.title} query={effectiveText} />
+                </span>
+                <Tag style={{ marginRight: 0 }}>命令</Tag>
+              </>
+            ),
+            run: c.run,
+          })),
+        });
+      }
+    }
+    if (scope !== 'commands') {
+      const list = words.length ? hitSessions.slice(0, 40) : recentSessions;
+      if (list.length) {
+        out.push({
+          label: SECTION_LABELS.sessions,
+          sectionId: 'sessions',
+          limited: false,
+          total: list.length,
+          rows: list.map((s) => ({
+            key: `s:${s.session_id}`,
+            node: (
+              <>
+                <SearchOutlined style={{ marginRight: 8, color: 'var(--text-secondary)' }} />
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {s.unread && <Badge color="blue" style={{ marginRight: 6 }} />}
+                  <HighlightText text={s.title || s.case_id} query={effectiveText} />
+                  <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>
+                    {/* 批次四百四十七：状态走人话词表（此前直出英文枚举，运维要自己翻译） */}
+                    {sessionStatusPlain(s.status, s.status)}
+                  </Typography.Text>
+                </span>
+                <Tag style={{ marginRight: 0 }}>会话</Tag>
+              </>
+            ),
+            run: () => {
+              openSession(s.session_id); // 会话选择进 URL（批次二百追加二）
+              close();
+            },
+          })),
+        });
+      }
+    }
+    return out;
+  })();
+
+  const rows: Row[] = sections.flatMap((sec) => sec.rows);
   useEffect(() => {
     setActive(0);
   }, [query]);
@@ -332,24 +387,44 @@ export function CommandPalette() {
             {words.length ? '没有匹配结果' : '输入以搜索会话'}
           </Typography.Text>
         ) : (
-          rows.map((row, i) => (
-            <div
-              key={row.key}
-              data-active={i === active}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => commit(row)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '7px 10px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                fontSize: 13,
-                background: i === active ? 'var(--ant-color-fill-tertiary, rgba(0,0,0,0.04))' : undefined,
-              }}
-            >
-              {row.node}
+          sections.map((sec) => (
+            <div key={sec.sectionId}>
+              {/* 段标题（ZCode section label 形态）：不占键盘索引，仅视觉分隔 */}
+              <div style={{ padding: '6px 10px 2px', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                {sec.label}
+              </div>
+              {sec.rows.map((row) => {
+                const i = rows.indexOf(row);
+                return (
+                  <div
+                    key={row.key}
+                    data-active={i === active}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => commit(row)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '7px 10px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      background: i === active ? 'var(--ant-color-fill-tertiary, rgba(0,0,0,0.04))' : undefined,
+                    }}
+                  >
+                    {row.node}
+                  </div>
+                );
+              })}
+              {/* 「更多」行（ZCode renderMoreRow 形态）：仅空查询限量段出现，点击展开全量 */}
+              {sec.limited && !expanded.has(sec.sectionId) && (
+                <div
+                  onClick={() => setExpanded((cur) => new Set(cur).add(sec.sectionId))}
+                  style={{ padding: '5px 10px 7px', fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}
+                >
+                  更多（{sec.total - SECTION_LIMIT}）
+                </div>
+              )}
             </div>
           ))
         )}
