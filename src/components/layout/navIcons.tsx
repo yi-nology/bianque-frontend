@@ -21,13 +21,19 @@ import {
   KeyOutlined,
   MessageOutlined,
   SettingOutlined,
+  SlidersOutlined,
   SolutionOutlined,
   TeamOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
+import type { AssetView } from '../../routes';
 
-export const NAV_ICONS: Record<string, ReactNode> = {
+// 批六五十一穷尽化钉：NAV_ICONS 此前是 Record<string, ReactNode>——非穷尽 Record
+// 漏补不报错（批五百五十六 C 注释自认此坑），myplugins 漏补图标在设置菜单里裸奔
+// 两轮（用户截图指认实弹）。⇒ key 集=AssetView 联合（routes 单源），漏补=编译错。
+// sessions/settings 不是 AssetView 但 SideNav 也用——并集类型一并钉住。
+export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> = {
   overview: <AppstoreOutlined />,
   sessions: <MessageOutlined />,
   // 审批项此前用 Filled（整枚实心圆）——侧栏九个图标里唯一的实心件，与其余
@@ -40,6 +46,9 @@ export const NAV_ICONS: Record<string, ReactNode> = {
   skills: <ThunderboltOutlined />,
   mcp: <ClusterOutlined />,
   plugins: <BlockOutlined />,
+  // 我的插件（批六百二十六按账号启停·只做减法）：SlidersOutlined 调节滑杆语义
+  // ——个人维度收窄平台天花板，与「插件市场」平台视角区分。
+  myplugins: <SlidersOutlined />,
   memory: <DatabaseOutlined />,
   extapi: <CloudServerOutlined />,
   im: <CustomerServiceOutlined />,
