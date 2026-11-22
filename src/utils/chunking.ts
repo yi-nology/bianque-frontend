@@ -61,7 +61,6 @@ export const MD_EXTRA_PACKAGES: ReadonlySet<string> = new Set([
   'ms',
   'parse-entities',
   'stringify-entities',
-  'style-to-js',
   'style-to-object',
   'trim-lines',
 ]);
