@@ -1,0 +1,11 @@
+# 视图层直引派生工具的豁免登记（批次五百五十六 P3-c；批六四六拆仓随前端代码迁入本仓）。
+# 格式：文件路径<TAB>计数<TAB>理由（粒度与 bianque-service 仓 docs/EVENT_PAYLOAD_ALLOWLIST.txt 相同）。
+# 计数是 ratchet：变大 = 新增债务（红）；变小 = 豁免过期（红）。
+# 无理由的豁免一律判红。测试文件同样受检（管全部，用户裁定 2026-11-11）。
+#
+# 本批交付时无任何合法例外——全部派生模块已迁进 runtime/projections/，
+# 视图层零直引。此文件仅防止未来新增直引被静默放过。
+#
+# ★ 本文件必须与「判定它的门禁」同仓（scripts/check-legacy-projection-paths.sh 在本仓，
+#   脚本按相对路径 docs/LEGACY_PROJECTION_ALLOWLIST.txt 读它）：豁免清单留在别的仓 =
+#   门禁读不到 ⇒ 未来新增的豁免被静默放过，ratchet 形同虚设。
