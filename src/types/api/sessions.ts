@@ -155,6 +155,13 @@ export interface SessionSummaryView {
   team_slug?: string;
   // 处理本会话的专家（最后环节 agent_slug，与头部专家徽标 fallback 同源；批六四四列表身份位——单机场景 localhost 零信息量，空=尚无环节）
   expert_slug?: string;
+  // 未读标记（批六四八）：终态落定后没打开过（报告等回看）；运行中恒 false；匿名/鉴权关恒 false
+  unread?: boolean;
+}
+
+// MarkSessionReadView 打开即落已读游标（批六四八）的空载荷回包（信封统一，无数据面）。
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- IDL 空结构占位
+export interface MarkSessionReadView {
 }
 
 // PendingTargetOption 目标反问待确认卡选项（批次一百三十八；与引擎 ClarifyOption 同形）。
