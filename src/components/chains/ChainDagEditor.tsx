@@ -15,8 +15,6 @@
 import { App as AntApp, Alert, Badge, Button, Drawer, Dropdown, Input, Popconfirm, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import {
   ApartmentOutlined,
-  ArrowDownOutlined,
-  ArrowUpOutlined,
   CodeOutlined,
   DeleteOutlined,
   DeploymentUnitOutlined,

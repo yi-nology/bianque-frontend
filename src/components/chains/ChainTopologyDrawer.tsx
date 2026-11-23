@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { listChains, getChainDef } from '../../api/chains';
 import { errMsg } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
-import { isGraphSpec, parseChainSpec } from '../../utils/chainGraph';
+import { parseChainSpec } from '../../utils/chainGraph';
 import type { ChainSpecVM } from '../../utils/chainGraph';
 
 import { graphRunSummary } from '../../utils/chainGraph/graphRun';

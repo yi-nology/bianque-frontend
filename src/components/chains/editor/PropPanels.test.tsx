@@ -6,7 +6,7 @@
 // 退化成「追加到末尾」。纯函数用例测不到这层（那是接线，不是算法）。
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 
 // 变量键表 Context 桩（批617）：判定域 AutoComplete 的候选面来自后端键表单源；
 // 测试给一份与 FALLBACK 同形的保守表（agent 有三键、sys 两键）即可断言候选逻辑。

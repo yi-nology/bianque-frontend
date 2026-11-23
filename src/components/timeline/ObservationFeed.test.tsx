@@ -162,7 +162,7 @@ describe('cron 工具结果卡（批610）', () => {
     const failed: ObservationVM[] = [
       { type: 'tool-result', agent: '', tool: 'cron_create', callId: 'c11', output: '{"error":"配额已达上限"}' },
     ];
-    const { container, unmount } = render(<ObservationFeed items={deleted} />);
+    const { unmount } = render(<ObservationFeed items={deleted} />);
     expect(screen.getByText('已删除')).toBeTruthy();
     unmount();
     const { container: c2 } = render(<ObservationFeed items={failed} />);

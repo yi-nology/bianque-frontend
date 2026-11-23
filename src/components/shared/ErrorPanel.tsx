@@ -20,7 +20,6 @@
 // 「复制完整诊断」，组合 标题+tags+detail 一键进剪贴板；长 detail（>DETAIL_CAP）
 // 折叠进「展开全文」（详情 Dialog 形态留挂账——jsdom 无滚动容器测量，先做折叠面）。
 import { Button } from 'antd';
-import { DownOutlined } from '@ant-design/icons';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CopyButton } from './CopyButton';

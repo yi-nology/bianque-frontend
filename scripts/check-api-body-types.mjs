@@ -45,7 +45,14 @@ try {
 }
 const WEB_DIR = process.cwd();
 const API_DIR = path.join(WEB_DIR, 'src', 'api');
-const MAIN_IDL = path.join(WEB_DIR, '..', 'idl', 'bianque.thrift');
+// IDL 位置：拆仓（批六四六）后 IDL 随后端仓走（bianque-service/idl/），拆仓前在仓根 idl/。
+// 判据在生产者 ⇒ 现场解析 IDL 派生豁免表，不手写；找不到时**不静默**（打印告警）。
+const IDL_CANDIDATES = [
+  process.env.BIANQUE_IDL,
+  path.join(WEB_DIR, '..', 'idl', 'bianque.thrift'),
+  path.join(WEB_DIR, '..', 'bianque-service', 'idl', 'bianque.thrift'),
+].filter(Boolean);
+const MAIN_IDL = IDL_CANDIDATES.find((p) => fs.existsSync(p)) ?? null;
 
 // URL 归一：把 :param 与 ${...} 统一成 {}，并剥掉 /api/v1 前缀。
 function normUrl(p) {
@@ -58,7 +65,11 @@ function normUrl(p) {
 // ── 1) 从 IDL 解析「无请求体的 post 端点」豁免表（判据在生产者，不手写）──
 function noBodyPostPaths() {
   const out = new Set();
-  if (!fs.existsSync(MAIN_IDL)) return out;
+  if (!MAIN_IDL) {
+    console.warn('api-body-types: 告警——未找到 IDL（候选：' + IDL_CANDIDATES.join(' | ') +
+      '）⇒ 无请求体端点的豁免表为空；本次判定不依赖它（空对象体无字段可漂移，见 isConstrainedExpr）。');
+    return out;
+  }
   const src = fs.readFileSync(MAIN_IDL, 'utf8');
   for (const line of src.split('\n')) {
     const m = line.match(/\(\s*api\.post="([^"]+)"\s*\)/);
@@ -105,6 +116,10 @@ for (const fname of files) {
   // 「一律加 satisfies」，否则门禁会逼着人把强约束改成弱约束。
   function isConstrainedExpr(expr) {
     if (ts.isSatisfiesExpression(expr)) return true;
+    // 空对象体：**没有字段名可打错** ⇒ 无漂移面。IDL 里无请求体的端点（无 req 参数）
+    // 只能发空体，判据与「无请求体端点豁免」同义——但它由**调用点自身**判定，
+    // 不依赖 IDL 是否在场（拆仓后前端仓单独 CI 时 IDL 不在 ⇒ 豁免表为空 ⇒ 旧口径假红）。
+    if (ts.isObjectLiteralExpression(expr) && expr.properties.length === 0) return true;
     if (ts.isIdentifier(expr)) {
       const sym = checker.getSymbolAtLocation(expr);
       const decl = sym && sym.valueDeclaration;

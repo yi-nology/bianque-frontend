@@ -27,7 +27,6 @@ export function ChainTriggersDrawer({
   triggers,
   open,
   onClose,
-  onChanged,
 }: {
   chain: ChainTemplateView;
   triggers: WorkflowTriggers;

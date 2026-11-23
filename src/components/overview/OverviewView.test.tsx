@@ -150,7 +150,9 @@ describe('OverviewView', () => {
   it('趋势指标切换：失败档渲染（逐日失败曲线源失败归因）', async () => {
     render(<OverviewView />);
     await screen.findByText('对话');
-    fireEvent.click(screen.getByText('失败'));
+    // 「失败」在页面上有两处：趋势指标切换器的档位 + 趋势表列头（<th scope="col">）。
+    // ⇒ 按角色取切换器里的 radio 档（可访问名=档位文案），不用泛化文本查询。
+    fireEvent.click(screen.getByRole('radio', { name: '失败' }));
     // 切档后 localStorage 落痕即语义（曲线渲染由 LineChart 自身测试覆盖）
     expect(localStorage.getItem('bq.overview.trendMetric')).toBe('failed');
   });

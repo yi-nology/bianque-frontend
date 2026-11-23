@@ -1,8 +1,6 @@
 // template.ts -- new document/step/node templates (editor scaffold).
 
-import { load, dump } from 'js-yaml';
 
-import { asRecord, num, strCoerce as str } from '../coerce';
 import type { ChainSpecVM, GraphNodeVM } from './types';
 import { GRAPH_CASE_DEFAULT, GRAPH_VERSION } from './types';
 

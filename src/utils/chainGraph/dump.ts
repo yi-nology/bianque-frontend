@@ -1,8 +1,7 @@
 // dump.ts -- VM -> YAML text (both models; round-trip with parse.ts).
 
-import { load, dump } from 'js-yaml';
+import { dump } from 'js-yaml';
 
-import { asRecord, num, strCoerce as str } from '../coerce';
 import type { ChainSpecVM, GraphCaseVM, GraphEdgeVM, GraphNodeVM } from './types';
 import { GRAPH_VERSION, graphNodeType } from './types';
 

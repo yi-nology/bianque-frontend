@@ -8,8 +8,8 @@
 //     「复制完整诊断」，组合 标题+tags+detail；无 detail 不出复制钮（缺项不留空壳）。
 //  ⑤ 长 detail（>400 字）折叠 +「展开全文」，短 detail 不折叠。
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render } from '@testing-library/react';
 import { ErrorPanel, ErrorPanelActions } from './ErrorPanel';
 
 const { copyTextMock } = vi.hoisted(() => ({ copyTextMock: vi.fn() }));

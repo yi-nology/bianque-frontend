@@ -11,7 +11,6 @@
 // 差异：octop 另有「全屏」子态（Esc 退出），本仓**不做**——底部停靠已经覆盖
 // 「要看大」的诉求，再加一个半吊子全屏只会多一个记不住的快捷键。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { JSX } from 'react'; // 批六五四 React 19：JSX namespace 移出全局
 import { lsGetString, lsSetString } from '../../utils/localStorage';
 
 const KEY_POPUP = 'bianque:workbench:popup';

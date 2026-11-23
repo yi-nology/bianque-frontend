@@ -5,7 +5,6 @@
 // 兜底，不吞输出）。
 import { useState } from 'react';
 import { Button, Typography } from 'antd';
-import { DownOutlined } from '@ant-design/icons';
 import { isArrayOfRecords, isRecord, JSON_CARD_MAX_CHARS } from '../../../utils/toolResultDisplay';
 import { PRE_STYLE } from './parts';
 

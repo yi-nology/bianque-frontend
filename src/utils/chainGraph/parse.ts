@@ -1,9 +1,9 @@
 // parse.ts -- YAML text -> VM (both models; dispatch = top-level version).
 
-import { load, dump } from 'js-yaml';
+import { load } from 'js-yaml';
 
 import { asRecord, num, strCoerce as str } from '../coerce';
-import type { ChainSpecVM, GraphCaseVM, GraphEdgeVM, GraphNodeVM, GraphWhenVM } from './types';
+import type { ChainSpecVM, GraphCaseVM, GraphEdgeVM, GraphNodeVM } from './types';
 import { GRAPH_VERSION } from './types';
 
 

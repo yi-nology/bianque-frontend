@@ -6,12 +6,11 @@ import {
   ClockCircleOutlined,
   CodeOutlined,
   ReadOutlined,
-  ToolOutlined,
 } from '@ant-design/icons';
 import { fmtDateTime } from '../../../utils/datetime';
 import { switchWorkflowEdit } from '../../workflows/workflowTab';
 import type { ObservationVM } from '../../../types/domain';
-import { OutputPre, PRE_STYLE } from './parts';
+import { OutputPre } from './parts';
 
 export type ToolCallObs = Extract<ObservationVM, { type: 'tool-call' }>;
 export type ToolResultObs = Extract<ObservationVM, { type: 'tool-result' }>;

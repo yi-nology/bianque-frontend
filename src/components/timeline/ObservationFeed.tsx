@@ -3,7 +3,7 @@
 // RoundFeed 是 DeepSeek 式"LLM 轮次"视图（思考→工具→答复为一轮），StepNode 专用。
 // 行组件带值相等 memo：每条 SSE 事件都会全量重建时间线 VM（行对象引用全变），
 // 按字段值比较跳过未变行——高频观测流下这是长会话渲染卡顿的主要缓解。
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { Tag, Tooltip, Typography } from 'antd';
 import { BulbOutlined, CodeOutlined, MessageOutlined, ToolOutlined } from '@ant-design/icons';
 import type { ObservationVM, RoundVM } from '../../types/domain';
@@ -14,7 +14,7 @@ import { ArgsPre, OutputPre } from './toolCards/parts';
 import { resolveToolCard } from './toolCards/registry';
 import { JsonCard } from './toolCards/JsonCard';
 import { classifyToolOutput } from '../../utils/toolResultDisplay';
-import type { ToolCallObs, ToolResultObs } from './toolCards/cards';
+import type { ToolCallObs } from './toolCards/cards';
 
 // Markdown 渲染（与报告卡共用同一懒加载 chunk，不新增包体）：ObsBubble 展开态才挂载——
 // 中间答复/思考常含命令、JSON、列表，纯文本展开后代码块与结构全糊成一行。

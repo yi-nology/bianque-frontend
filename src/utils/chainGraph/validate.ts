@@ -1,8 +1,6 @@
 // validate.ts -- pre-save checklists mirroring Go ValidateChainSteps / agents.ValidateGraph.
 
-import { load, dump } from 'js-yaml';
 
-import { asRecord, num, strCoerce as str } from '../coerce';
 import type { ChainSpecVM, GraphCaseVM, GraphEdgeVM, GraphNodeVM, GraphWhenVM } from './types';
 import {
   GRAPH_CASE_DEFAULT,

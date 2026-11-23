@@ -97,6 +97,9 @@ describe('SettingsView', () => {
     render(<SettingsView />);
   };
 
+  // 该用例连等 4 处异步回填（mock 警示条 / 双档案模型名 / 掩码 placeholder）。
+  // 全套跑时机器负载高会顶到 vitest 默认 15s 超时（单独跑该文件 3.96s 全绿）
+  // ⇒ 给足超时预算，避免环境抖动造成假红（断言本身不变）。
   it('mock 警示条 + 双档案回填（模型名/掩码态）', async () => {
     renderSettings('model');
     expect(await screen.findByText('当前为 mock 模式')).toBeTruthy();
@@ -106,7 +109,7 @@ describe('SettingsView', () => {
     // 已配密钥的档案展示掩码态 placeholder
     expect(await screen.findByPlaceholderText(/••••••••ab2f（留空保持）/)).toBeTruthy();
     expect(getLLMSettings).toHaveBeenCalled();
-  });
+  }, 30000);
 
   it('角色分配三行：快速/深度思考/裁决', async () => {
     renderSettings('model');

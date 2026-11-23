@@ -16,7 +16,7 @@
 //   现在：卡身 1px 边 + 14px 圆角 + 头/身细分割线；相位词左、计时 chip 右、
 //   解释性提示**只在撰写态**出现（正文流不需要解释「以结构化结果为准」）；
 //   空白分片不建卡（`text.trim()` 判空）；计时走 formatElapsed（2m44s 而非 164s）。
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { Think } from '@ant-design/x';
 import { useSessionStore } from '../../store/sessionStore';
 import { isReportShaped } from '../../runtime/projections/mappers';
