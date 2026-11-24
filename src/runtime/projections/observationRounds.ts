@@ -68,13 +68,23 @@ export function buildRounds(items: ObservationVM[], usageByIteration?: Record<nu
           const hit = rounds.find((r) => r.calls.some((c) => !c.output && c.callId === o.callId));
           if (hit) target = hit;
         }
-        const pending = [...target.calls].reverse().find((c) => !c.output);
+        // 配对优先按 callId 精确命中（并行工具多 call 在飞时，仅「最近未回填」会把
+        // 结果错挂到另一 call 的槽位）；未命中再回落最近未回填。批六七四：charts 两条
+        // 分支都必须携带——此前 else（孤儿/未配对）分支不带 ⇒ 工具结果图表静默丢失。
+        let pending =
+          o.callId && target.calls.find((c) => !c.output && c.callId === o.callId);
+        if (!pending) pending = [...target.calls].reverse().find((c) => !c.output);
         if (pending) {
           pending.output = o.output;
           pending.latencyMs = o.latencyMs;
-          if (o.type === 'tool-result' && o.charts?.length) pending.charts = o.charts;
+          if (o.charts?.length) pending.charts = o.charts;
         } else {
-          target.calls.push({ tool: o.tool, output: o.output, latencyMs: o.latencyMs });
+          target.calls.push({
+            tool: o.tool,
+            output: o.output,
+            latencyMs: o.latencyMs,
+            charts: o.charts?.length ? o.charts : undefined,
+          });
         }
         counted = false; // 收口：下一个思考/调用属下一轮
         cur = null;
