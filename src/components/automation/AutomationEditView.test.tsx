@@ -189,6 +189,23 @@ describe('AutomationEditView（批616）', () => {
     expect((req.schedule_rule?.anchor_at ?? 0) > 0).toBe(true);
   });
 
+  it('失败处理：默认仅告警，可设阈值并开自动暂停（提交体携带）', async () => {
+    vi.mocked(autoApi.createAutomation).mockResolvedValue({} as never);
+    render(<AntApp><AutomationEditView editingId={null} onExit={() => undefined} /></AntApp>);
+    fireEvent.change(screen.getByPlaceholderText('如：每天早上9点巡检核心机'), { target: { value: '失败处理规则' } });
+    fireEvent.change(screen.getByPlaceholderText('如：执行全量巡检并输出负载、磁盘与安全日志结论'), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText('连续失败阈值'), { target: { value: '5' } });
+    fireEvent.click(screen.getByLabelText('自动暂停'));
+    fireEvent.click(document.querySelector('button[type=submit]') as HTMLElement);
+    await waitFor(() => expect(autoApi.createAutomation).toHaveBeenCalled());
+    const req = vi.mocked(autoApi.createAutomation).mock.calls[0][0] as {
+      failure_threshold?: number;
+      auto_pause_on_failure?: boolean;
+    };
+    expect(req.failure_threshold).toBe(5);
+    expect(req.auto_pause_on_failure).toBe(true);
+  });
+
   it('编辑态「保存并立即运行」显形；新建态不显形', () => {
     storeState.automations = [auto({})];
     const { unmount } = render(<AntApp><AutomationEditView editingId="a1" onExit={() => undefined} /></AntApp>);

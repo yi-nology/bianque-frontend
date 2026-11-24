@@ -32,6 +32,10 @@ export interface AutomationSpecReq {
   team_id: string;
   // 权威调度规则（批608，对标 ZCode）；非空即权威（cron 兼容展示），空=存量 cron-only 规则
   schedule_rule?: ScheduleRule;
+  // 连续失败阈值；缺省/0=3，有效 1..20（批681）
+  failure_threshold?: number;
+  // 跨阈自动暂停（缺省 false=仅告警；批681）
+  auto_pause_on_failure?: boolean;
 }
 
 // ScheduleRule 权威调度事实（批608，对标 ZCode Automations）：五段 cron 表达不了的形态
@@ -80,6 +84,10 @@ export interface UpdateAutomationReq {
   team_id: string;
   // 覆盖权威调度规则（批608）；携带即重锚（改排期=anchorAt 重置为修改时刻）
   schedule_rule?: ScheduleRule;
+  // 覆盖阈值；nil/0=不改（恢复默认传 3；批681）
+  failure_threshold?: number;
+  // 覆盖开关；nil=不改（批681）
+  auto_pause_on_failure?: boolean;
 }
 
 export interface AutomationIDReq {
@@ -100,6 +108,8 @@ export interface AutomationRunsReq {
 
 export interface CronPreviewReq {
   expr: string;
+  // JSON 文本；非空时优先于 expr（批681，调度数学后端单源）
+  schedule_rule?: string;
 }
 
 export interface AutomationNlDraftReq {
@@ -162,6 +172,14 @@ export interface AutomationView {
   schedule_rule?: ScheduleRule;
   // 失败终态留痕（批608）
   last_error: string;
+  // 连续失败阈值（有效值；批681）
+  failure_threshold: number;
+  // 跨阈自动暂停开关（批681）
+  auto_pause_on_failure: boolean;
+  // 当前连败数（健康扫描维护；批681）
+  consecutive_failures: number;
+  // 最近至多 5 次运行（健康条；批681）
+  recent_runs: AutomationRunView[];
 }
 
 export interface ListAutomationsView {

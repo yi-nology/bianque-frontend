@@ -76,6 +76,10 @@ export function nlDraftAutomation(text: string): Promise<AutomationNlDraftView> 
   return post(`${BASE}/automations/nl-draft`, { text } satisfies Partial<AutomationNlDraftReq>, 120_000);
 }
 
-export function previewCron(expr: string): Promise<CronPreviewView> {
-  return get(`${BASE}/automations/preview?expr=${encodeURIComponent(expr)}`);
+// 调度预览（批681）：schedule_rule 非空时优先——调度数学后端单源，前端不复制调度器。
+export function previewCron(expr: string, scheduleRule?: string): Promise<CronPreviewView> {
+  const q = scheduleRule
+    ? `schedule_rule=${encodeURIComponent(scheduleRule)}`
+    : `expr=${encodeURIComponent(expr)}`;
+  return get(`${BASE}/automations/preview?${q}`);
 }

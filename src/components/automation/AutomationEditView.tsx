@@ -15,7 +15,7 @@
 // - 一次性 → trigger_type=run_at + run_at（RFC3339）。
 import {
   App as AntApp, Alert, Button, Collapse, DatePicker, Dropdown, Form, Input, InputNumber, Segmented,
-  Select, Space, Spin, Table, Tabs, Tag, TimePicker, Typography,
+  Select, Space, Spin, Switch, Table, Tabs, Tag, TimePicker, Typography,
 } from 'antd';
 import { ArrowLeftOutlined, HistoryOutlined, MoreOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -50,6 +50,7 @@ import {
   saveAutomationDraft,
   type AutomationScheduleDraft,
 } from './automationEditDraft';
+import { AutomationRunHistory } from './AutomationRunHistory';
 import { useDirtyBeforeUnload } from '../../hooks/useDirtyBeforeUnload';
 
 const { TextArea } = Input;
@@ -104,6 +105,7 @@ function initialShapeOf(src: AutomationView | null): Shape {
       title: '', input: '', entry: 'patrol', expert_slug: '',
       host: '', cluster: '', policy_mode: 'confirm', overlap: 'skip',
       max_runs: 0, team_id: '',
+      failure_threshold: 3, auto_pause_on_failure: false,
       schedule: JSON.stringify({
         unit: 'daily', interval: 1, hour: 9, minute: 0, weekdays: [], month_days: [], months: [],
       }),
@@ -132,6 +134,8 @@ function initialShapeOf(src: AutomationView | null): Shape {
     overlap: src.overlap || 'skip',
     max_runs: src.max_runs ?? 0,
     team_id: src.team_id || '',
+    failure_threshold: src.failure_threshold || 3,
+    auto_pause_on_failure: src.auto_pause_on_failure ?? false,
     schedule: JSON.stringify(schedule),
   };
 }
@@ -178,6 +182,9 @@ export function AutomationEditView({
   const [runAt, setRunAt] = useState<Dayjs | null>(null);
   // 提交期调度错误（cron/once 态无实时校验面，submit 时落这里内联显形）。
   const [schedError, setSchedError] = useState('');
+  // 失败处理（批681）：阈值 1..20（缺省 3）+ 自动暂停开关（缺省关=仅告警）。
+  const [failureThreshold, setFailureThreshold] = useState(3);
+  const [autoPause, setAutoPause] = useState(false);
 
   // ── dirty（只比较触碰过的字段）：touched 集合 onChange 记录；shape() 平铺当前值 ──
   const touchedRef = useRef<Set<string>>(new Set());
@@ -211,6 +218,8 @@ export function AutomationEditView({
       overlap: v.overlap ?? '',
       max_runs: v.max_runs ?? 0,
       team_id: v.team_id ?? '',
+      failure_threshold: failureThreshold,
+      auto_pause_on_failure: autoPause,
       schedule: JSON.stringify(scheduleShape()),
     };
   };
@@ -224,7 +233,7 @@ export function AutomationEditView({
       }
     return false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirtyTick, schedMode, unit, interval, hm, weekdays, monthDays, months, cronExpr, runAt, editingId]);
+  }, [dirtyTick, schedMode, unit, interval, hm, weekdays, monthDays, months, cronExpr, runAt, failureThreshold, autoPause, editingId]);
 
   // dirty → 全局 store（Tab 切换守卫消费；卸载即清）。
   const setEditDirty = useAutomationEditDirty((s) => s.setDirty);
@@ -269,6 +278,8 @@ export function AutomationEditView({
       max_runs: editing.max_runs ?? 0,
       team_id: editing.team_id || undefined,
     });
+    setFailureThreshold(editing.failure_threshold || 3);
+    setAutoPause(editing.auto_pause_on_failure ?? false);
     if (editing.schedule_rule) {
       const r = fromWireScheduleRule(editing.schedule_rule);
       setSchedMode('builder');
@@ -376,6 +387,8 @@ export function AutomationEditView({
       overlap: String(f.overlap ?? 'skip'),
       max_runs: Number(f.max_runs ?? 0),
       team_id: String(f.team_id ?? ''),
+      failure_threshold: Number(f.failure_threshold ?? 3),
+      auto_pause_on_failure: Boolean(f.auto_pause_on_failure ?? false),
       schedule: JSON.stringify(scheduleShape),
     };
   };
@@ -395,6 +408,8 @@ export function AutomationEditView({
       max_runs: Number(f.max_runs ?? 0),
       team_id: f.team_id ? String(f.team_id) : undefined,
     });
+    setFailureThreshold(Number(f.failure_threshold ?? 3));
+    setAutoPause(Boolean(f.auto_pause_on_failure ?? false));
     const sc = d.schedule;
     if (sc.mode === 'builder') {
       setSchedMode('builder');
@@ -412,7 +427,7 @@ export function AutomationEditView({
       setSchedMode('once');
       setRunAt(sc.run_at ? dayjs(sc.run_at) : null);
     }
-    ['title', 'input', 'entry', 'expert_slug', 'host', 'cluster', 'policy_mode', 'overlap', 'max_runs', 'team_id', 'schedule'].forEach(touch);
+    ['title', 'input', 'entry', 'expert_slug', 'host', 'cluster', 'policy_mode', 'overlap', 'max_runs', 'team_id', 'failure_threshold', 'auto_pause_on_failure', 'schedule'].forEach(touch);
     message.success('已恢复未保存的草稿');
   };
 
@@ -464,6 +479,7 @@ export function AutomationEditView({
           expert_slug: v.expert_slug ?? '', target_kind: v.target_kind ?? 'host',
           host: v.host ?? '', cluster: v.cluster ?? '', policy_mode: v.policy_mode ?? '',
           overlap: v.overlap ?? '', max_runs: v.max_runs ?? 0, team_id: v.team_id ?? '',
+          failure_threshold: failureThreshold, auto_pause_on_failure: autoPause,
         },
         schedule:
           schedMode === 'builder'
@@ -601,6 +617,8 @@ export function AutomationEditView({
         max_runs: v.max_runs ?? 0,
         policy_mode: v.policy_mode || undefined,
         team_id: v.team_id || '',
+        failure_threshold: failureThreshold,
+        auto_pause_on_failure: autoPause,
         ...(built.kind === 'builder'
           ? { schedule_rule: toWireScheduleRule({ ...built.rule, anchor_at: nowAnchor }) }
           : {}),
@@ -632,6 +650,8 @@ export function AutomationEditView({
       max_runs: v.max_runs ?? 0,
       policy_mode: v.policy_mode || '',
       team_id: v.team_id || '',
+      failure_threshold: failureThreshold,
+      auto_pause_on_failure: autoPause,
     };
     if (built.kind === 'builder') {
       patch.schedule_rule = toWireScheduleRule({ ...built.rule, anchor_at: nowAnchor });
@@ -1100,7 +1120,7 @@ export function AutomationEditView({
                     items={[
                       {
                         key: 'adv',
-                        label: '高级选项（执行策略 / 重叠 / 次数上限）',
+                        label: '高级选项（执行策略 / 重叠 / 次数上限 / 失败处理）',
                         forceRender: true,
                         children: (
                           <>
@@ -1123,6 +1143,32 @@ export function AutomationEditView({
                               </Form.Item>
                               <Form.Item name="max_runs" label="次数上限" extra="0 = 不限；达到后自动完结">
                                 <InputNumber min={0} style={{ width: 110 }} />
+                              </Form.Item>
+                            </Space>
+                            {/* 失败处理（批681）：缺省只告警；开启自动暂停后跨阈自动置 failed 并通知。 */}
+                            <Space size={16} wrap style={{ marginTop: 12 }}>
+                              <Form.Item label="连续失败阈值" extra="连续失败达该次数触发健康告警（默认 3）">
+                                <InputNumber
+                                  aria-label="连续失败阈值"
+                                  min={1}
+                                  max={20}
+                                  style={{ width: 110 }}
+                                  value={failureThreshold}
+                                  onChange={(v) => {
+                                    setFailureThreshold(Number(v ?? 3));
+                                    touch('failure_threshold');
+                                  }}
+                                />
+                              </Form.Item>
+                              <Form.Item label="自动暂停" extra="开启后达阈值自动暂停并通知；默认仅告警">
+                                <Switch
+                                  aria-label="自动暂停"
+                                  checked={autoPause}
+                                  onChange={(v) => {
+                                    setAutoPause(v);
+                                    touch('auto_pause_on_failure');
+                                  }}
+                                />
                               </Form.Item>
                             </Space>
                           </>
@@ -1160,7 +1206,9 @@ export function AutomationEditView({
                 </span>
               ),
               disabled: !editing,
-              children: editing ? <RunHistory automation={editing} onOpenSession={openSession} /> : null,
+              children: editing ? (
+                <AutomationRunHistory automationId={editing.id} onOpenSession={openSession} />
+              ) : null,
             },
           ]}
         />
@@ -1169,86 +1217,5 @@ export function AutomationEditView({
   );
 }
 
-// RunHistory 编辑页 History tab：该规则的运行历史（store.loadRuns 透传后端分页）。
-function RunHistory({
-  automation,
-  onOpenSession,
-}: {
-  automation: AutomationView;
-  onOpenSession: (sessionId: string) => void;
-}) {
-  const { message } = AntApp.useApp();
-  const loadRuns = useWorkflowsStore((s) => s.loadRuns);
-  const [runs, setRuns] = useState<AutomationRunView[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // 批622：停留本 tab 时每 5s 静默刷新（新拍/outcome 回写自己出现，不闪 loading）。
-  useEffect(() => {
-    let alive = true;
-    const load = (silent: boolean) => {
-      if (!silent) setLoading(true);
-      void loadRuns(automation.id)
-        .then((r) => { if (alive) setRuns(r); })
-        .catch((e) => { if (alive) message.error(errMsg(e, '运行历史加载失败')); })
-        .finally(() => { if (alive && !silent) setLoading(false); });
-    };
-    load(false);
-    const t = setInterval(() => load(true), 5000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [automation.id, loadRuns, message]);
-
-  return (
-    <Spin spinning={loading}>
-      <Table<AutomationRunView>
-        size="small"
-        rowKey="id"
-        dataSource={runs}
-        pagination={{ pageSize: 15 }}
-        columns={[
-          { title: '登记时间', dataIndex: 'created_at', width: 165, render: (v: string) => fmtDateTime(v) },
-          {
-            title: '拍',
-            dataIndex: 'fire_ts',
-            width: 150,
-            render: (v: string, r) => (r.manual ? <Tag color="geekblue">手动</Tag> : fmtDateTime(v)),
-          },
-          {
-            title: '状态',
-            dataIndex: 'status',
-            width: 110,
-            render: (v: string) => {
-              const m = RUN_STATUS_TAG[v];
-              return m ? <Tag color={m.color}>{m.label}</Tag> : <Tag>{v}</Tag>;
-            },
-          },
-          {
-            // 会话终态回写（批608 FR-12）：空=未回写，不显形误导。
-            title: '结果',
-            dataIndex: 'outcome',
-            width: 100,
-            render: (v: string) => {
-              const m = AUTOMATION_OUTCOME_TAG[v];
-              return m ? <Tag color={m.color}>{m.label}</Tag> : <Typography.Text type="secondary" style={{ fontSize: 12 }}>未回写</Typography.Text>;
-            },
-          },
-          {
-            title: '会话',
-            dataIndex: 'session_id',
-            render: (v: string) =>
-              v ? (
-                <Button size="small" type="link" style={{ padding: 0 }} onClick={() => onOpenSession(v)}>
-                  {v}
-                </Button>
-              ) : (
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>
-              ),
-          },
-          { title: '说明', dataIndex: 'error', ellipsis: true, render: (v: string) => v || '-' },
-        ]}
-      />
-    </Spin>
-  );
-}
+// RunHistory 已提取到 AutomationRunHistory.tsx（批681）：编辑页 History tab 与列表页
+// 「运行历史」Drawer 共用同一实现；补跑标记在彼处按 created_at-fire_ts 派生。

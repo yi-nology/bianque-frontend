@@ -184,3 +184,47 @@ describe('AutomationsView 批620 模板下拉', () => {
     await waitFor(() => expect(screen.getByDisplayValue('每周容量报告')).toBeTruthy());
   });
 });
+
+// 批681：搜索 / 批量工具条 / 健康条。
+describe('AutomationsView 批681 操作效率', () => {
+  it('搜索按标题与指令过滤卡片', () => {
+    storeState.automations = [
+      auto({ id: 'a1', title: '磁盘巡检', input: '查盘' }),
+      auto({ id: 'a2', title: '证书巡检', input: '到期检查' }),
+    ];
+    render(<AntApp><AutomationsView /></AntApp>);
+    fireEvent.change(screen.getByPlaceholderText('搜索标题或指令'), { target: { value: '证书' } });
+    expect(screen.getByText('证书巡检')).toBeTruthy();
+    expect(screen.queryByText('磁盘巡检')).toBeNull();
+  });
+
+  it('批量管理：工具条出现，全选当前生效', async () => {
+    storeState.automations = [auto({ id: 'a1' }), auto({ id: 'a2', title: '第二条' })];
+    render(<AntApp><AutomationsView /></AntApp>);
+    fireEvent.click(screen.getByText('批量管理'));
+    expect(await screen.findByTestId('bulk-toolbar')).toBeTruthy();
+    expect(screen.getByText('已选 0')).toBeTruthy();
+    fireEvent.click(screen.getByText('全选当前'));
+    await waitFor(() => expect(screen.getByText('已选 2')).toBeTruthy());
+  });
+
+  it('健康条渲染最近结果色点与连败提示', () => {
+    storeState.automations = [
+      auto({
+        id: 'a1',
+        consecutive_failures: 3,
+        failure_threshold: 3,
+        auto_pause_on_failure: true,
+        recent_runs: [
+          { status: 'created', outcome: 'failed' },
+          { status: 'created', outcome: 'failed' },
+          { status: 'created', outcome: 'failed' },
+        ],
+      }),
+    ];
+    render(<AntApp><AutomationsView /></AntApp>);
+    expect(screen.getAllByTestId('health-dot')).toHaveLength(3);
+    expect(screen.getByText('连续失败 3')).toBeTruthy();
+    expect(screen.getByText('熔断开')).toBeTruthy();
+  });
+});

@@ -1,11 +1,10 @@
-// 定时任务页（spec 2026-09-11-automation；批610 卡片化，批616 打磨）：状态筛选胶囊四态
-// （全部/运行中/已暂停/已完结/失败，基于 status 单源）；卡片承载标题/指令摘要/状态胶囊/
-// 调度摘要/下次运行（批616 相对时间「3 小时后」，过期回退绝对时间）；立即运行在途 spinner
-// （批616：此前点击到跳会话之间无任何反馈）；操作收敛进「更多」Dropdown。新建/编辑页内
-// 切 AutomationEditView，深链 #/workflows?tab=schedules&edit=<id> 直达。
+// 定时任务页（spec 2026-09-11-automation；批610 卡片化，批616 打磨，批681 操作效率）：
+// 状态筛选胶囊四态 + 搜索/排序/批量管理 + 卡片健康条（最近 5 次结果色点、连败 Tag）+
+// 运行历史抽屉（复用 AutomationRunHistory）+ 调度 Tag 点击看未来 5 次（后端统一预览）。
 // 数据面：workflowsStore（mount 无 loaded 则 loadAll；写操作 refreshAll 全量重拉）。
 import {
-  App as AntApp, Button, Card, Dropdown, Segmented, Space, Spin, Tag, Tooltip, Typography,
+  App as AntApp, Button, Card, Checkbox, Drawer, Dropdown, Input, Popover, Segmented, Select, Space,
+  Spin, Tag, Tooltip, Typography,
 } from 'antd';
 import {
   CaretRightOutlined, ClockCircleOutlined, DownOutlined, MoreOutlined, PlusOutlined, ReloadOutlined,
@@ -25,14 +24,36 @@ import { fmtRelativeFuture } from '../../utils/datetime';
 import { useWorkflowEditId } from '../workflows/workflowTab';
 import { useAutomationDraftStore } from '../../store/automationDraftStore';
 import { AutomationEditView } from './AutomationEditView';
+import { AutomationRunHistory } from './AutomationRunHistory';
 import { AUTOMATION_TEMPLATES } from './automationTemplates';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import {
+  filterAutomations, healthDots, runBulk, sortAutomations,
+  type AutomationSort, type HealthDot,
+} from './automationListModel';
 
 type StatusFilter = 'all' | 'active' | 'paused' | 'completed' | 'failed';
 
 // 模块级运行中集合（批610）：防连点跨卡片共享——trigger 请求在途时重复点击直接忽略，
 // 成功/失败后移除；后端 duplicate 语义经 errMsg 原样透出（toast 提示）。
 const runningNow = new Set<string>();
+
+// 健康色点（批681）：与 automationListModel.HealthDot 单源。
+const DOT_META: Record<HealthDot, { color: string; label: string }> = {
+  ok: { color: '#52c41a', label: '成功' },
+  failed: { color: '#ff4d4f', label: '失败' },
+  review: { color: '#fa8c16', label: '待复核' },
+  skipped: { color: '#bfbfbf', label: '重叠跳过' },
+  pending: { color: '#1677ff', label: '进行中' },
+  enqueue: { color: '#a8071a', label: '建会话失败' },
+};
+
+const SORT_OPTIONS: { value: AutomationSort; label: string }[] = [
+  { value: 'next', label: '按下次运行' },
+  { value: 'recent', label: '按最近运行' },
+  { value: 'created', label: '按创建时间' },
+  { value: 'title', label: '按标题' },
+];
 
 export function AutomationsView() {
   const { message, modal } = AntApp.useApp();
@@ -46,9 +67,14 @@ export function AutomationsView() {
   }, [draftExists]);
   // 状态筛选胶囊（批610 四态，status 单源；不再用 enabled 布尔）
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  // 立即运行在途镜像（批616）。⚠️ 必须声明在「切编辑页早退」之前：hooks 顺序固定，
-  // 早退后新增 hook = 列表→编辑页切换时少跑 hook ⇒ React「Rendered fewer hooks」崩。
+  // 立即运行在途镜像（批616）。⚠️ 必须声明在「切编辑页早退」之前：hooks 顺序固定。
   const [runPending, setRunPending] = useState<string[]>([]);
+  // 操作效率面（批681）：搜索/排序/批量选择/运行历史抽屉。
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<AutomationSort>('next');
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [runsFor, setRunsFor] = useState<string | null>(null);
 
   const automations = useWorkflowsStore((s) => s.automations);
   const loading = useWorkflowsStore((s) => s.loading);
@@ -75,6 +101,11 @@ export function AutomationsView() {
   const filtered = useMemo(
     () => (statusFilter === 'all' ? automations : automations.filter((a) => a.status === statusFilter)),
     [automations, statusFilter],
+  );
+  // 搜索 + 排序（批681，纯函数在 automationListModel）。
+  const visible = useMemo(
+    () => sortAutomations(filterAutomations(filtered, query), sort),
+    [filtered, query, sort],
   );
 
   // ── 页内编辑视图（新建=本地态不占 edit 参；编辑=hash edit 参驱动，深链可直达/后退）──
@@ -148,6 +179,56 @@ export function AutomationsView() {
 
   const openEdit = (a: AutomationView) => setEditId(a.id);
 
+  // ── 批量管理（批681）：串行 + 汇总，不中断；completed 规则禁启停。──
+  const selectable = (a: AutomationView, kind: 'pause' | 'resume' | 'delete'): boolean => {
+    if (kind === 'delete') return true;
+    if (a.status === 'completed') return false;
+    return kind === 'pause' ? a.status === 'active' : a.status !== 'active';
+  };
+
+  const toggleSelected = (id: string, checked: boolean) => {
+    setSelected((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
+  };
+
+  const bulkAct = (kind: 'pause' | 'resume' | 'delete') => {
+    const targets = visible.filter((a) => selected.includes(a.id) && selectable(a, kind));
+    if (targets.length === 0) {
+      message.warning('没有可执行该操作的已选任务');
+      return;
+    }
+    const run = () => {
+      const fn =
+        kind === 'delete'
+          ? (id: string) => autoApi.deleteAutomation(id)
+          : kind === 'pause'
+            ? (id: string) => autoApi.setAutomationEnabled(id, false)
+            : (id: string) => autoApi.setAutomationEnabled(id, true);
+      void runBulk(targets.map((a) => a.id), fn).then((res) => {
+        message.success(`成功 ${res.ok} 条${res.failed ? `，失败 ${res.failed} 条` : ''}`);
+        setSelected([]);
+        setBulkMode(false);
+        void refreshAll();
+      });
+    };
+    if (kind === 'delete') {
+      modal.confirm({
+        title: `删除已选 ${targets.length} 条定时任务？`,
+        content: '规则将被删除（运行历史保留可追溯）。此操作不可恢复。',
+        okText: '删除',
+        okButtonProps: { danger: true },
+        cancelText: '取消',
+        onOk: run,
+      });
+      return;
+    }
+    run();
+  };
+
+  const exitBulk = () => {
+    setBulkMode(false);
+    setSelected([]);
+  };
+
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
@@ -175,6 +256,25 @@ export function AutomationsView() {
           <Button icon={<ReloadOutlined />} onClick={() => void refreshAll()}>
             刷新
           </Button>
+          <Input
+            allowClear
+            placeholder="搜索标题或指令"
+            style={{ width: 200 }}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Select<AutomationSort>
+            style={{ width: 140 }}
+            value={sort}
+            options={SORT_OPTIONS}
+            onChange={setSort}
+          />
+          <Button
+            type={bulkMode ? 'primary' : 'default'}
+            onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
+          >
+            批量管理
+          </Button>
           <Segmented<StatusFilter>
             size="small"
             value={statusFilter}
@@ -188,13 +288,40 @@ export function AutomationsView() {
             ]}
           />
         </Space>
+        {bulkMode && (
+          <Space wrap data-testid="bulk-toolbar">
+            <Typography.Text>已选 {selected.length}</Typography.Text>
+            <Button size="small" onClick={() => setSelected(visible.map((a) => a.id))}>
+              全选当前
+            </Button>
+            <Button size="small" onClick={() => setSelected([])}>
+              清空选择
+            </Button>
+            <Button size="small" onClick={() => bulkAct('pause')}>
+              暂停
+            </Button>
+            <Button size="small" onClick={() => bulkAct('resume')}>
+              恢复
+            </Button>
+            <Button size="small" danger onClick={() => bulkAct('delete')}>
+              删除
+            </Button>
+            <Button size="small" type="text" onClick={exitBulk}>
+              退出批量
+            </Button>
+          </Space>
+        )}
         <Spin spinning={loading && !loaded}>
-          {filtered.length === 0 ? (
+          {visible.length === 0 ? (
             <div style={{ padding: '24px 8px' }}>
               <div style={{ display: 'grid', placeItems: 'center', gap: 4, marginBottom: automations.length === 0 ? 16 : 0 }}>
                 <BianqueEmpty />
                 <Typography.Text type="secondary">
-                  {automations.length === 0 ? '还没有定时任务——从模板开始，或点「新建定时任务」' : '该状态下暂无定时任务'}
+                  {automations.length === 0
+                    ? '还没有定时任务——从模板开始，或点「新建定时任务」'
+                    : query.trim()
+                      ? '没有匹配的定时任务'
+                      : '该状态下暂无定时任务'}
                 </Typography.Text>
               </div>
               {/* 模板目录（批618，对标 ZCode 模板区）：空态一键预填，人工确认后才保存 */}
@@ -223,19 +350,23 @@ export function AutomationsView() {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 10 }}>
-              {filtered.map((a) => {
+              {visible.map((a) => {
                 const st = statusMeta(a);
                 const isActive = a.status === 'active';
+                const dots = healthDots(a);
                 return (
-                  <Card
-                    key={a.id}
-                    size="small"
-                    styles={{ body: { padding: '10px 12px' } }}
-                  >
+                  <Card key={a.id} size="small" styles={{ body: { padding: '10px 12px' } }}>
                     <Space direction="vertical" size={6} style={{ width: '100%' }}>
-                      {/* 标题行：状态胶囊 + 标题 + 团队/全局 + 操作 */}
+                      {/* 标题行：批量勾选 + 状态胶囊 + 标题 + 团队/全局 + 操作 */}
                       <Space size={6} style={{ width: '100%', justifyContent: 'space-between' }}>
                         <Space size={6} wrap>
+                          {bulkMode && (
+                            <Checkbox
+                              aria-label={`选择 ${a.title}`}
+                              checked={selected.includes(a.id)}
+                              onChange={(e) => toggleSelected(a.id, e.target.checked)}
+                            />
+                          )}
                           <Tag color={st.color} style={{ marginInlineEnd: 0 }}>{st.label}</Tag>
                           <b style={{ fontSize: 13 }}>{a.title}</b>
                           {a.team_id ? (
@@ -271,6 +402,7 @@ export function AutomationsView() {
                                       disabled: a.status === 'completed',
                                       onClick: () => toggle(a, true),
                                     },
+                                { key: 'runs', label: '运行历史', onClick: () => setRunsFor(a.id) },
                                 { key: 'edit', label: '编辑', onClick: () => openEdit(a) },
                                 { key: 'delete', label: '删除', danger: true, onClick: () => remove(a) },
                               ],
@@ -290,17 +422,51 @@ export function AutomationsView() {
                           {a.last_error}
                         </Typography.Text>
                       )}
-                      {/* 调度摘要 + 目标/入口 */}
+                      {/* 调度摘要 + 目标/入口（批681：点击看未来 5 次，后端统一预览） */}
                       <Space size={6} wrap>
-                        <Tooltip title={a.schedule_rule ? 'schedule_rule 权威调度（cron 为兼容展示）' : ''}>
-                          <Tag icon={<ClockCircleOutlined />} color="blue" style={{ cursor: 'default', marginInlineEnd: 0 }}>
+                        <Popover trigger="click" title="未来 5 次触发" content={<NextRuns a={a} />}>
+                          <Tag icon={<ClockCircleOutlined />} color="blue" style={{ cursor: 'pointer', marginInlineEnd: 0 }}>
                             {summarizeAutomationSchedule(a)}
                           </Tag>
-                        </Tooltip>
+                        </Popover>
                         <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                           {entryPlain(a.entry, '巡检')}
                           {a.cluster ? ` @ K8s·${a.cluster}` : a.host ? ` @ ${a.host}` : ' @ localhost'}
                         </Typography.Text>
+                      </Space>
+                      {/* 健康条（批681）：最近 5 次结果色点 + 连败提示 */}
+                      <Space size={8} wrap style={{ fontSize: 11 }}>
+                        {dots.length === 0 ? (
+                          <Typography.Text type="secondary">暂无运行</Typography.Text>
+                        ) : (
+                          <Tooltip title={`最近 ${dots.length} 次：${dots.map((d) => DOT_META[d].label).join(' / ')}`}>
+                            <Space size={3} data-testid="health-dots">
+                              {dots.map((d, i) => (
+                                <span
+                                  key={i}
+                                  data-testid="health-dot"
+                                  style={{
+                                    width: 8,
+                                    height: 8,
+                                    borderRadius: 2,
+                                    display: 'inline-block',
+                                    background: DOT_META[d].color,
+                                  }}
+                                />
+                              ))}
+                            </Space>
+                          </Tooltip>
+                        )}
+                        {a.consecutive_failures >= 2 && (
+                          <Tag color="red" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
+                            连续失败 {a.consecutive_failures}
+                          </Tag>
+                        )}
+                        {a.auto_pause_on_failure && (
+                          <Tooltip title={`连续失败达 ${a.failure_threshold} 次自动暂停`}>
+                            <Tag style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>熔断开</Tag>
+                          </Tooltip>
+                        )}
                       </Space>
                       {/* 底部簿记：下次运行 / 已跑次数 / 最近会话 */}
                       <Space size={12} wrap style={{ fontSize: 11 }}>
@@ -335,6 +501,51 @@ export function AutomationsView() {
           )}
         </Spin>
       </Space>
+      {/* 运行历史抽屉（批681）：列表直接看，不必进编辑页 */}
+      <Drawer
+        title="运行历史"
+        width={760}
+        open={runsFor !== null}
+        onClose={() => setRunsFor(null)}
+        destroyOnClose
+      >
+        {runsFor && <AutomationRunHistory automationId={runsFor} onOpenSession={openSession} />}
+      </Drawer>
     </div>
+  );
+}
+
+// NextRuns 未来 5 次预览（批681）：cron 与 schedule_rule 统一走 previewCron——
+// 调度数学单源在后端，前端不复制调度器。
+function NextRuns({ a }: { a: AutomationView }) {
+  const [times, setTimes] = useState<string[] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const p = a.schedule_rule
+      ? autoApi.previewCron('', JSON.stringify(a.schedule_rule))
+      : autoApi.previewCron(a.cron_expr || '');
+    void p
+      .then((r) => {
+        if (alive) setTimes(r.times);
+      })
+      .catch((e) => {
+        if (alive) setErr(errMsg(e, '预览失败'));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [a.id]);
+  if (err) return <Typography.Text type="danger" style={{ fontSize: 12 }}>{err}</Typography.Text>;
+  if (times === null) return <Spin size="small" />;
+  if (times.length === 0) {
+    return <Typography.Text type="secondary" style={{ fontSize: 12 }}>无未来触发点</Typography.Text>;
+  }
+  return (
+    <Space direction="vertical" size={2}>
+      {times.map((t) => (
+        <Typography.Text key={t} style={{ fontSize: 12 }}>{fmtDateTime(t)}</Typography.Text>
+      ))}
+    </Space>
   );
 }
