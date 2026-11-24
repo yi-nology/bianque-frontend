@@ -508,6 +508,59 @@ export interface EvToolResult {
   call_id?: string;
   latency_ms?: number;
   identity_verdict?: string;
+  // 本次调用合成图表（刀2；恒非 null，空=[]）
+  charts?: EvChartSpec[];
+}
+
+// 图表规格镜像（与内核 protocol.ChartSpec 字段与 json 标签零漂移——events 契约
+// 测试做构造器↔IDL 往返判等；空 omitempty 键不产出）。
+export interface EvChartItem {
+  label: string;
+  value: number;
+}
+
+export interface EvChartPoint {
+  t?: string;
+  v: number;
+}
+
+export interface EvChartSeries {
+  label: string;
+  points?: EvChartPoint[];
+}
+
+export interface EvChartNode {
+  id: string;
+  label: string;
+  // ok|warn|down|空
+  status?: string;
+  group?: string;
+}
+
+export interface EvChartEdge {
+  from: string;
+  to: string;
+  label?: string;
+  status?: string;
+}
+
+export interface EvChartEvent {
+  time?: string;
+  label: string;
+  status?: string;
+  desc?: string;
+}
+
+export interface EvChartSpec {
+  // pie|line|bar|topo|timeline
+  type: string;
+  title?: string;
+  unit?: string;
+  items?: EvChartItem[];
+  series?: EvChartSeries[];
+  nodes?: EvChartNode[];
+  edges?: EvChartEdge[];
+  events?: EvChartEvent[];
 }
 
 export interface EvStepFinished {
