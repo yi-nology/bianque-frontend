@@ -1,9 +1,9 @@
 // 凭证管理页（凭证平面，spec 2026-09-11 §11）：实例卡片（掩码视图/启停/测试/删除）
 // + 按类型 schema 动态表单 + 审计轨迹。
 // 语义提醒：凭证在 MCP server 进程启动时装载（staging-at-boot），修改需重启生效。
-import { App as AntApp, Alert, Button, Card, Empty, Input, Modal, Segmented, Space, Spin, Switch, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Card, Empty, Input, Modal, Space, Spin, Switch, Table, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime, fmtRelative } from '../../utils/datetime';
-import { PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SearchOutlined, SyncOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import * as credApi from '../../api/credentials';
 import type { AuditItemView, CredentialResyncView, CredentialTypeView, CredentialView } from '../../types/api';
@@ -31,8 +31,11 @@ const categoryRank = (c: string) => {
 };
 import { MaturityTag } from '../shared/MaturityTag';
 import { CredentialFormModal } from './CredentialFormModal';
+import { SettingCard } from '../settings/ui';
 import { errMsg } from '../../api/client';
 import { confirmOnDisable } from '../shared/confirmOnDisable';
+
+const { CheckableTag } = Tag;
 
 // 生效时机提示（口径源：docs/CREDENTIALS_GUIDE.md §3.3「staging 与生效时机」+ §4
 // 「即时生效」条 + internal/service/credential 的 restageAll 注释）：
@@ -320,22 +323,23 @@ export function CredentialsView() {
         <Alert
           type="info"
           showIcon
-          message="配置中心（集成平面）：凭据/连接/服务类集成配置，密文字段加密存储（AES-256-GCM）、任何接口不回传明文；凭证写操作会立即重物化 staging——ssh 类消费端每次建连重读，保存即生效、无需重启；kubeconfig 等路径绑定型需重启 MCP server。SSH 实例名须与目标机别名一致。"
+          banner
+          message="密文 AES-256-GCM 加密存储、任何接口不回传明文；凭证写操作已自动重物化 staging——ssh 类保存即生效，kubeconfig 等路径绑定型需重启 MCP server；SSH 实例名须与目标机别名一致"
         />
         {/* 用一句话创建（批次一百八十三，与工作流/定时任务侧 nl-draft 同构统一：
             草稿不落库，回填新建表单人工确认后才保存；token 类密钥永远在表单里粘贴，
             不进对话文本。类型覆盖=注册表名册全量（含包分发热装），接新系统零改动。 */}
-        <div>
-          <Space size={8} align="baseline" wrap>
+        <div className="nl-ai-strip">
+          <div className="nl-ai-strip-head">
+            <ThunderboltOutlined />
             <Typography.Text strong style={{ fontSize: 12 }}>
               用一句话创建
             </Typography.Text>
             <Typography.Text type="secondary" style={{ fontSize: 11 }}>
               可跳过——生成草稿回填新建表单后可修改，人工确认后才保存；token 等密钥请在表单里粘贴，不要写进描述
             </Typography.Text>
-          </Space>
+          </div>
           <Input.Search
-            style={{ marginTop: 4, maxWidth: 640, display: 'block' }}
             enterButton={nlLoading ? '生成中…' : '生成草稿'}
             disabled={nlLoading}
             value={nlText}
@@ -350,7 +354,7 @@ export function CredentialsView() {
               showIcon
               closable
               onClose={() => setNlIssues(null)}
-              style={{ marginTop: 6, maxWidth: 640 }}
+              style={{ margin: 0 }}
               message="未能生成草稿"
               description={
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -362,7 +366,8 @@ export function CredentialsView() {
             />
           )}
         </div>
-        <Space>
+        <div className="cred-toolbar">
+          <Space size={8}>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -381,128 +386,127 @@ export function CredentialsView() {
               </Button>
             </Tooltip>
           )}
-          <Segmented value={catFilter} onChange={(v) => setCatFilter(v as string)} options={catOptions} />
+          </Space>
+          <span className="cred-toolbar-spacer" />
           <Input
             allowClear
             prefix={<SearchOutlined />}
             placeholder="按名称搜索"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 200 }}
+            style={{ width: 220 }}
           />
-        </Space>
+        </div>
+        <div className="cred-cats">
+          {catOptions.map((o) => (
+            <CheckableTag key={o.value} checked={catFilter === o.value} onChange={() => setCatFilter(o.value)}>
+              {o.label}
+            </CheckableTag>
+          ))}
+        </div>
         <Spin spinning={loading}>
-          <Tabs
-            items={[
-              {
-                key: 'instances',
-                label: `实例（${visibleRows.length}${catFilter === 'all' ? '' : ' / ' + rows.length}）`,
-                children: (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 8 }}>
-                    {visibleRows.map((r) => {
-                      const t = typeOf(r.type);
-                      const staged = r.staged_servers ?? [];
-                       return (
-                        // 标题只留名称+类型：分类/成熟度标签下行放——头行右侧还有开关+三按钮，
-                        // 全挤一行会被 antd 标题 nowrap 拦腰截断（stable 只剩 stabl，实弹在案）
-                        <Card
-                          key={r.name}
-                          size="small"
-                          title={
-                            <Space size={6}>
-                              <b>{r.name}</b>
-                              <Tag color="blue">{r.type}</Tag>
-                              {r.type === 'oauth2' && (
-                                r.masked?.access_token
-                                  ? <Tag color="green" style={{ marginRight: 0 }}>已授权</Tag>
-                                  : <Tag style={{ marginRight: 0 }}>未授权</Tag>
-                              )}
-                            </Space>
-                          }
-                          extra={
-                            <Space size={4}>
-                              <Switch size="small" checked={r.enabled} onChange={(v) => toggle(r, v)} />
-                              {t?.testable && (
-                                <Button size="small" type="link" onClick={() => runTest(r)}>
-                                  测试
-                                </Button>
-                              )}
-                              {r.type === 'oauth2' && (
-                                <Button size="small" type="link" onClick={() => authorize(r)}>
-                                  {r.masked?.access_token ? '重新授权' : '去授权'}
-                                </Button>
-                              )}
-                              <Button size="small" type="link" onClick={() => openEdit(r)}>
-                                编辑
-                              </Button>
-                              <Button size="small" type="link" danger onClick={() => remove(r)}>
-                                删除
-                              </Button>
-                            </Space>
-                          }
-                        >
-                          <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                            {r.type === 'oauth2' && r.masked?.expires_at && (
-                              <div style={{ fontSize: 11, marginBottom: 4 }}>
-                                <Typography.Text type="secondary">
-                                  Token 到期：{fmtRelative(r.masked.expires_at)}
-                                  {new Date(r.masked.expires_at).getTime() < Date.now() && (
-                                    <Typography.Text type="danger">（已过期，等待自动续期或重新授权）</Typography.Text>
-                                  )}
-                                </Typography.Text>
-                              </div>
-                            )}
-                            {Object.entries(r.masked).map(([k, v]) => (
-                              <Typography.Text key={k} style={{ fontSize: 12 }} type="secondary">
-                                {k}: <Typography.Text code>{v}</Typography.Text>
-                              </Typography.Text>
-                            ))}
-                            <Space size={6} wrap>
-                              <Tag>{CATEGORY_LABEL[categoryOf(r)] ?? categoryOf(r)}</Tag>
-                              {t && <MaturityTag maturity={t.maturity} />}
-                              <TestTag ok={r.last_test_ok} has={r.has_last_test} reason={r.last_test_reason} />
-                              {staged.length > 0 && <Tag color="green">已装载: {staged.join('、')}</Tag>}
-                              {(r.used_by_packs ?? []).map((pk) => (
-                                <Tag key={pk} color="purple" title="该包 requires_credentials 引用此凭证类型">
-                                  包引用: {pk}
-                                </Tag>
-                              ))}
-                              {(r.labels ?? []).map((l) => (
-                                <Tag key={l}>{l}</Tag>
-                              ))}
-                            </Space>
-                            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                              更新于 {fmtDateTime(r.updated_at)}
-                            </Typography.Text>
-                          </Space>
-                        </Card>
-                      );
-                    })}
-                    {rows.length > 0 && visibleRows.length === 0 && (
-                      <div style={{ gridColumn: '1 / -1', display: 'grid', placeItems: 'center', padding: 32 }}>
-                        <Empty description="没有匹配的凭证——试试切换分组或清空搜索" />
-                      </div>
-                    )}
-                    {rows.length === 0 && !loading && <BianqueCredEmpty />}
-                  </div>
-                ),
-              },
-              {
-                key: 'audit',
-                label: '审计轨迹',
-                children: (
-                  <Table<AuditItemView>
-                    scroll={{ x: 850 }}
+          <SettingCard
+            title={`实例（${visibleRows.length}${catFilter === 'all' ? '' : ' / ' + rows.length}）`}
+            extra={null}
+          >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 8 }}>
+              {visibleRows.map((r) => {
+                const t = typeOf(r.type);
+                const staged = r.staged_servers ?? [];
+                 return (
+                  // 标题只留名称+类型：分类/成熟度标签下行放——头行右侧还有开关+三按钮，
+                  // 全挤一行会被 antd 标题 nowrap 拦腰截断（stable 只剩 stabl，实弹在案）
+                  <Card
+                    key={r.name}
                     size="small"
-                    rowKey="id"
-                    columns={auditColumns}
-                    dataSource={audit}
-                    pagination={{ pageSize: 10 }}
-                  />
-                ),
-              },
-            ]}
-          />
+                    title={
+                      <Space size={6}>
+                        <b>{r.name}</b>
+                        <Tag color="blue">{r.type}</Tag>
+                        {r.type === 'oauth2' && (
+                          r.masked?.access_token
+                            ? <Tag color="green" style={{ marginRight: 0 }}>已授权</Tag>
+                            : <Tag style={{ marginRight: 0 }}>未授权</Tag>
+                        )}
+                      </Space>
+                    }
+                    extra={
+                      <Space size={4}>
+                        <Switch size="small" checked={r.enabled} onChange={(v) => toggle(r, v)} />
+                        {t?.testable && (
+                          <Button size="small" type="link" onClick={() => runTest(r)}>
+                            测试
+                          </Button>
+                        )}
+                        {r.type === 'oauth2' && (
+                          <Button size="small" type="link" onClick={() => authorize(r)}>
+                            {r.masked?.access_token ? '重新授权' : '去授权'}
+                          </Button>
+                        )}
+                        <Button size="small" type="link" onClick={() => openEdit(r)}>
+                          编辑
+                        </Button>
+                        <Button size="small" type="link" danger onClick={() => remove(r)}>
+                          删除
+                        </Button>
+                      </Space>
+                    }
+                  >
+                    <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                      {r.type === 'oauth2' && r.masked?.expires_at && (
+                        <div style={{ fontSize: 11, marginBottom: 4 }}>
+                          <Typography.Text type="secondary">
+                            Token 到期：{fmtRelative(r.masked.expires_at)}
+                            {new Date(r.masked.expires_at).getTime() < Date.now() && (
+                              <Typography.Text type="danger">（已过期，等待自动续期或重新授权）</Typography.Text>
+                            )}
+                          </Typography.Text>
+                        </div>
+                      )}
+                      {Object.entries(r.masked).map(([k, v]) => (
+                        <Typography.Text key={k} style={{ fontSize: 12 }} type="secondary">
+                          {k}: <Typography.Text code>{v}</Typography.Text>
+                        </Typography.Text>
+                      ))}
+                      <Space size={6} wrap>
+                        <Tag>{CATEGORY_LABEL[categoryOf(r)] ?? categoryOf(r)}</Tag>
+                        {t && <MaturityTag maturity={t.maturity} />}
+                        <TestTag ok={r.last_test_ok} has={r.has_last_test} reason={r.last_test_reason} />
+                        {staged.length > 0 && <Tag color="green">已装载: {staged.join('、')}</Tag>}
+                        {(r.used_by_packs ?? []).map((pk) => (
+                          <Tag key={pk} color="purple" title="该包 requires_credentials 引用此凭证类型">
+                            包引用: {pk}
+                          </Tag>
+                        ))}
+                        {(r.labels ?? []).map((l) => (
+                          <Tag key={l}>{l}</Tag>
+                        ))}
+                      </Space>
+                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                        更新于 {fmtDateTime(r.updated_at)}
+                      </Typography.Text>
+                    </Space>
+                  </Card>
+                );
+              })}
+              {rows.length > 0 && visibleRows.length === 0 && (
+                <div style={{ gridColumn: '1 / -1', display: 'grid', placeItems: 'center', padding: 32 }}>
+                  <Empty description="没有匹配的凭证——试试切换分组或清空搜索" />
+                </div>
+              )}
+              {rows.length === 0 && !loading && <BianqueCredEmpty />}
+            </div>
+          </SettingCard>
+          <SettingCard title="审计轨迹" desc="最近 50 条凭证变更（创建/修改/启停/删除/测试/授权）">
+            <Table<AuditItemView>
+              scroll={{ x: 850 }}
+              size="small"
+              rowKey="id"
+              columns={auditColumns}
+              dataSource={audit}
+              pagination={{ pageSize: 10 }}
+            />
+          </SettingCard>
         </Spin>
       </Space>
 

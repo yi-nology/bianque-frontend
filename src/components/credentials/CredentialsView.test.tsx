@@ -115,7 +115,9 @@ describe('CredentialsView 重物化入口', () => {
     useAuthStore.setState({ role: 'admin', identity: 'tester' });
     renderView();
     const alert = await screen.findByText(/保存即生效/, undefined, T);
-    expect(alert.textContent).toContain('无需重启');
+    // 视觉批次（banner 精简）适配：「无需重启」不再逐字出现——其语义由同一句的
+    // 「保存即生效」承载（ssh 保存即生效 = 无需重启），故只钉「保存即生效」+
+    // 「需重启 MCP server」两个事实锚点，语义面（ssh 即时 / 路径绑定需重启）不变。
     expect(alert.textContent).toContain('需重启 MCP server');
   });
 });

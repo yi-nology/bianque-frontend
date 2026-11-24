@@ -2044,13 +2044,12 @@ body {
   width: 300px;
   flex-shrink: 0;
   overflow-y: auto;
-  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-panel);
-  padding: 10px 12px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .dag-problems {
   margin: 4px 0 0;
@@ -4371,4 +4370,166 @@ details[open] .round-report-preview {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+/* DAG 画布编辑器视觉重塑：AI 条 / 元信息行 / 工具条 / 缩放 pill / 提示条（Octop token 体系） */
+.nl-ai-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--fn-color-brand-border);
+  border-radius: 8px;
+  background: var(--fn-color-brand-bg);
+}
+.nl-ai-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.nl-ai-strip-head .anticon {
+  align-self: center;
+  font-size: 13px;
+  color: var(--fn-color-brand);
+}
+.dag-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.dag-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dag-field-label {
+  font-size: 11px;
+  color: var(--fn-text-secondary);
+}
+.dag-field-error {
+  font-size: 11px;
+  color: var(--fn-color-danger);
+}
+.dag-field--slug {
+  width: 240px;
+}
+.dag-field--grow {
+  flex: 1;
+  min-width: 220px;
+}
+.dag-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  row-gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: 8px;
+  background: var(--fn-bg-toolbar);
+}
+.dag-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dag-toolbar-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 0;
+  background: var(--fn-border-secondary);
+}
+.dag-toolbar-spacer {
+  flex: 1;
+}
+.dag-toolbar-note {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+  background: rgba(91, 143, 246, 0.08);
+}
+.dag-count {
+  font-size: 11px;
+  color: var(--fn-text-secondary);
+  white-space: nowrap;
+}
+.dag-count--over {
+  color: var(--fn-color-danger);
+  font-weight: 600;
+}
+.dag-canvas-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dag-zoom-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fn-border-primary);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--fn-bg-elevated) 88%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.dag-zoom-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--fn-border-primary);
+}
+.dag-hintbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, #5b8ff6 25%, transparent);
+  border-radius: 6px;
+  font-size: 12px;
+  background: rgba(91, 143, 246, 0.08);
+}
+.dag-hintbar--neutral {
+  border-color: var(--fn-border-secondary);
+  background: var(--fn-bg-toolbar);
+  color: var(--fn-text-secondary);
+}
+
+/* 工作流画布编辑器布局容器（视觉重做补遗）：主区左右分栏 + 画布列纵向撑满 */
+.dag-main {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.dag-canvas-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 凭据页（settings-credentials）工具条/分组筛选 chips 行 */
+.cred-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cred-toolbar-spacer {
+  flex: 1;
+}
+.cred-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
 }

@@ -18,11 +18,13 @@ import {
   CodeOutlined,
   DeleteOutlined,
   DeploymentUnitOutlined,
+  ExpandOutlined,
+  MinusOutlined,
   PlusOutlined,
   RedoOutlined,
-  ReloadOutlined,
   SafetyOutlined,
   StopOutlined,
+  ThunderboltOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -607,17 +609,17 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
         ) : (
           <>
         {creating && (
-          <div>
-            <Space size={8} align="baseline" wrap>
+          <div className="nl-ai-strip">
+            <div className="nl-ai-strip-head">
+              <ThunderboltOutlined />
               <Typography.Text strong style={{ fontSize: 12 }}>
                 用一句话创建
               </Typography.Text>
               <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                 可跳过——生成草稿回填后可修改，人工确认后才保存；不满意可改话术重新生成
               </Typography.Text>
-            </Space>
+            </div>
             <Input.Search
-              style={{ marginTop: 4 }}
               enterButton={nl.nlLoading ? '生成中…' : '生成草稿'}
               disabled={nl.nlLoading}
               value={nl.nlText}
@@ -632,7 +634,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                 showIcon
                 closable
                 onClose={() => nl.setNlIssues(null)}
-                style={{ marginTop: 6 }}
+                style={{ margin: 0 }}
                 message="生成的草稿未过校验"
                 description={
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -645,47 +647,60 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
             )}
           </div>
         )}
-        <Space wrap>
-          <Input
-            style={{ width: 230 }}
-            addonBefore="slug"
-            disabled={!creating}
-            value={slug}
-            placeholder="workflow/custom/disk-triage"
-            onChange={(e) => { slugTouchedRef.current = true; setSlug(e.target.value); }}
-            status={slugInvalid ? 'error' : undefined}
-          />
-          <Input
-            style={{ width: 180 }}
-            addonBefore="名称"
-            value={name}
-            onChange={(e) => {
-              const v = e.target.value;
-              setName(v);
-              // 新建态且 slug 未被定过：名称→slug 自动派生（只取 ascii，中文名派生空则不动）
-              if (creating && !slugTouchedRef.current) {
-                const hint = slugHintOf(v);
-                if (hint) setSlug(`workflow/custom/${hint}`);
-              }
-            }}
-          />
-          {creating && (
-            <Select
-              style={{ width: 190 }}
-              allowClear={isAdmin}
-              placeholder={isAdmin ? '团队（空=全局）' : '所属团队（必选）'}
-              value={teamId}
-              onChange={(v) => setTeamId(v)}
-              options={teamOptions}
+        <div className="dag-meta">
+          <div className="dag-field dag-field--slug">
+            <span className="dag-field-label">slug</span>
+            <Input
+              size="small"
+              disabled={!creating}
+              value={slug}
+              placeholder="workflow/custom/disk-triage"
+              onChange={(e) => { slugTouchedRef.current = true; setSlug(e.target.value); }}
+              status={slugInvalid ? 'error' : undefined}
             />
+            {slugInvalid && (
+              <span className="dag-field-error">格式须匹配 workflow/custom/[a-z0-9-]+</span>
+            )}
+          </div>
+          <div className="dag-field">
+            <span className="dag-field-label">名称</span>
+            <Input
+              size="small"
+              value={name}
+              onChange={(e) => {
+                const v = e.target.value;
+                setName(v);
+                // 新建态且 slug 未被定过：名称→slug 自动派生（只取 ascii，中文名派生空则不动）
+                if (creating && !slugTouchedRef.current) {
+                  const hint = slugHintOf(v);
+                  if (hint) setSlug(`workflow/custom/${hint}`);
+                }
+              }}
+            />
+          </div>
+          {creating && (
+            <div className="dag-field">
+              <span className="dag-field-label">团队</span>
+              <Select
+                size="small"
+                style={{ minWidth: 150 }}
+                allowClear={isAdmin}
+                placeholder={isAdmin ? '团队（空=全局）' : '所属团队（必选）'}
+                value={teamId}
+                onChange={(v) => setTeamId(v)}
+                options={teamOptions}
+              />
+            </div>
           )}
-          <Input
-            style={{ width: 280 }}
-            addonBefore="描述"
-            value={description}
-            placeholder="告警进来自动分诊，低置信才人工介入"
-            onChange={(e) => setDescription(e.target.value)}
-          />
+          <div className="dag-field dag-field--grow">
+            <span className="dag-field-label">描述</span>
+            <Input
+              size="small"
+              value={description}
+              placeholder="告警进来自动分诊，低置信才人工介入"
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
           <Segmented
             value={mode}
             onChange={(v) => switchMode(v as 'canvas' | 'yaml')}
@@ -694,33 +709,43 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
               { value: 'yaml', label: 'YAML', icon: <CodeOutlined /> },
             ]}
           />
-        </Space>
+        </div>
 
         {mode === 'canvas' ? (
-          <div style={{ display: 'flex', gap: 8, flex: 1, minHeight: 0 }}>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-              <Space size={4} wrap>
-                <Dropdown
-                  menu={{
-                    items: GRAPH_TYPE_OPTIONS.map((o) => ({ key: o.value, label: o.label, icon: TYPE_ICONS[o.value as ChainNodeType] })),
-                    onClick: ({ key }) => graphEdit.addGraphNodeOfType(key),
-                  }}
-                >
-                  <Button size="small" type="primary" ghost icon={<PlusOutlined />}>
-                    {selected ? '在此之后添加节点' : '添加节点'}
-                  </Button>
-                </Dropdown>
-                <Tooltip title="连线模式：点源节点 → 选端口 → 点目标节点（成环的连线会被拒绝）">
-                  <Button
-                    size="small"
-                    type={conn.connectMode ? 'primary' : 'default'}
-                    icon={<DeploymentUnitOutlined />}
-                    onClick={() => conn.toggleConnectMode()}
+          <div className="dag-main">
+            <div className="dag-canvas-col">
+              <div className="dag-toolbar">
+                <div className="dag-toolbar-group">
+                  <Dropdown
+                    menu={{
+                      items: GRAPH_TYPE_OPTIONS.map((o) => ({ key: o.value, label: o.label, icon: TYPE_ICONS[o.value as ChainNodeType] })),
+                      onClick: ({ key }) => graphEdit.addGraphNodeOfType(key),
+                    }}
                   >
-                    连线模式
-                  </Button>
+                    <Button size="small" type="primary" ghost icon={<PlusOutlined />}>
+                      {selected ? '在此之后添加节点' : '添加节点'}
+                    </Button>
+                  </Dropdown>
+                  <Tooltip title="连线模式：点源节点 → 选端口 → 点目标节点（成环的连线会被拒绝）">
+                    <Button
+                      size="small"
+                      type={conn.connectMode ? 'primary' : 'default'}
+                      icon={<DeploymentUnitOutlined />}
+                      onClick={() => conn.toggleConnectMode()}
+                    >
+                      连线模式
+                    </Button>
+                  </Tooltip>
+                </div>
+                <span className="dag-toolbar-sep" />
+                <Tooltip title="撤销（⌘Z / Ctrl+Z；⇧⌘Z 重做）">
+                  <Button size="small" aria-label="撤销" icon={<UndoOutlined />} disabled={!historyCanUndo(history)} onClick={undoSpec} />
                 </Tooltip>
-                <span style={{ flex: 1 }} />
+                <Tooltip title="重做（⇧⌘Z / Ctrl+Shift+Z）">
+                  <Button size="small" aria-label="重做" icon={<RedoOutlined />} disabled={!historyCanRedo(history)} onClick={redoSpec} />
+                </Tooltip>
+                <span className="dag-toolbar-sep" />
+                <span className="dag-toolbar-spacer" />
                 {multiSelected.length > 0 && (
                   <>
                     <Tag color="blue">已框选 {multiSelected.length} 个节点</Tag>
@@ -734,48 +759,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                     </Button>
                   </>
                 )}
-                <Tooltip title="撤销（⌘Z / Ctrl+Z；⇧⌘Z 重做）">
-                  <Button size="small" icon={<UndoOutlined />} disabled={!historyCanUndo(history)} onClick={undoSpec}>
-                    撤销
-                  </Button>
-                </Tooltip>
-                <Tooltip title="重做（⇧⌘Z / Ctrl+Shift+Z）">
-                  <Button size="small" icon={<RedoOutlined />} disabled={!historyCanRedo(history)} onClick={redoSpec}>
-                    重做
-                  </Button>
-                </Tooltip>
-                <Tag color={nodeCount > nodeBudget ? 'red' : 'default'}>
+                <span className={nodeCount > nodeBudget ? 'dag-count dag-count--over' : 'dag-count'}>
                   节点 {nodeCount}/{nodeBudget}
-                </Tag>
+                </span>
                 <Button size="small" icon={<SafetyOutlined />} loading={validating} onClick={() => void serverValidate()}>
                   服务端校验
                 </Button>
-                <Button size="small" icon={<ReloadOutlined />} onClick={() => canvasRef.current?.fit()}>
-                  适应画布
-                </Button>
-                <Tooltip title="缩小（滚轮同样可缩放）">
-                  <Button size="small" aria-label="缩小画布" onClick={() => canvasRef.current?.zoom(1 / 1.2)}>
-                    −
-                  </Button>
-                </Tooltip>
-                <Tooltip title="放大（滚轮同样可缩放）">
-                  <Button size="small" aria-label="放大画布" onClick={() => canvasRef.current?.zoom(1.2)}>
-                    ＋
-                  </Button>
-                </Tooltip>
-              </Space>
+              </div>
               {conn.connectMode && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    background: 'rgba(91, 143, 246, 0.08)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
+                <div className="dag-hintbar">
                   <span>
                     {conn.connectFrom
                       ? `连线中：源 ${conn.connectFrom}（端口 ${conn.connectPort}）——点击目标节点完成，成环的连线会被拒绝`
@@ -786,27 +778,41 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                   </Button>
                 </div>
               )}
-              <ChainCanvas
-                ref={canvasRef}
-                spec={spec}
-                expertNames={expertNames}
-                problems={problems}
-                selected={selected}
-                onSelect={onCanvasSelect}
-                selectedEdge={selectedEdge}
-                onSelectEdge={setSelectedEdge}
-                connecting={conn.connectFrom}
-                multiSelected={multiSelected}
-                onBoxSelect={onBoxSelect}
-                connectable
-                onConnectDragStart={(id) => conn.beginConnect(id)}
-                onConnectDragEnd={(to) => {
-                  // 拖到自身/空白=取消；命中别的节点=完成连线（成环由 hook 拒绝并提示）
-                  if (to && to !== conn.connectFrom) conn.completeConnect(to);
-                  else conn.endConnect();
-                }}
-                fitKey={open ? (creating ? 'new' : chain?.id ?? '') : 'closed'}
-              />
+              <div className="dag-canvas-wrap">
+                <ChainCanvas
+                  ref={canvasRef}
+                  spec={spec}
+                  expertNames={expertNames}
+                  problems={problems}
+                  selected={selected}
+                  onSelect={onCanvasSelect}
+                  selectedEdge={selectedEdge}
+                  onSelectEdge={setSelectedEdge}
+                  connecting={conn.connectFrom}
+                  multiSelected={multiSelected}
+                  onBoxSelect={onBoxSelect}
+                  connectable
+                  onConnectDragStart={(id) => conn.beginConnect(id)}
+                  onConnectDragEnd={(to) => {
+                    // 拖到自身/空白=取消；命中别的节点=完成连线（成环由 hook 拒绝并提示）
+                    if (to && to !== conn.connectFrom) conn.completeConnect(to);
+                    else conn.endConnect();
+                  }}
+                  fitKey={open ? (creating ? 'new' : chain?.id ?? '') : 'closed'}
+                />
+                <div className="dag-zoom-pill">
+                  <Tooltip title="适应画布">
+                    <Button size="small" type="text" aria-label="适应画布" icon={<ExpandOutlined />} onClick={() => canvasRef.current?.fit()} />
+                  </Tooltip>
+                  <span className="dag-zoom-pill-sep" />
+                  <Tooltip title="缩小（滚轮同样可缩放）">
+                    <Button size="small" type="text" aria-label="缩小画布" icon={<MinusOutlined />} onClick={() => canvasRef.current?.zoom(1 / 1.2)} />
+                  </Tooltip>
+                  <Tooltip title="放大（滚轮同样可缩放）">
+                    <Button size="small" type="text" aria-label="放大画布" icon={<PlusOutlined />} onClick={() => canvasRef.current?.zoom(1.2)} />
+                  </Tooltip>
+                </div>
+              </div>
             </div>
 
             <div className="dag-panel">
@@ -981,14 +987,14 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
           </div>
         ) : (
           <>
-            <Space size={8} wrap>
+            <div className="dag-hintbar dag-hintbar--neutral">
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 YAML 编辑中：切回「拓扑画布」或点「应用到画布」时解析并作为一步撤销入栈；解析失败会留在本页修复。
               </Typography.Text>
               <Button size="small" onClick={() => switchMode('canvas')}>
                 应用到画布
               </Button>
-            </Space>
+            </div>
             <Input.TextArea
               style={{ flex: 1, fontFamily: 'monospace', fontSize: 12 }}
               value={yamlText}
