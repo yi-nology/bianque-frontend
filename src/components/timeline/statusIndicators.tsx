@@ -80,7 +80,9 @@ export function ActivityBar({ phase, since }: { phase: string; since: number }) 
 export function LiveActivity({ since, showPanel }: { since: number; showPanel?: boolean }) {
   const running = useSessionStore((s) => s.session?.status);
   const live = useActiveLive();
-  if (running !== 'running' && running !== 'created') return null;
+  // created（待开轮骨架）不渲染「正在诊断」活动条——那会话还没开轮，扫光+计时是
+  // 误导（批671 实弹：骨架 fork 显示「正在诊断 35m13s」）。
+  if (running !== 'running') return null;
   if (live && showPanel) return <LiveStreamPanel key={live.key} live={live} />;
   return <ActivityBar phase={live ? livePhaseOf(live) : '正在诊断'} since={since} />;
 }

@@ -7,6 +7,7 @@ import { App as AntApp } from 'antd';
 import { cleanup, fireEvent, render, screen, act } from '@testing-library/react';
 import { SessionHistory } from './SessionList';
 import { useSessionStore } from '../../store/sessionStore';
+import { useAuthStore } from '../../store/authStore';
 import type { SessionSummaryView } from '../../types/api';
 
 vi.mock('../../api/sessions', () => ({
@@ -153,6 +154,7 @@ describe('SessionHistory 侧栏会话历史', () => {
   // 用户只见「暂无会话」误判平台无数据）。连续失败>0 时出降级警示+立即重试。
   it('加载失败降级态：警示+重试钮，且不显「暂无会话」', () => {
     seedStore([]);
+    useAuthStore.setState({ role: 'user' }); // 批673：警示面只属登录态——匿名走登录引导分支
     useSessionStore.setState({ listFailCount: 3 });
     const refresh = vi.fn();
     render(<AntApp><SessionHistory refresh={refresh} /></AntApp>);
@@ -160,6 +162,22 @@ describe('SessionHistory 侧栏会话历史', () => {
     expect(screen.queryByText(/暂无会话/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /立即重试/ }));
     expect(refresh).toHaveBeenCalledTimes(1);
+    useAuthStore.setState({ role: 'anonymous' });
+  });
+
+  // 批673：匿名加载失败是钳制语义（列表按 creator 过滤，匿名无可看点）——登录引导
+  // 替代「服务可能高载」误导重试。
+  it('匿名加载失败：登录引导而非高载警示', () => {
+    seedStore([]);
+    useAuthStore.setState({ role: 'anonymous' });
+    useSessionStore.setState({ listFailCount: 3 });
+    const setLoginOpen = vi.fn();
+    useAuthStore.setState({ setLoginOpen });
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    expect(screen.getByText(/提问与管理功能需登录后使用/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /点此登录/ }));
+    expect(setLoginOpen).toHaveBeenCalledWith(true);
+    expect(screen.queryByText(/会话列表加载失败/)).toBeNull();
   });
 
   // 失败计数契约：轮询失败累加、成功清零——降级态的判据单源在 store。

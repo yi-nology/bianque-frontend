@@ -18,7 +18,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import { useExpertsStore } from '../../store/expertsStore';
 import { costVerdict, displayUsage, formatTokens } from '../../utils/usage';
-import { isTerminalStatus } from '../../utils/sessionStatus';
+import { isTerminalStatus, isPendingStart } from '../../utils/sessionStatus';
 import { expertFallbackName, useExpertNames } from '../../hooks/useExpertNames';
 import { distillSession, type SkillDraftView } from '../../api/inventory';
 import { compactSession, forkSession, setSessionInstruction, setSessionTeam } from '../../api/sessions';
@@ -587,7 +587,7 @@ function AnswererTag({ session, readonly, onEditInstruction }: { session: Sessio
   if (!slug) return null;
   const pinned = session.pinned_expert === slug;
   const label = pinned
-    ? `${expertFallbackName(slug)}${['succeeded', 'failed', 'cancelled', 'timed_out'].includes(session.status) ? ' 已结束' : ' 处理中'}`
+    ? `${expertFallbackName(slug)}${isPendingStart(session.status) ? ' 待开轮' : isTerminalStatus(session.status) ? ' 已结束' : ' 处理中'}`
     : `答主 ${expertFallbackName(slug)}`;
   return (
     <Popover

@@ -28,6 +28,7 @@ import { useSessionStore } from '../../store/sessionStore';
 import { policyModePlain } from '../../utils/vocab';
 import { ContextWindowRing } from './ContextWindowRing';
 import { SessionTuners } from './SessionControls';
+import { isPendingStart } from '../../utils/sessionStatus';
 import type { SessionView } from '../../types/api';
 
 type ConvMode = 'auto' | 'quick' | 'deep' | 'general' | 'explore';
@@ -440,11 +441,15 @@ export function Composer(props: {
           // 目标占位符只在系统真在等目标时出现（批次二百六十一显示契约）：终端态会话的
           // target_pending 是后续轮路由的潜伏位（后端保留），不是向用户的索取——问候/
           // 概念类直答轮报告已声明「不涉及主机」，再索主机自相矛盾（实弹 sess-1010-akyekwwv）。
-          targetPending && !terminal
-            ? '回复选项序号，或直接输入目标（主机名 / IP / 集群名）'
-            : terminal
-              ? '这台机器有新问题？直接输入，重新发起一轮诊断'
-              : '随时补充信息（可附日志/配置文件），本轮结束后自动接着查'
+          // 待开轮（created 骨架，批673）优先：输入即开轮（后端排队路 admitted 含
+          // created，注入即被 dispatcher 认领）——此前锁在「补充信息」模式 ⇒ 死锁。
+          isPendingStart(session?.status)
+            ? '输入以发起本轮诊断'
+            : targetPending && !terminal
+              ? '回复选项序号，或直接输入目标（主机名 / IP / 集群名）'
+              : terminal
+                ? '这台机器有新问题？直接输入，重新发起一轮诊断'
+                : '随时补充信息（可附日志/配置文件），本轮结束后自动接着查'
         }
         value={value}
         onChange={onInputChange}

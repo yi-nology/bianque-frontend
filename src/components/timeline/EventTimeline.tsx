@@ -4,6 +4,9 @@ import { App as AntApp, Button, Segmented, Space, Timeline, Tooltip } from 'antd
 import { lsGetString, lsSetString } from '../../utils/localStorage';
 import type { TimelineItemProps } from 'antd';
 import { Empty } from 'antd';
+import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { Typography } from 'antd';
+import { isPendingStart } from '../../utils/sessionStatus';
 import { DownOutlined, SearchOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAutoScroll } from '../../hooks/useAutoScroll';
@@ -354,10 +357,12 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
   const roundBoundary = Math.max(kinds.lastIndexOf('session-start'), kinds.lastIndexOf('user-msg'));
   const roundTail = roundBoundary < 0 ? items : items.slice(roundBoundary + 1);
   const diagnosing =
-    session && (session.status === 'running' || session.status === 'created') &&
+    session && session.status === 'running' &&
     !roundTail.some((i) => SUBSTANTIVE.has(i.kind));
   // 会话在跑（不管本轮有没有实质内容）⇒ 底部常驻生成指示槽（octop generatingSlot）。
-  const sessionRunning = !!session && (session.status === 'running' || session.status === 'created');
+  // created（待开轮骨架，批673）不在跑——渲染「待开轮」空态而非诊断等待屏。
+  const sessionRunning = !!session && session.status === 'running';
+  const pendingStart = !!session && isPendingStart(session.status);
   // 计时基准：**本轮**起点（最近一次轮次开始 / 用户提问）的事件时间——稳定，不随重渲染漂移。
   //
   // ⚠️ 曾用「会话第一个 session-start」⇒ 多轮会话里新一轮刚发起就显示「正在诊断… 5m26s」
@@ -376,6 +381,19 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
     return Date.now();
   }, [items, roundBoundary]);
   const diagnosingNode: TimelineItemProps | null = diagnosing ? diagnosingItem(waitingSince) : null;
+
+  // 待开轮空态（骨架会话专属）：插画 + 一句话指引，替代「专家即将就位·已等待 Xs」
+  // 的诊断等待屏（那暗示引擎在工作，实际在等用户输入开轮）。
+  const pendingStartNode: TimelineItemProps | null = pendingStart
+    ? { color: 'default', children: (
+        <div className="fade-up" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '26px 0 10px' }}>
+          <BianqueEmpty />
+          <Typography.Text type="secondary" style={{ marginTop: 10, fontSize: 13 }}>
+            会话已创建，输入问题以发起本轮诊断
+          </Typography.Text>
+        </div>
+      ) }
+    : null;
 
   // 报告占位节点放行尾：succeeded 但报告未拉到时不突兀
   const pendingReport = useMemo((): TimelineItemProps | null => {
@@ -503,10 +521,11 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
       );
     }
     if (awaitingTail) push(awaitingTail, '', undefined, 'engine', false);
+    if (pendingStartNode) push(pendingStartNode, '', undefined, 'engine', false);
     if (diagnosingNode) push(diagnosingNode, '', undefined, 'engine', false);
     if (pendingReport && !liveMarkdown) push(pendingReport, report ?? '', undefined, 'engine', engineRow(true));
     return { props, texts, roles, avatars };
-  }, [rounds, verdicts, roundExpanded, awaitingTail, diagnosingNode, pendingReport, report, liveMarkdown, reportCharts, session?.session_id, readonly]);
+  }, [rounds, verdicts, roundExpanded, awaitingTail, diagnosingNode, pendingStartNode, pendingReport, report, liveMarkdown, reportCharts, session?.session_id, readonly]);
 
   // ── ⌘F 三视图文本源与锚点（批次四十二在流式打底，本轮补齐树形/思维流）──
   // 索引与渲染严格同序：树=上下文头 → 树深优先 → 尾部报告；思维流=未过滤顺序（agent

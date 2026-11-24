@@ -31,6 +31,7 @@ import { deleteSession, renameSession } from '../../api/sessions';
 import { fmtRelative } from '../../utils/datetime';
 import { errMsg } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
+import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import type { SessionSummaryView } from '../../types/api';
 import { formatTokens } from '../../utils/usage';
@@ -93,6 +94,9 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
   const nameOf = useExpertNames();
   const sessions = useSessionStore((s) => s.sessions);
   const listFailCount = useSessionStore((s) => s.listFailCount);
+  // 匿名钳制引导（批673）：401 是语义性失败（无可看点）而非服务故障。
+  const anonymous = useAuthStore((s) => s.role === 'anonymous');
+  const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   const selectedId = useSessionStore((s) => s.selectedId);
   const openSession = useAssetNav((s) => s.openSession);
   const [query, setQuery] = useState('');
@@ -271,6 +275,20 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
           listFailCount > 0 ? (
             // 降级空态（批次三百二十六）：轮询连续失败时「暂无会话」是谎言——
             // 生产主机高载实弹：请求超时被静默吞，用户误判平台无数据。显形失败+手动重试。
+            // 匿名态特判（批673）：匿名 401 是**钳制语义**（列表按 creator 过滤，匿名
+            // 无可看点），报「服务可能高载」是误导——引导登录而非等待重试。
+            anonymous ? (
+              <div style={{ padding: '20px 12px', textAlign: 'center' }}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  提问与管理功能需登录后使用
+                </Typography.Text>
+                <div style={{ marginTop: 8 }}>
+                  <Button size="small" type="primary" onClick={() => setLoginOpen(true)}>
+                    点此登录
+                  </Button>
+                </div>
+              </div>
+            ) : (
             <div style={{ padding: '20px 12px', textAlign: 'center' }}>
               <Alert
                 type="warning"
@@ -283,6 +301,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                 立即重试
               </Button>
             </div>
+            )
           ) : (
             // 品牌空态（批次一百六十九）：与欢迎台/审批中心同源葫芦标，撤 antd 默认插图。
             // 形态修（批次三百二十七，生产实机截图定案两缺陷）：①SVG 与文案 inline
