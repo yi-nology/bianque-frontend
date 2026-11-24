@@ -1,7 +1,7 @@
 // IM 通道页（批次八十二；批次九十三 DB 化管理面）：真实通道（lark）卡片增删改启停
 // （写后服务端 Resync 动态生效），回环等 fixed 常驻件只读；会话绑定表 + 回环调试
 // 面（注入模拟 IM 发言 / 出站回执流，仅回环通道启用时出现）。
-import { App as AntApp, Alert, Button, Card, Col, Flex, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Card, Col, Input, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import {
 import type { ImBindingItemView, ImChannelStatusView, ImChannelSaveReq, LoopbackInjectReq } from '../../api/im';
 import type { CredentialView } from '../../types/api';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { SettingCard } from '../settings/ui';
 import { ImChannelFormModal } from './ImChannelFormModal';
 import { fmtDateTime } from '../../utils/datetime';
 import { useAuthStore } from '../../store/authStore';
@@ -243,11 +244,8 @@ export function ImView() {
 
   return (
     <div className="page">
-      <Flex justify="space-between" align="center" gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-          通道全部以长连接主动连出（无公网回调面）；增删改启停动态生效，无需重启。装包≠开洞。
-        </Typography.Text>
-        <Space>
+      <div className="list-toolbar">
+        <Space size={8}>
           <Button icon={<PlusOutlined />} onClick={() => void openForm()}>
             新建通道
           </Button>
@@ -255,10 +253,11 @@ export function ImView() {
             刷新
           </Button>
         </Space>
-      </Flex>
+        <span className="list-toolbar-spacer" />
+      </div>
 
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Card size="small" title="通道" extra={<CountExtra n={channels.length} />}>
+        <SettingCard title="通道" desc="通道全部以长连接主动连出（无公网回调面）；增删改启停动态生效，无需重启。装包≠开洞。" extra={<CountExtra n={channels.length} />}>
           {channels.length === 0 ? (
             // 空态不放插画：下方会话绑定卡已有一个葫芦，同屏双插画重复；此卡主角是指引文案。
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '16px 0' }}>
@@ -339,9 +338,9 @@ export function ImView() {
               ))}
             </Row>
           )}
-        </Card>
+        </SettingCard>
 
-        <Card size="small" title="会话绑定" extra={<CountExtra n={bindings.length} />}>
+        <SettingCard title="会话绑定" extra={<CountExtra n={bindings.length} />}>
           <Table
             size="small"
             rowKey="id"
@@ -360,10 +359,10 @@ export function ImView() {
               ),
             }}
           />
-        </Card>
+        </SettingCard>
 
         {hasLoopback && (
-          <Card size="small" title="回环调试（模拟 IM 发言 → 诊断 → 回执）">
+          <SettingCard title="回环调试" desc="模拟 IM 发言 → 诊断 → 回执（本机调试用）">
             <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
               <Select
                 value={chatType}
@@ -423,7 +422,7 @@ export function ImView() {
               pagination={{ pageSize: 10, showSizeChanger: false }}
               locale={{ emptyText: '暂无回执' }}
             />
-          </Card>
+          </SettingCard>
         )}
       </Space>
 

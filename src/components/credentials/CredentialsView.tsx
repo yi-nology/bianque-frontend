@@ -366,7 +366,7 @@ export function CredentialsView() {
             />
           )}
         </div>
-        <div className="cred-toolbar">
+        <div className="list-toolbar">
           <Space size={8}>
           <Button
             type="primary"
@@ -387,7 +387,7 @@ export function CredentialsView() {
             </Tooltip>
           )}
           </Space>
-          <span className="cred-toolbar-spacer" />
+          <span className="list-toolbar-spacer" />
           <Input
             allowClear
             prefix={<SearchOutlined />}

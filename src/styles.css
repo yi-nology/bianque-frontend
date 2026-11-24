@@ -4518,13 +4518,13 @@ details[open] .round-report-preview {
 }
 
 /* 凭据页（settings-credentials）工具条/分组筛选 chips 行 */
-.cred-toolbar {
+.list-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.cred-toolbar-spacer {
+.list-toolbar-spacer {
   flex: 1;
 }
 .cred-cats {

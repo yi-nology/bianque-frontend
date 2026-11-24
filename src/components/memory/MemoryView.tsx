@@ -1,6 +1,6 @@
 // 记忆档案页（批次八十分层记忆平面，admin-only）：锚点聚合卡 + 事实卡表（状态过滤）
 // + needs_review 裁决/作废/人工补录。召回与 memory_search 工具在服务端，本页是治理面。
-import { App as AntApp, Button, Card, Col, Divider, Drawer, Flex, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Card, Col, Divider, Drawer, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -19,6 +19,7 @@ import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { useAssetNav } from '../../store/assetNavStore';
 import Markdown from '../timeline/Markdown';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { SettingCard } from '../settings/ui';
 import { fmtDateTime } from '../../utils/datetime';
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
@@ -356,14 +357,26 @@ export function MemoryView() {
 
   return (
     <div className="page">
-      <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
-        <Button type="primary" onClick={() => setAddOpen(true)}>
-          补录事实
-        </Button>
-        <Button onClick={() => void load()}>刷新</Button>
-      </Flex>
+      <div className="list-toolbar">
+        <Space size={8}>
+          <Button type="primary" onClick={() => setAddOpen(true)}>
+            补录事实
+          </Button>
+          <Button onClick={() => void load()}>刷新</Button>
+        </Space>
+        <span className="list-toolbar-spacer" />
+        {subjectFilter.subject ? (
+          <div>
+            已按锚点筛选：
+            <Tag closable color="blue" onClose={() => setSubjectFilter({})} style={{ marginLeft: 4 }}>
+              {subjectFilter.subject_kind === 'cluster' ? '集群' : '主机'} {subjectFilter.subject}
+            </Tag>
+          </div>
+        ) : null}
+      </div>
 
-      <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
+      <SettingCard title="锚点" desc="按主机 / 集群 / 全局聚合，点卡片筛选下方清单；非全局锚点可生成患者画像">
+      <Row gutter={[12, 12]}>
         {subjects.map((s) => (
           <Col key={`${s.subject_kind}:${s.subject}`}>
             <Card
@@ -406,16 +419,9 @@ export function MemoryView() {
           </Col>
         ))}
       </Row>
+      </SettingCard>
 
-      {subjectFilter.subject ? (
-        <div style={{ marginBottom: 8 }}>
-          已按锚点筛选：
-          <Tag closable color="blue" onClose={() => setSubjectFilter({})} style={{ marginLeft: 4 }}>
-            {subjectFilter.subject_kind === 'cluster' ? '集群' : '主机'} {subjectFilter.subject}
-          </Tag>
-        </div>
-      ) : null}
-
+      <SettingCard title="事实卡">
       <Tabs
         activeKey={statusTab}
         onChange={setStatusTab}
@@ -446,6 +452,7 @@ export function MemoryView() {
           ),
         }}
       />
+      </SettingCard>
 
       <Modal
         title="补录事实卡"

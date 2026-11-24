@@ -53,7 +53,8 @@ describe('ImView', () => {
 
   it('回环通道在场时展示调试面板与回执', async () => {
     renderView();
-    expect(await screen.findByText('回环调试（模拟 IM 发言 → 诊断 → 回执）')).toBeTruthy();
+    expect(await screen.findByText('回环调试')).toBeTruthy();
+    expect(screen.getByText('模拟 IM 发言 → 诊断 → 回执（本机调试用）')).toBeTruthy();
     expect(screen.getByText('回执文本')).toBeTruthy();
     expect(screen.getByText('注 入')).toBeTruthy();
   });
