@@ -20,6 +20,7 @@ import { useState } from 'react';
 import type { ChainTemplateView } from '../../types/api';
 import { extapiDemoUrl, extapiEmbedSnippet } from '../../api/extapi';
 import { chainEmbeddable } from '../../utils/extapiEmbed';
+import { copyText } from '../../utils/clipboard';
 
 const { Paragraph, Text } = Typography;
 
@@ -40,7 +41,7 @@ export function ChainEmbedModal({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(snippet);
+      await copyText(snippet);
       setCopied(true);
       message.success('嵌入片段已复制');
       setTimeout(() => setCopied(false), 1600);

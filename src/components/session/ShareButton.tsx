@@ -66,7 +66,9 @@ export function useSessionShare(session: SessionView) {
           <Button
             type="primary"
             onClick={() => {
-              void copyText(link).then(() => message.success('链接已复制'));
+              void copyText(link)
+                .then(() => message.success('链接已复制'))
+                .catch(() => message.error('复制失败：点击下方链接框全选后按 ⌘/Ctrl+C 手动复制'));
             }}
           >
             复制链接
@@ -77,7 +79,7 @@ export function useSessionShare(session: SessionView) {
       <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
         链接持有者可在控制台<b>只读</b>查看本会话（时间线/报告/工具审计），无法输入或操作。
       </Typography.Paragraph>
-      <Input readOnly value={link} />
+      <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
       {revoked && (
         <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
           该分享已撤销，原链接已失效；可重新分享生成新链接。

@@ -23,6 +23,7 @@ import { WorkbenchDock } from './components/workbench/WorkbenchDock';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { TableScrollHint } from './components/shared/TableScrollHint';
 import { ErrorPanel, ErrorPanelActions } from './components/shared/ErrorPanel';
+import { BianqueMark } from './components/shared/BianqueMark';
 import { isTerminalStatus } from './utils/sessionStatus';
 import { McpView } from './components/mcp/McpView';
 import { CredentialsView } from './components/credentials/CredentialsView';
@@ -295,9 +296,31 @@ export default function App() {
                    「服务不可达」是误导——登录引导替代重试按钮。 */
                 <div style={{ width: 'min(560px, 100%)' }}>
                   {anonymous ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: 24 }}>
-                      <Typography.Text type="secondary">提问与管理功能需登录后使用</Typography.Text>
-                      <Button type="primary" onClick={() => setLoginOpen(true)}>点此登录</Button>
+                    /* 批六七八：裸文本+按钮的匿名深链空态升级为品牌空态（徽章+标题+说明+登录钮），
+                       与登录弹窗同源——此前干巴巴两行字悬在页面中央像报错。 */
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 24 }}>
+                      <div
+                        style={{
+                          width: 64,
+                          height: 64,
+                          borderRadius: 18,
+                          display: 'grid',
+                          placeItems: 'center',
+                          background: 'color-mix(in srgb, var(--fn-color-brand) 10%, transparent)',
+                          border: '1px solid color-mix(in srgb, var(--fn-color-brand) 22%, transparent)',
+                        }}
+                      >
+                        <BianqueMark size={36} plain />
+                      </div>
+                      <Typography.Title level={4} style={{ margin: 0 }}>
+                        登录后可见
+                      </Typography.Title>
+                      <Typography.Text type="secondary" style={{ textAlign: 'center', maxWidth: 360 }}>
+                        会话内容按登录身份隔离，提问与管理功能需登录后使用
+                      </Typography.Text>
+                      <Button type="primary" onClick={() => setLoginOpen(true)} style={{ height: 38, borderRadius: 8, minWidth: 140 }}>
+                        登录扁鹊
+                      </Button>
                     </div>
                   ) : (
                     <ErrorPanel

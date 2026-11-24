@@ -4542,3 +4542,8 @@ details[open] .round-report-preview {
   gap: 4px 8px;
   align-items: center;
 }
+/* 批六七八 登录弹窗形态：14px 圆角+收敛内边距（antd Modal 默认白盒显笨重）。 */
+.login-modal .ant-modal-content {
+  border-radius: 14px;
+  padding: 8px 24px 18px;
+}

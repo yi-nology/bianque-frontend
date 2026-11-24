@@ -30,6 +30,7 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { copyText } from '../../utils/clipboard';
 import {
   extapiBase,
   extapiDemoUrl,
@@ -79,7 +80,7 @@ export function ExtApiView() {
 
   const copy = async (text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       message.success(`${label}已复制`);
     } catch {
       message.error('复制失败，请手动选中');

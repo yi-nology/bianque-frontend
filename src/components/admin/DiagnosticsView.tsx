@@ -19,6 +19,7 @@ import { App as AntApp, Button, Card, Descriptions, Space, Spin, Tag, Typography
 import { useState } from 'react';
 import { errMsg } from '../../api/client';
 import { getDiagnosticsBundle } from '../../api/diagnostics';
+import { copyText } from '../../utils/clipboard';
 
 type Bundle = Record<string, unknown>;
 
@@ -69,7 +70,7 @@ export function DiagnosticsView() {
   const copy = async () => {
     if (!raw) return;
     try {
-      await navigator.clipboard.writeText(raw);
+      await copyText(raw);
       message.success('诊断包已复制（可直接贴给支持方）');
     } catch {
       message.warning('剪贴板不可用，请用「下载」保存');
