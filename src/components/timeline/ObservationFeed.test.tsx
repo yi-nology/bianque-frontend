@@ -184,4 +184,36 @@ describe('cron 工具结果卡（批610）', () => {
     expect(container.querySelector('.json-card')).not.toBeNull();
     expect(container.textContent).toContain('automation_id');
   });
+
+  it('tool-result.charts 出图（批六七四：事件面图表挂载）', () => {
+    const items: ObservationVM[] = [
+      {
+        type: 'tool-result', agent: '', tool: 'insights_query_metrics', callId: 'c20',
+        output: '时间窗：最近 1 小时',
+        charts: [
+          {
+            type: 'bar', title: 'TCP重传比例 Top5', unit: '%',
+            items: [
+              { label: 'ubuntu-2404 → server', value: 66.67 },
+              { label: '10.42.204.87 → 218.200', value: 33.33 },
+              { label: 'prometheus → kube-state', value: 7.92 },
+            ],
+          },
+        ],
+      },
+    ];
+    const { container } = render(<ObservationFeed items={items} />);
+    // normalizeCharts 归一后走 ChartBlock（bar 形态）——标题与图元可读
+    expect(container.textContent).toContain('TCP重传比例 Top5');
+    expect(container.querySelectorAll('.chart-enter').length).toBeGreaterThan(0);
+  });
+
+  it('charts 缺省/非法形态不出图（不炸渲染面）', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-result', agent: '', tool: 'insights_status', callId: 'c21', output: '中间层 ok' },
+      { type: 'tool-result', agent: '', tool: 'insights_status', callId: 'c22', output: '中间层 ok', charts: 'not-an-array' as unknown as unknown[] },
+    ];
+    const { container } = render(<ObservationFeed items={items} />);
+    expect(container.querySelectorAll('.chart-enter').length).toBe(0);
+  });
 });

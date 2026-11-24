@@ -107,6 +107,21 @@ function normalizeBar(o: Record<string, unknown>): ChartSpecVM | null {
     }
     if (points.length >= 1) series.push({ label: txt(field(m, ['label', 'name'])), points });
   }
+  // items 回落（批六七四）：charts.yaml 的 bar 规则（ai-anomalies/pcap 族）产
+  // label/value items 而非 series——此前静默丢弃（报告异常/抓包柱状图不渲染的真因）。
+  // items → 单系列，点 t=类目标签。
+  if (series.length === 0) {
+    const items: ChartPointVM[] = [];
+    for (const it of Array.isArray(o.items) ? o.items : []) {
+      const m = asObject(it);
+      if (!m) continue;
+      const label = txt(field(m, ['label', 'name']));
+      const v = num(field(m, ['value', 'v', 'percent']));
+      if (!label || v === null || v < 0) continue;
+      items.push({ t: label, v });
+    }
+    if (items.length > 0) series.push({ label: txt(o.title) || '', points: items });
+  }
   if (series.length === 0) return null;
   return { kind: 'bar', title: txt(o.title), unit: txt(o.unit) || undefined, series };
 }

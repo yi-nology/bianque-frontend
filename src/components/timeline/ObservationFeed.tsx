@@ -10,6 +10,8 @@ import type { ObservationVM, RoundVM } from '../../types/domain';
 import { buildRounds } from '../../runtime/projections/observationRounds';
 import { formatTokens } from '../../utils/usage';
 import { SpillViewer } from './SpillViewer';
+import { ChartBlock } from '../charts/ChartBlock';
+import { normalizeCharts } from '../../utils/charts';
 import { ArgsPre, OutputPre } from './toolCards/parts';
 import { resolveToolCard } from './toolCards/registry';
 import { JsonCard } from './toolCards/JsonCard';
@@ -100,6 +102,27 @@ function ReplyRow({ obs }: { obs: Extract<ObservationVM, { type: 'reply' }> }) {
   );
 }
 
+// 工具结果图表块（批六七四：render/charts.yaml 确定性映射的事件面出口）：
+// wire 形状经 normalizeCharts 归一后复用报告同款 ChartBlock；单图纵排、多图两列网格。
+export function ToolCharts({ charts }: { charts?: unknown[] }) {
+  const specs = normalizeCharts(charts);
+  if (specs.length === 0) return null;
+  return (
+    <div
+      style={{
+        marginTop: 4,
+        display: 'grid',
+        gridTemplateColumns: specs.length > 1 ? 'repeat(auto-fit, minmax(280px, 1fr))' : '1fr',
+        gap: 8,
+      }}
+    >
+      {specs.map((spec, i) => (
+        <ChartBlock key={i} spec={spec} />
+      ))}
+    </div>
+  );
+}
+
 function ToolCallRow({ obs }: { obs: ToolCallObs }) {
   const card = resolveToolCard(obs.tool);
   if (card.Call && (!card.callWhen || card.callWhen(obs))) {
@@ -133,6 +156,7 @@ function ToolResultRow({ obs }: { obs: Extract<ObservationVM, { type: 'tool-resu
         const { ResultAdorn } = resolveToolCard(obs.tool);
         return ResultAdorn ? <ResultAdorn obs={obs} /> : null;
       })()}
+      <ToolCharts charts={obs.charts} />
       {obs.spillTruncated && (
         // 溢出徽标（批次二百九十一，dsh spill 面消费端）：解释输出中段省略号从何而来；
         // 有定位符=read_spill 检索闭环在位（模型可自助取回），无定位符=存量落盘路径形态。
@@ -214,7 +238,10 @@ export function obsEqual(x: ObservationVM, y: ObservationVM): boolean {
     case 'tool-call':
       return y.type === x.type && x.tool === y.tool && x.args === y.args && x.callId === y.callId;
     case 'tool-result':
-      return y.type === x.type && x.output === y.output && x.callId === y.callId;
+      return (
+        y.type === x.type && x.output === y.output && x.callId === y.callId &&
+        JSON.stringify(x.charts ?? null) === JSON.stringify(y.charts ?? null)
+      );
     case 'execution':
       return (
         y.type === x.type && x.seq === y.seq && x.cmd === y.cmd &&
@@ -373,6 +400,7 @@ function RoundBlock({ round }: { round: RoundVM }) {
             {c.output && (
               classifyToolOutput(c.output) === 'json' ? <JsonCard text={c.output} /> : <OutputPre text={c.output} />
             )}
+            <ToolCharts charts={c.charts} />
           </div>
         ))}
         {round.reply && <ReplyRow obs={{ type: 'reply', agent: '', text: round.reply }} />}

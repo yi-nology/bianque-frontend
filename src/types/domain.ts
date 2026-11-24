@@ -167,6 +167,7 @@ export interface PlanReport {
   impact?: string;
   recommendation?: RecVM;
   request_type?: string;
+  severity?: string;
   risk?: string;
   rollback?: string;
   rollback_steps?: string[];
@@ -188,7 +189,7 @@ export type ObservationVM =
   | { type: 'thought'; agent: string; text: string; iteration?: number }
   | { type: 'reply'; agent: string; text: string; iteration?: number }
   | { type: 'tool-call'; agent: string; tool: string; args: string; iteration?: number; callId?: string; program?: string }
-  | { type: 'tool-result'; agent: string; tool: string; output: string; callId?: string; latencyMs?: number; spillLocator?: string; spillTruncated?: boolean }
+  | { type: 'tool-result'; agent: string; tool: string; output: string; callId?: string; latencyMs?: number; spillLocator?: string; spillTruncated?: boolean; charts?: unknown[] }
   | { type: 'execution'; seq: number; cmd: string; output: string; error: string; host?: string };
 
 // 单次 LLM 调用用量摘要（llm_usage 事件 payload 的类型化子集）。
@@ -388,6 +389,6 @@ export interface RoundVM {
   iteration: number;
   thought?: string;
   reply?: string;
-  calls: { tool: string; args?: string; output?: string; latencyMs?: number; callId?: string }[];
+  calls: { tool: string; args?: string; output?: string; latencyMs?: number; callId?: string; charts?: unknown[] }[];
   usage?: UsageDigest; // 本轮 LLM 用量（llm_usage 按 iteration 归附）
 }

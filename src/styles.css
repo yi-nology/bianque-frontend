@@ -2159,6 +2159,15 @@ body {
   .chart-enter { animation: none; }
 }
 
+/* ── 图表卡 hover 微效（批六七四）：边框提亮+浅投影，hover 才出现不喧宾 ── */
+.chart-enter {
+  transition: border-color var(--fn-transition), box-shadow var(--fn-transition);
+}
+.chart-enter:hover {
+  border-color: var(--fn-color-brand);
+  box-shadow: 0 1px 8px color-mix(in srgb, var(--fn-color-brand) 10%, transparent);
+}
+
 /* ── 全局滚动条治理（整体优化批）：细滚动条 + hover 加深推广到全部滚动区，
    侧栏旧规则成为子集；颜色走双主题变量层 ── */
 * {

@@ -124,6 +124,9 @@ export function obsFromEvent(ev: WireEvent): ObservationVM | null {
         latencyMs: num(ev.payload?.latency_ms),
         spillLocator: spill.locator,
         spillTruncated: spill.truncated || undefined,
+        // 图表挂载（批六七四：render/charts.yaml 确定性映射的事件面出口）：
+        // payload.charts 为 ChartSpec 原始 wire 形状，渲染层经 normalizeCharts 归一。
+        charts: Array.isArray(ev.payload?.charts) ? (ev.payload.charts as unknown[]) : undefined,
       };
     }
     case 'execution_dryrun':

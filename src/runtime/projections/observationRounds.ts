@@ -72,6 +72,7 @@ export function buildRounds(items: ObservationVM[], usageByIteration?: Record<nu
         if (pending) {
           pending.output = o.output;
           pending.latencyMs = o.latencyMs;
+          if (o.type === 'tool-result' && o.charts?.length) pending.charts = o.charts;
         } else {
           target.calls.push({ tool: o.tool, output: o.output, latencyMs: o.latencyMs });
         }

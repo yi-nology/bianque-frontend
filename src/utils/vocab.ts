@@ -133,3 +133,18 @@ export function confidencePlain(conf?: string | null, fallback = ''): string {
   if (!conf) return fallback;
   return CONFIDENCE_PLAIN[conf.toLowerCase()] ?? conf;
 }
+
+// severity 词表（批六七四：报告头部徽章分级色配套）——severity=证据与业务影响的
+// 严重档位，与 confidence（可信度）/risk L1-L4（动作危险度）三码分立。
+export const SEVERITY_PLAIN: Record<string, string> = {
+  critical: '致命',
+  high: '高',
+  medium: '中',
+  low: '低',
+  info: '信息',
+};
+
+export function severityPlain(sev?: string | null, fallback = ''): string {
+  if (!sev) return fallback;
+  return SEVERITY_PLAIN[sev.toLowerCase()] ?? sev;
+}
