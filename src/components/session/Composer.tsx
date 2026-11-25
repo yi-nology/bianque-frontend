@@ -24,6 +24,7 @@ import { listExperts, type ExpertView } from '../../api/experts';
 import { uploadFile, type UploadFileView } from '../../api/files';
 import { errMsg } from '../../api/client';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
+import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { policyModePlain } from '../../utils/vocab';
 import { ContextWindowRing } from './ContextWindowRing';
@@ -179,6 +180,10 @@ export function Composer(props: {
   const { sessionID, session, convMode, policyMode, terminal, running, targetPending, onSubmit, onTakeover, onStop } = props;
   const { message, modal } = AntApp.useApp();
   const retryDetail = useSessionStore((s) => s.retryDetail);
+  // 可用面（批 680）：@ 候选与「我的插件」同口径——本人关闭/天花板内的专家不展示。
+  const scopeSurface = useAssetScopeStore((s) => s.surface);
+  const loadScope = useAssetScopeStore((s) => s.load);
+  const itemOfScope = useAssetScopeStore((s) => s.itemOf);
   // 初挂载即取回本会话草稿（批次二百五十四：刷新/再次进入不丢）；切会话走下方 effect。
   const [value, setValue] = useState(() => readDraft(sessionID));
   const [switching, setSwitching] = useState(false);
@@ -249,15 +254,22 @@ export function Composer(props: {
   // 属性不是消息内容；解钉走 /解钉 命令或再 @ 选他队专家。
   const [experts, setExperts] = useState<ExpertView[] | null>(null);
   const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(value);
+  const atActive = !!atMatch;
   const atQuery = atMatch ? atMatch[1] : '';
   const atCandidates = useMemo(() => {
     if (!atMatch || !experts) return [];
     const q = atMatch[1].toLowerCase();
     return experts
       .filter((e) => e.enabled)
+      // 可用面过滤（批 680）：只展示 effective_enabled；可用面未加载（null）不拦，
+      // 服务端绑定校验仍是最终闸（避免拖慢输入台）。
+      .filter((e) => {
+        const it = itemOfScope('experts', e.slug);
+        return !it || it.effective_enabled;
+      })
       .filter((e) => !q || e.slug.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))
       .slice(0, 8);
-  }, [atMatch, experts]);
+  }, [atMatch, experts, itemOfScope]);
   const atOpen = !!atMatch && atCandidates.length > 0 && !atSuppressed;
   const atCur = Math.min(atIdx, Math.max(atCandidates.length - 1, 0));
   useEffect(() => {
@@ -271,6 +283,10 @@ export function Composer(props: {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!atMatch, experts === null]);
+  // 可用面懒加载（批 680）：首次 @ 时取一次，之后 store 缓存；失败静默（过滤降级）。
+  useEffect(() => {
+    if (atActive && scopeSurface === null) void loadScope();
+  }, [atActive, scopeSurface, loadScope]);
   const pickExpert = async (slug: string) => {
     if (!sessionID) return;
     setValue((v) => v.replace(/@[^\s@]*$/, '').trimStart());

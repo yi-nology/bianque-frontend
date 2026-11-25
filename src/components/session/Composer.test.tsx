@@ -12,6 +12,7 @@ import { Composer } from './Composer';
 import * as sessionsApi from '../../api/sessions';
 import { uploadFile } from '../../api/files';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
+import { useAssetScopeStore } from '../../store/assetScopeStore';
 
 // jsdom 没有 ResizeObserver：上传成功后待发附件芯片（@ant-design/x Attachments）
 // 会触发 rc-resize-observer，缺桩会在测试结束后抛 unhandled error。
@@ -42,6 +43,14 @@ vi.mock('../../api/files', () => ({
   humanSize: (n: number) => String(n),
 }));
 
+// 可用面接口（批 680）：@ 候选过滤会读 store；不 mock 会打真网络（jsdom 无 fetch 实现）。
+vi.mock('../../api/assetScope', () => ({
+  getMyAssetSurface: vi.fn(() => Promise.resolve({ packs: [], experts: [], mcps: [], skills: [] })),
+  setMyAssetScope: vi.fn(() => Promise.resolve({ packs: [], experts: [], mcps: [], skills: [] })),
+  getUserAssetSurface: vi.fn(),
+  setUserAssetScope: vi.fn(),
+}));
+
 function mount(props?: Partial<React.ComponentProps<typeof Composer>>): { r: RenderResult; onSubmit: ReturnType<typeof vi.fn> } {
   const onSubmit = vi.fn(() => undefined);
   const r = render(
@@ -70,6 +79,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   useComposerDraftStore.setState({ draft: '', seq: 0 });
+  useAssetScopeStore.setState({ surface: null, loading: false });
   vi.clearAllMocks();
 });
 
@@ -109,6 +119,47 @@ describe('Composer @专家提及（批次二百五十五）', () => {
     fireEvent.click(opt);
     expect(sessionsApi.setSessionPinned).toHaveBeenCalledWith('s1', 'specialists/io-analysis');
     expect(box(r).value).toBe('');
+  });
+
+  // 批 680：@ 候选必须与「我的插件」同口径——本人关闭/管理员天花板内的专家不展示
+  //（此前只过滤全局 enabled，选中才被服务端 400 打回）。
+  it('本人已关闭的专家不出现在 @ 候选', async () => {
+    useAssetScopeStore.setState({
+      surface: {
+        packs: [],
+        experts: [{
+          kind: 'expert', key: 'specialists/io-analysis', label: 'IO 分析', pack: '_shared',
+          global_enabled: true, admin_denied: false, self_disabled: true, locked: false,
+          effective_enabled: false,
+        }],
+        mcps: [],
+        skills: [],
+      } as never,
+      loading: false,
+    });
+    const { r } = mount();
+    fireEvent.change(box(r), { target: { value: '@io' } });
+    await waitFor(() => expect(useAssetScopeStore.getState().surface).not.toBeNull());
+    expect(screen.queryByRole('listbox', { name: '钉扎专家候选' })).toBeNull();
+  });
+
+  it('可用专家仍出现在 @ 候选', async () => {
+    useAssetScopeStore.setState({
+      surface: {
+        packs: [],
+        experts: [{
+          kind: 'expert', key: 'specialists/io-analysis', label: 'IO 分析', pack: '_shared',
+          global_enabled: true, admin_denied: false, self_disabled: false, locked: false,
+          effective_enabled: true,
+        }],
+        mcps: [],
+        skills: [],
+      } as never,
+      loading: false,
+    });
+    const { r } = mount();
+    fireEvent.change(box(r), { target: { value: '@io' } });
+    expect(await screen.findByRole('option', { name: /io-analysis/ })).toBeTruthy();
   });
 });
 

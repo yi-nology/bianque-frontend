@@ -508,8 +508,8 @@ export interface EvToolResult {
   call_id?: string;
   latency_ms?: number;
   identity_verdict?: string;
-  // 本次调用合成图表（刀2；恒非 null，空=[]）
-  charts?: EvChartSpec[];
+  // 本次调用合成图表（刀2；恒非 null，空=[]——非 optional：生产者须恒出键）
+  charts: EvChartSpec[];
 }
 
 // 图表规格镜像（与内核 protocol.ChartSpec 字段与 json 标签零漂移——events 契约
