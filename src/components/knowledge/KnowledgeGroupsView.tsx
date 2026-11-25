@@ -56,7 +56,7 @@ export function KnowledgeGroupsView({ canWrite }: { canWrite: boolean }) {
             {removeCount >= 100 && (
               <>
                 <br />
-                ⚠️ 本组有 {removeCount} 个案例将被删除，这是<strong>大批量不可逆</strong>操作——
+                注意：本组有 {removeCount} 个案例将被删除，这是<strong>大批量不可逆</strong>操作——
                 建议先展开确认组内案例确实是重复归档。
               </>
             )}

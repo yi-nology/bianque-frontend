@@ -343,16 +343,16 @@ describe('buildTimeline goal 生命周期事件', () => {
 
     const ns = notices(buildTimeline(session, [], [set, verified, done], {}, null));
     expect(ns.map((n) => n.text)).toEqual([
-      '🎯 目标已绑定：查清负载根因',
-      '🎯 目标核验：未达成——补内存证据（第 1 轮）',
-      '🎯 目标达成，验证器放行收敛（共 2 轮）',
+      '目标已绑定：查清负载根因',
+      '目标核验：未达成——补内存证据（第 1 轮）',
+      '目标达成，验证器放行收敛（共 2 轮）',
     ]);
   });
 
   it('clarify_asked 渲染为澄清提示', () => {
     const asked = ev({ id: 1, type: 'clarify_asked', payload: { question: '要查哪个域？' } });
     const ns = notices(buildTimeline(session, [], [asked], {}, null));
-    expect(ns[0].text).toBe('❓ 向你澄清：要查哪个域？');
+    expect(ns[0].text).toBe('向你澄清：要查哪个域？');
   });
 
   it('history_compacted 渲染为压缩通知卡（摘要字数/保留轮数/前后估算 token 随卡）', () => {
@@ -362,7 +362,7 @@ describe('buildTimeline goal 生命周期事件', () => {
       payload: { before_tokens: 2400, after_tokens: 620, summary_chars: 380, pending_count: 1 },
     });
     const ns = notices(buildTimeline(session, [], [compacted], {}, null));
-    expect(ns[0].text).toBe('🗜️ 跨轮历史已压缩：摘要 380 字 + 保留 1 轮结论原文（估算 2400 → 620 token）');
+    expect(ns[0].text).toBe('跨轮历史已压缩：摘要 380 字 + 保留 1 轮结论原文（估算 2400 → 620 token）');
   });
 });
 

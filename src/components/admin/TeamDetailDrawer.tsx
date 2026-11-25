@@ -116,7 +116,7 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
                   const r = roleOf(m);
                   return (
                     <Tag key={m} color={r === 'owner' ? 'gold' : r === 'admin' ? 'blue' : undefined}>
-                      {r === 'owner' ? `★ ${m}` : r === 'admin' ? `◆ ${m}` : m}
+                      {r === 'owner' ? ` · 组长` : r === 'admin' ? ` · 管理员` : m}
                     </Tag>
                   );
                 })}

@@ -1492,23 +1492,21 @@ html[data-theme='dark'] .chat-assistant-text {
   font-size: 11px;
   color: var(--fn-text-tertiary);
 }
-/* 发送钮：38px/12 圆角/品牌渐变底/悬停放大（octop chatInputCore:495-539 配方） */
+/* 发送钮：38px/12 圆角/纯品牌色平涂（去渐变去放大：AI 产品的招牌动效，工具台不需要） */
 .ant-sender-actions-btn.ant-btn {
   width: 38px;
   height: 38px;
   border-radius: 12px;
   border: none;
-  background: linear-gradient(135deg, var(--fn-color-brand), var(--fn-color-brand-soft));
-  box-shadow: var(--fn-shadow-brand);
-  transition: transform var(--fn-transition-fast), box-shadow var(--fn-transition);
+  background: var(--fn-color-brand);
+  box-shadow: none;
+  transition: background var(--fn-transition-fast);
 }
 .ant-sender-actions-btn.ant-btn:hover:not(:disabled) {
-  transform: scale(1.05);
-  box-shadow: var(--fn-shadow-brand-lg);
-  background: linear-gradient(135deg, var(--fn-color-brand), var(--fn-color-brand-soft));
+  background: var(--fn-color-brand-strong, var(--fn-color-brand));
 }
 .ant-sender-actions-btn.ant-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  background: var(--fn-color-brand-strong, var(--fn-color-brand));
 }
 
 /* 会话顶栏两行：主行=状态+标题+身份标签；次行=case_id/入口/用量元信息 */
@@ -1694,7 +1692,9 @@ html[data-theme='dark'] .chat-assistant-text {
 }
 
 .bq-ecg-run { stroke-dasharray: 100; }
-.bq-ecg-anim .bq-ecg-run { animation: bq-ecg-cycle 3.6s linear infinite; }
+/* 空态心电：单次慢扫后定格整线（去无限循环——空态是安静的面，不是演示动画）；
+   运行态 .bq-live 仍无限快跳（那是真实状态反馈，保留）。 */
+.bq-ecg-anim .bq-ecg-run { animation: bq-ecg-cycle 3.6s ease-out 1; }
 .bq-live .bq-ecg-run { animation: bq-ecg-cycle 1.15s linear infinite; }
 .bq-ecg-head { opacity: 0; filter: drop-shadow(0 0 3px rgba(64, 150, 255, 0.9)); }
 .bq-ecg-anim .bq-ecg-head { animation: bq-ecg-head 3.6s linear infinite; }
@@ -2358,22 +2358,16 @@ body.sider-resizing .ant-layout-sider {
 }
 
 /* ── 思维流卡（对标 ZCode reasoning 一行式）+ 树形子树折叠 ── */
-/* 扫光标签（对标 animated-gradient-text）：300% 渐变背景裁进文字、4s 一拍、50% 后停住；
-   运行态长期存在不用 spinner（省持续渲染），文案扫光即可 */
+/* 思考中标签（去扫光）：渐变裁字扫光是 AI 聊天产品的招牌，工具台改为次级文字色 +
+   透明度呼吸（1.4s 一拍），长期运行态不抢焦点、不持续高亮渲染。 */
 .bq-shimmer {
-  background: linear-gradient(90deg, var(--text-strong) 0%, var(--text-strong) 34%, var(--text-secondary) 50%, var(--text-strong) 66%, var(--text-strong) 100%);
-  background-size: 300% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: bq-gradient-flow 4s linear infinite;
-  will-change: background-position;
-  transform: translateZ(0);
+  color: var(--text-secondary);
+  animation: bq-breathe 1.4s ease-in-out infinite;
   font-size: 11px;
 }
-@keyframes bq-gradient-flow {
-  0% { background-position: 100% 0; }
-  50%, 100% { background-position: 0% 0; }
+@keyframes bq-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bq-shimmer { animation: none; color: var(--text-secondary); background: none; }
@@ -2662,8 +2656,7 @@ body.sider-resizing .ant-layout-sider {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  backdrop-filter: blur(8px);
-  background: color-mix(in srgb, var(--fn-bg-elevated) 88%, transparent);
+  background: var(--fn-bg-elevated);
   border: 1px solid var(--fn-border-secondary);
   color: var(--fn-text-secondary);
   font-size: 12px;
@@ -3267,20 +3260,23 @@ details[open] .round-report-preview {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 35%;
+  width: 100%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--fn-color-brand), transparent);
-  opacity: 0.5;
-  animation: chat-activity-sweep 1.9s ease-in-out infinite;
+  background: var(--fn-color-brand);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: chat-activity-progress 2.4s ease-in-out infinite;
 }
-@keyframes chat-activity-sweep {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
+@keyframes chat-activity-progress {
+  0% { transform: scaleX(0); opacity: 0.15; }
+  55% { transform: scaleX(1); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-activity::after {
     animation: none;
     opacity: 0.28;
+    transform: scaleX(1);
   }
 }
 
@@ -4387,9 +4383,9 @@ details[open] .round-report-preview {
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid var(--fn-color-brand-border);
+  border: 1px solid var(--fn-border-secondary);
   border-radius: 8px;
-  background: var(--fn-color-brand-bg);
+  background: var(--fn-bg-secondary, transparent);
 }
 .nl-ai-strip-head {
   display: flex;
@@ -4486,8 +4482,7 @@ details[open] .round-report-preview {
   padding: 2px;
   border: 1px solid var(--fn-border-primary);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--fn-bg-elevated) 88%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--fn-bg-elevated);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 .dag-zoom-pill-sep {

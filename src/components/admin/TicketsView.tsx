@@ -15,12 +15,8 @@ import { listCredentials } from '../../api/credentials';
 import { useAuthStore } from '../../store/authStore';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { fmtDateTime } from '../../utils/datetime';
+import { ENTRY_OPTIONS } from '../../utils/vocab';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
-
-const ENTRY_OPTIONS = [
-  { value: 'query', label: 'query · 快速咨询' },
-  { value: 'incident', label: 'incident · 故障诊断' },
-];
 
 interface SourceForm {
   slug: string;

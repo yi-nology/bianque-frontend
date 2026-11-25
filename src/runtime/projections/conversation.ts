@@ -358,7 +358,7 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
         items.push({
           kind: 'notice',
           level: 'info',
-          text: `🎯 目标已绑定：${str(ev.payload?.objective) || '（见会话目标）'}`,
+          text: `目标已绑定：${str(ev.payload?.objective) || '（见会话目标）'}`,
           subtle: false,
           ev,
         });
@@ -371,7 +371,7 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
         items.push({
           kind: 'notice',
           level: 'warn',
-          text: `⚠️ 所选模型档案「${str(ev.payload?.profile) || '?'}」已不可用，本轮回落缺省链${str(ev.payload?.returned_model) ? `（${str(ev.payload?.returned_model)}）` : ''}——会话保持原选择，档案恢复即生效`,
+          text: `所选模型档案「${str(ev.payload?.profile) || '?'}」已不可用，本轮回落缺省链${str(ev.payload?.returned_model) ? `（${str(ev.payload?.returned_model)}）` : ''}——会话保持原选择，档案恢复即生效`,
           subtle: false,
           ev,
         });
@@ -384,8 +384,8 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
           level: ev.payload?.passed === true ? 'info' : 'warn',
           text:
             ev.payload?.passed === true
-              ? `🎯 目标核验：已达成（第 ${num(ev.payload?.iteration) ?? 0} 轮）`
-              : `🎯 目标核验：未达成${str(ev.payload?.next_action) ? `——${str(ev.payload?.next_action)}` : ''}（第 ${num(ev.payload?.iteration) ?? 0} 轮）`,
+              ? `目标核验：已达成（第 ${num(ev.payload?.iteration) ?? 0} 轮）`
+              : `目标核验：未达成${str(ev.payload?.next_action) ? `——${str(ev.payload?.next_action)}` : ''}（第 ${num(ev.payload?.iteration) ?? 0} 轮）`,
           subtle: ev.payload?.passed !== true,
           ev,
         });
@@ -396,7 +396,7 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
         items.push({
           kind: 'notice',
           level: 'info',
-          text: `🎯 目标达成，验证器放行收敛（共 ${num(ev.payload?.iteration) ?? 0} 轮）`,
+          text: `目标达成，验证器放行收敛（共 ${num(ev.payload?.iteration) ?? 0} 轮）`,
           subtle: false,
           ev,
         });
@@ -407,7 +407,7 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
         items.push({
           kind: 'notice',
           level: 'info',
-          text: `🗜️ 跨轮历史已压缩：摘要 ${num(ev.payload?.summary_chars) ?? 0} 字 + 保留 ${num(ev.payload?.pending_count) ?? 0} 轮结论原文（估算 ${num(ev.payload?.before_tokens) ?? 0} → ${num(ev.payload?.after_tokens) ?? 0} token）`,
+          text: `跨轮历史已压缩：摘要 ${num(ev.payload?.summary_chars) ?? 0} 字 + 保留 ${num(ev.payload?.pending_count) ?? 0} 轮结论原文（估算 ${num(ev.payload?.before_tokens) ?? 0} → ${num(ev.payload?.after_tokens) ?? 0} token）`,
           subtle: true,
           ev,
         });
@@ -418,7 +418,7 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
         items.push({
           kind: 'notice',
           level: 'info',
-          text: `❓ 向你澄清：${str(ev.payload?.question) || str(ev.payload?.keyword) || '需要补充信息'}`,
+          text: `向你澄清：${str(ev.payload?.question) || str(ev.payload?.keyword) || '需要补充信息'}`,
           subtle: true,
           ev,
         });

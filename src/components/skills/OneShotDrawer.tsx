@@ -3,11 +3,12 @@
 //
 // 形态与 RunbookDrawer 同款（生成草稿 → 可编辑预览 → 确认落盘），差别是原料来自
 // **用户那句话**而不是一次已发生的会话；四类资产共用一个入口。
-import { App as AntApp, Alert, Button, Drawer, Input, Radio, Space, Tag } from 'antd';
+import { App as AntApp, Alert, Button, Drawer, Input, Radio, Select, Space, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { createExpert, createPack, nlAssetDraft, type AssetNlDraftView } from '../../api/assets';
 import { createChain } from '../../api/chains';
 import { createSkill } from '../../api/inventory';
+import { listPlugins } from '../../api/plugins';
 import { errMsg } from '../../api/client';
 
 const { TextArea } = Input;
@@ -21,11 +22,14 @@ const TYPE_OPTIONS: { value: AssetType; label: string }[] = [
   { value: 'chain', label: '工作流链' },
 ];
 
-// 落包候选：内置包 + 平台级 _shared（服务端校验存在性，此处允许自由输入）。
-const PACK_OPTIONS = [
-  { value: 'os-basics', label: 'os-basics' },
-  { value: '_shared', label: '_shared（平台级）' },
-];
+// 落包候选单源：插件名册 + 内置兜底（服务端校验存在性，允许自由输入——Radio 无法自由输入，
+// 切换 Select allowClear+showSearch？见消费处；此处 Radio 保留，候选改为动态注入）。
+function packOptionsOf(packs: string[]): { value: string; label: string }[] {
+  return [...new Set(['os-basics', ...packs, '_shared'])].map((v) => ({
+    value: v,
+    label: v === '_shared' ? '_shared（平台级）' : v,
+  }));
+}
 
 // dirOf 专家目录名：专家落在包下一级子目录，目录名取 slug 末段（slug 是全局标识，
 // 目录名与它解耦——服务端按目录读 agent.yaml，slug 是文件内声明）。
@@ -50,6 +54,14 @@ export function OneShotDrawer({
   const [draft, setDraft] = useState<AssetNlDraftView | null>(null);
   const [generating, setGenerating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // 落包候选（插件名册单源；抽屉开着才拉，失败静默=内置兜底）
+  const [packs, setPacks] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    listPlugins()
+      .then((r) => setPacks((r.plugins ?? []).map((p) => p.name)))
+      .catch(() => setPacks([]));
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -156,12 +168,15 @@ export function OneShotDrawer({
         {(type === 'skill' || type === 'expert') && (
           <Space size={8} style={{ display: 'flex' }}>
             <span>归属领域包</span>
-            <Radio.Group
+            {/* 包候选多时 Radio.Group 溢出：改 Select（可搜；候选=名册+内置兜底） */}
+            <Select
               value={pack}
-              onChange={(e) => setPack(e.target.value)}
-              options={PACK_OPTIONS}
-              optionType="button"
+              onChange={setPack}
+              options={packOptionsOf(packs)}
+              showSearch
+              optionFilterProp="value"
               size="small"
+              style={{ minWidth: 180 }}
             />
           </Space>
         )}

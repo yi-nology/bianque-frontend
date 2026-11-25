@@ -3,7 +3,7 @@
 // ——发起走全页 302 非 fetch，成功经 bootstrap ?token= 落库）。
 // 品牌头（批次一百六十八）：葫芦标+一句话定位居中压在 tabs 上，首印象与欢迎台同源。
 // 批六七八重做：默认白盒+「暂不登录」贴边裁切 → 品牌徽章+居中 tabs+图标输入框
-// （large/8px 圆角）+40px 主按钮+分隔线后居中「暂不登录，先随便看看」（不再裁切）。
+// （large/8px 圆角）+40px 主按钮+分隔线后居中「稍后再登录」（不再裁切）。
 import { Button, Divider, Form, Input, Modal, Tabs, App as AntApp, Typography } from 'antd';
 import { KeyOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
@@ -37,7 +37,7 @@ function BrandHeader() {
           登录扁鹊
         </Typography.Title>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          智能运维诊断台 · 提问与管理功能需登录使用
+          运维诊断台 · 提问与管理功能需登录使用
         </Typography.Text>
       </div>
     </div>
@@ -135,7 +135,7 @@ export function LoginDialog() {
                     }}
                     style={{ fontSize: 12, color: 'var(--text-tertiary, #999)' }}
                   >
-                    暂不登录，先随便看看
+                    稍后再登录
                   </a>
                 </div>
               </Form>

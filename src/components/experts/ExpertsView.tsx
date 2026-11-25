@@ -259,7 +259,7 @@ export function ExpertsView() {
         {items.length > 0 && (
           <Typography.Text type="secondary" style={{ fontSize: 11 }}>
             <Tag style={{ marginRight: 4 }}>提示</Tag>
-            停用立即生效：决策树中可见「插拔闸门」留痕；基座（🔒）不可停用；重装同名包将重置为启用。
+            停用立即生效：决策树中可见「插拔闸门」留痕；基座（锁定）不可停用；重装同名包将重置为启用。
           </Typography.Text>
         )}
       </Space>

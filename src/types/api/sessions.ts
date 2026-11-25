@@ -413,6 +413,15 @@ export interface GetCaseReportReq {
 }
 
 // ── 目标机预检 ──
+// 主机建议项（表单下拉数据源）：来源三档 session（历史会话目标）/ memory（记忆锚点）/
+// credential（SSH 凭证实例名，即 ~/.ssh/config 别名的平台侧登记）。
+export interface HostSuggestItem {
+  host: string;
+  source: string;
+  // 最近使用（unix 秒，0=未知）
+  last_used: number;
+}
+
 export interface HostProbeReq {
   host: string;
 }
@@ -427,6 +436,12 @@ export interface HostProbeView {
   // 不可达/不可用原因（可达为空）
   reason: string;
   latency_ms: number;
+}
+
+// 集群建议 = kubeconfig 凭证实例名 + 会话 cluster 非空值去重（下拉数据源）。
+export interface HostSuggestView {
+  hosts: HostSuggestItem[];
+  clusters: string[];
 }
 
 export interface RenameSessionReq {

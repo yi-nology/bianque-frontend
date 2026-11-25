@@ -14,7 +14,7 @@
 //   」判改回 cron-only）；
 // - 一次性 → trigger_type=run_at + run_at（RFC3339）。
 import {
-  App as AntApp, Alert, Button, Collapse, DatePicker, Dropdown, Form, Input, InputNumber, Segmented,
+  App as AntApp, Alert, AutoComplete, Button, Collapse, DatePicker, Dropdown, Form, Input, InputNumber, Segmented,
   Select, Space, Spin, Switch, Table, Tabs, Tag, TimePicker, Typography,
 } from 'antd';
 import { ArrowLeftOutlined, HistoryOutlined, MoreOutlined } from '@ant-design/icons';
@@ -29,6 +29,7 @@ import { useAssetNav } from '../../store/assetNavStore';
 import { useAutomationDraftStore } from '../../store/automationDraftStore';
 import { useAutomationEditDirty } from '../../store/automationEditDirtyStore';
 import { useExpertOptions } from '../../hooks/useExpertNames';
+import { useHostOptions } from '../../hooks/useHostOptions';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import type { AutomationRunView, AutomationView, UpdateAutomationReq } from '../../types/api';
 import {
@@ -157,6 +158,8 @@ export function AutomationEditView({
   const teamOptions = toTeamOptions(useTeamInfos(true));
   const { experts } = useExpertOptions();
   const chains = useWorkflowsStore((s) => s.chains);
+  // 目标主机建议（名册单源 useHostOptions；编辑面常开=即拉，60s 缓存兜底）
+  const { hostAutoOptions } = useHostOptions(true);
 
   const editing = useMemo(
     () => (editingId ? automations.find((a) => a.id === editingId) ?? null : null),
@@ -1110,7 +1113,7 @@ export function AutomationEditView({
                         </Form.Item>
                       ) : (
                         <Form.Item name="host" label="目标主机">
-                          <Input placeholder="主机名 / IP / SSH 别名（留空 = localhost）" />
+                          <AutoComplete options={hostAutoOptions} filterOption placeholder="主机名 / IP / SSH 别名（留空 = localhost）" />
                         </Form.Item>
                       )
                     }

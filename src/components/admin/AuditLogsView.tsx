@@ -2,7 +2,7 @@
 // 与「访问日志」（HTTP 行为面）互补：本页只收管理动作（设置/审批/凭证/角色/插件/
 // 团队），链校验按钮给防篡改证明（genesis_anchored=完整链；false=保留清扫截断档）。
 // 服务端分页（limit/offset；端点不回 total，按「满页即可能有下一页」翻页）。
-import { Alert, Button, Input, Space, Table, Tag, App as AntApp } from 'antd';
+import { Alert, AutoComplete, Button, Input, Space, Table, Tag, App as AntApp } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -22,6 +22,9 @@ const ACTION_COLOR: Record<string, string> = {
   plugin: 'cyan',
   team: 'green',
 };
+
+// 已知动作族（ACTION_COLOR 键单源派生）→ 前缀筛选 AutoComplete 选项；其余前缀仍可自由输入。
+const ACTION_PREFIX_OPTIONS = Object.keys(ACTION_COLOR).map((k) => ({ value: `${k}.`, label: `${k}.` }));
 
 function prettyDetail(raw: string): string {
   try {
@@ -104,12 +107,13 @@ export function AuditLogsView() {
           onChange={(e) => setActor(e.target.value)}
           onPressEnter={() => void load(0)}
         />
-        <Input
+        <AutoComplete
           allowClear
+          options={ACTION_PREFIX_OPTIONS}
+          filterOption
           placeholder="动作前缀（如 settings. / credential.）"
           style={{ width: 240 }}
-          onChange={(e) => setActionPrefix(e.target.value)}
-          onPressEnter={() => void load(0)}
+          onChange={setActionPrefix}
         />
         <Button type="primary" onClick={() => void load(0)}>
           查询

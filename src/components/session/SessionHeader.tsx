@@ -125,7 +125,7 @@ function TokenBar({ session }: { session: SessionView }) {
   return (
     <Tooltip title={tip} styles={{ root: { maxWidth: 340 } }}>
       <Typography.Text type="secondary" className="mono" style={{ fontSize: 11, cursor: 'default', whiteSpace: 'nowrap' }}>
-        ⚡ {formatTokens(total)} tok{usage.costUsd > 0 && ` · ≈$${usage.costUsd < 0.01 ? usage.costUsd.toFixed(4) : usage.costUsd.toFixed(2)}`}
+        {formatTokens(total)} tok{usage.costUsd > 0 && ` · ≈$${usage.costUsd < 0.01 ? usage.costUsd.toFixed(4) : usage.costUsd.toFixed(2)}`}
       </Typography.Text>
     </Tooltip>
   );

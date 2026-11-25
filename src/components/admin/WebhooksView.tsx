@@ -1,5 +1,5 @@
 // 事件源管理页主面（告警路由 + 事件源卡片列表 + 菜单动作）；抽屉与共用工具见同目录 WebhookSourceDrawer/WebhookEventsDrawer/webhookHelpers。
-import { App as AntApp, Button, Card, Dropdown, Form, Input, Modal, Select, Space, Switch, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, AutoComplete, Button, Card, Dropdown, Form, Input, Modal, Select, Space, Switch, Tag, Tooltip, Typography } from 'antd';
 import { CopyOutlined, DeleteOutlined, EditOutlined, EllipsisOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -9,7 +9,9 @@ import {
   type AlertRouteSaveReq, type AlertRouteUpdateReq, type AlertRouteView, type WebhookFilter, type WebhookSourceView,
 } from '../../api/webhooks';
 import { fmtDateTime } from '../../utils/datetime';
+import { SEVERITY_OPTIONS } from '../../utils/vocab';
 import { useAuthStore } from '../../store/authStore';
+import { useWorkflowsStore } from '../../store/workflowsStore';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { useListResource } from '../../hooks/useListResource';
 import { Tile } from '../shared/Tile';
@@ -46,6 +48,10 @@ export function WebhooksView() {
   // 正在编辑的路由（null=未打开编辑态）；配合 routeForm 回填全字段。
   const [routeEdit, setRouteEdit] = useState<AlertRouteView | null>(null);
   const [routeForm] = Form.useForm<RouteFormValues>();
+  // 路由表单候选：链=名册 store 单源；来源=已有路由出现过的 source 值（半开放枚举就近补全）。
+  const chains = useWorkflowsStore((s) => s.chains);
+  const chainOptions = chains.map((c) => ({ value: c.slug, label: c.name ? `${c.name}（${c.slug}）` : c.slug }));
+  const sourceOptions = [...new Set(routes.map((r) => r.source).filter(Boolean))].map((s) => ({ value: s as string, label: s as string }));
 
   const loadRoutes = useCallback(async () => {
     try {
@@ -324,17 +330,35 @@ export function WebhooksView() {
           <Form.Item name="name" label="名称">
             <Input placeholder="如 磁盘告警" />
           </Form.Item>
-          <Form.Item name="severity" label="严重档（空=任意档）">
-            <Input placeholder="critical / warning / info" />
+          <Form.Item name="severity" label="严重档（空=任意档）" extra="外部告警源 severity 是开放值，可选可输（平台对 critical 有直达语义）">
+            <AutoComplete options={SEVERITY_OPTIONS} filterOption placeholder="critical / warning / info" allowClear />
           </Form.Item>
-          <Form.Item name="source" label="来源（空=任意源）">
-            <Input placeholder="如 node_exporter" />
+          <Form.Item name="source" label="来源（空=任意源）" extra="已有路由用过的来源可从下拉补全">
+            <AutoComplete options={sourceOptions} filterOption placeholder="如 node_exporter" allowClear />
           </Form.Item>
-          <Form.Item name="labels" label="labels（JSON map 全键值命中）">
+          <Form.Item
+            name="labels"
+            label="labels（JSON map 全键值命中）"
+            rules={[
+              {
+                validator: (_rule, value: string) => {
+                  const t = (value ?? '').trim();
+                  if (!t) return Promise.resolve();
+                  try {
+                    const m = JSON.parse(t);
+                    if (m && typeof m === 'object' && !Array.isArray(m) && Object.values(m).every((x) => typeof x === 'string')) return Promise.resolve();
+                  } catch {
+                    /* fallthrough */
+                  }
+                  return Promise.reject(new Error('必须是 JSON 对象（string→string），如 {"disk":"high"}'));
+                },
+              },
+            ]}
+          >
             <Input placeholder='如 {"disk":"high"}' />
           </Form.Item>
-          <Form.Item name="chain" label="链（空=纯挂团路由）">
-            <Input placeholder="如 ops" />
+          <Form.Item name="chain" label="链（空=纯挂团路由）" extra="仅已启用的工作流可选；后端按名册校验">
+            <Select allowClear showSearch optionFilterProp="value" options={chainOptions} placeholder="选择工作流（空=纯挂团路由）" />
           </Form.Item>
           <Form.Item name="team_id" label="团队（空=全局）">
             <Select allowClear options={teamOptions} disabled={!isAdmin} placeholder="空=全局" />

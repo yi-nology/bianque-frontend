@@ -1,6 +1,6 @@
 // 记忆档案页（批次八十分层记忆平面，admin-only）：锚点聚合卡 + 事实卡表（状态过滤）
 // + needs_review 裁决/作废/人工补录。召回与 memory_search 工具在服务端，本页是治理面。
-import { App as AntApp, Button, Card, Col, Divider, Drawer, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { App as AntApp, AutoComplete, Button, Card, Col, Divider, Drawer, Form, Input, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -476,7 +476,12 @@ export function MemoryView() {
             </Col>
             <Col flex="auto">
               <Form.Item name="subject" label="锚点（主机名 / IP / 集群名）" rules={[{ required: true, message: '锚点必填' }]}>
-                <Input placeholder="例如 node-1" />
+                {/* 已知锚点就近补全（本页 subjects 聚合已在内存；可输可选，不锁词表） */}
+                <AutoComplete
+                  options={subjects.map((s) => ({ value: s.subject, label: s.subject }))}
+                  filterOption
+                  placeholder="例如 node-1"
+                />
               </Form.Item>
             </Col>
           </Row>

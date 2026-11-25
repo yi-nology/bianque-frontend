@@ -44,7 +44,9 @@ const ROUTE: AlertRouteView = {
   name: '磁盘告警',
   severity: 'critical',
   source: 'node_exporter',
-  labels: 'disk=high',
+  // labels 是 JSON map（后端 validateRoute 写路径要求 string→string 对象；此前夹具
+  // 用 'disk=high' 恰好暴露客户端校验生效——非 JSON 行在保存时被拦，判据正确）
+  labels: '{"disk":"high"}',
   chain: 'ops',
   team_id: '',
   enabled: true,
@@ -83,11 +85,14 @@ describe('WebhooksView 告警路由编辑（批次五百五十六 E）', () => {
     fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
 
     // 回填：被编辑行的现值逐字段进表单（整对象语义 ⇒ 表单必须是完整快照）。
+    // chain/severity 已是下拉（Select/AutoComplete）：Select 的选中值不落 input
+    // display value，改为按弹窗内文本断言；AutoComplete 仍是 input 可 getByDisplayValue。
     expect(await screen.findByDisplayValue('磁盘告警')).toBeTruthy();
     expect(screen.getByDisplayValue('critical')).toBeTruthy();
     expect(screen.getByDisplayValue('node_exporter')).toBeTruthy();
-    expect(screen.getByDisplayValue('disk=high')).toBeTruthy();
-    expect(screen.getByDisplayValue('ops')).toBeTruthy();
+    expect(screen.getByDisplayValue('{"disk":"high"}')).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('ops');
 
     fireEvent.click(screen.getByRole('button', { name: /保存/ }));
 
@@ -98,7 +103,7 @@ describe('WebhooksView 告警路由编辑（批次五百五十六 E）', () => {
       name: '磁盘告警',
       severity: 'critical',
       source: 'node_exporter',
-      labels: 'disk=high',
+      labels: '{"disk":"high"}',
       chain: 'ops',
       team_id: '',
       enabled: true,
@@ -126,7 +131,7 @@ describe('WebhooksView 告警路由编辑（批次五百五十六 E）', () => {
     expect(body.name).toBe('磁盘告警');
     expect(body.severity).toBe('critical');
     expect(body.source).toBe('node_exporter');
-    expect(body.labels).toBe('disk=high');
+    expect(body.labels).toBe('{"disk":"high"}');
     expect(body.chain).toBe('ops');
     expect(body).toHaveProperty('team_id', '');
     expect(body).toHaveProperty('enabled', true);
@@ -143,8 +148,12 @@ describe('WebhooksView 告警路由编辑（批次五百五十六 E）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
     const dialog = await screen.findByRole('dialog');
-    const teamBox = within(dialog).getByRole('combobox') as HTMLInputElement;
-    expect(teamBox.disabled).toBe(true);
+    // 表单已有多个 combobox（severity/source AutoComplete + chain/team Select）：
+    // team_id 判据=唯一被 disabled 的那个。
+    const boxes = within(dialog).getAllByRole('combobox');
+    const teamBox = boxes.find((b) => (b as HTMLInputElement).disabled) as HTMLInputElement | undefined;
+    expect(teamBox).toBeTruthy();
+    expect(teamBox!.disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /保存/ }));
     await waitFor(() => expect(vi.mocked(updateAlertRoute)).toHaveBeenCalledTimes(1));

@@ -1,20 +1,20 @@
-// 事件源新建/编辑抽屉：表单 state、ENTRY/OP 选项与提交逻辑内聚；open/editing/onClose/onSaved 由主面传入，表单装载时序平移到抽屉侧。
-import { App as AntApp, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd';
+// 事件源新建/编辑抽屉：表单 state、OP 选项与提交逻辑内聚；open/editing/onClose/onSaved 由主面传入，表单装载时序平移到抽屉侧。
+// 候选单源化（下拉化）：ENTRY 词表走 utils/vocab 单源；专家/链候选走名册 store；
+// 主机/集群候选走 /hosts/suggest 名册——此前四处全部盲打（拼错 slug 只在投递期失败）。
+import { App as AntApp, AutoComplete, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Switch, Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
+import { listCredentials } from '../../api/credentials';
 import {
   createWebhookSource, updateWebhookSource,
   type WebhookFilter, type WebhookSourceView,
 } from '../../api/webhooks';
+import { useExpertOptions } from '../../hooks/useExpertNames';
+import { useHostOptions } from '../../hooks/useHostOptions';
+import { useWorkflowsStore } from '../../store/workflowsStore';
+import { ENTRY_OPTIONS } from '../../utils/vocab';
 import { copyCurl, copyEndpoint, curlLive, endpointOf, secretModal } from './webhookHelpers';
-
-const ENTRY_OPTIONS = [
-  { value: 'incident', label: 'incident · 故障诊断' },
-  { value: 'query', label: 'query · 快速咨询' },
-  { value: 'patrol', label: 'patrol · 巡检' },
-  { value: 'chain', label: 'chain · 工作流（专家 slug 填工作流 slug）' },
-];
 
 const OP_OPTIONS = [
   { value: 'eq', label: '等于' },
@@ -50,6 +50,29 @@ interface WebhookSourceDrawerProps {
 export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: WebhookSourceDrawerProps) {
   const { message, modal } = AntApp.useApp();
   const [form] = Form.useForm<SourceForm>();
+  // 候选源（名册单源；抽屉开着才拉）：专家/链/主机/集群四维——拼错的 slug 此前只会在
+  // 事件投递期静默失败，无从排查。
+  const { experts } = useExpertOptions();
+  const chains = useWorkflowsStore((s) => s.chains);
+  const workflowsLoaded = useWorkflowsStore((s) => s.loaded);
+  const refreshAll = useWorkflowsStore((s) => s.refreshAll);
+  const { hosts, clusterOptions } = useHostOptions(open);
+  const [kubeClusters, setKubeClusters] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    if (!workflowsLoaded) void refreshAll();
+    listCredentials()
+      .then((r) => setKubeClusters((r.credentials ?? []).filter((c) => c.type === 'kubeconfig' && c.enabled).map((c) => c.name)))
+      .catch(() => setKubeClusters([]));
+  }, [open, workflowsLoaded, refreshAll]);
+  const hostAutoOptions = hosts.map((h) => ({ value: h.host, label: h.host }));
+  const expertOptions = experts.map((e) => ({ value: e.slug, label: e.name ? `${e.name}（${e.slug}）` : e.slug }));
+  const chainOptions = chains.map((c) => ({ value: c.slug, label: c.name ? `${c.name}（${c.slug}）` : c.slug }));
+  // 入口决定绑定对象词表（chain=链 slug；其余=专家 slug）：useWatch 响应式（render 内
+  // getFieldValue 不重渲染，切入口不会换下拉）。
+  const entry = Form.useWatch('entry', form);
+  const bindOptions = entry === 'chain' ? chainOptions : expertOptions;
+  const bindPlaceholder = entry === 'chain' ? '选择工作流（链 slug）' : '选择专家';
 
   // 打开即装载表单（原 openCreate/openEdit 的 setFieldsValue 时序平移；layout effect 消除旧值闪现）
   useLayoutEffect(() => {
@@ -145,10 +168,17 @@ export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: Webhook
         <Typography.Text strong style={{ display: 'block', margin: '8px 0 12px' }}>目标路由</Typography.Text>
         <Space size={12} style={{ display: 'flex' }}>
           <Form.Item name="host" label="诊断目标主机（可空=按事件识别）" style={{ width: 240 }}>
-            <Input placeholder="localhost / IP / 主机名" />
+            <AutoComplete options={hostAutoOptions} filterOption placeholder="localhost / IP / 主机名" />
           </Form.Item>
           <Form.Item name="cluster" label="K8s 集群（kubeconfig 凭证名）" style={{ width: 240 }}>
-            <Input placeholder="如 106" />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="value"
+              placeholder="如 106"
+              options={clusterOptions.length ? clusterOptions : kubeClusters.map((c) => ({ value: c, label: c }))}
+              notFoundContent="暂无启用的 kubeconfig 凭证：先到「凭证」页添加"
+            />
           </Form.Item>
         </Space>
         <Form.Item
@@ -163,8 +193,19 @@ export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: Webhook
             ]}
           />
         </Form.Item>
-        <Form.Item name="expert_slug" label="绑定专家/链 slug（可空=自动路由）">
-          <Input placeholder="如 specialists/k8s-health（chain 入口填链 slug）" />
+        <Form.Item
+          name="expert_slug"
+          label="绑定专家/链（可空=自动路由）"
+          extra="chain 入口须绑工作流 slug；其余入口绑专家 slug。后端写路径已按名册校验"
+        >
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="value"
+            placeholder={bindPlaceholder}
+            options={bindOptions}
+            notFoundContent="名册为空：先在「专家」/「工作流」页创建"
+          />
         </Form.Item>
 
         <Typography.Text strong style={{ display: 'block', margin: '8px 0 12px' }}>输入模板与过滤</Typography.Text>

@@ -762,7 +762,7 @@ export function BrainView({ onJump }: { onJump?: (ev: WireEvent) => void }) {
                     fontWeight: anomalyOnly ? 600 : 400,
                   }}
                 >
-                  {anomalyOnly ? '◉' : '○'} 只看异常
+                  {anomalyOnly ? '只看异常：开' : '只看异常'}
                 </span>
               </Tooltip>
             </div>

@@ -558,6 +558,7 @@ export function CredentialsView() {
           initial={editing}
           prefill={prefill}
           refOptions={rows.filter((r) => r.enabled)}
+          labelSuggestions={[...new Set(rows.flatMap((r) => r.labels ?? []))]}
           submitting={submitting}
           onOk={submitForm}
           onCancel={() => {

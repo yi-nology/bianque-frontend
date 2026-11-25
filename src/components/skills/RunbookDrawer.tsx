@@ -4,11 +4,15 @@ import { App as AntApp, Alert, AutoComplete, Button, Drawer, Form, Input, Space,
 import { useEffect, useState } from 'react';
 import { createSkill, type SkillDraftView } from '../../api/inventory';
 import { errMsg } from '../../api/client';
+import { listPlugins } from '../../api/plugins';
 
 const { TextArea } = Input;
 
-// 落包候选：内置包 + 平台级 _shared（服务端会校验存在性，此处仅提示常用项，允许自由输入）。
-const PACK_OPTIONS = ['os-basics', '_shared'].map((v) => ({ value: v }));
+// 落包候选单源：插件名册（listPlugins 的 pack slug 即落包名）+ 平台级 _shared。
+// 此前硬编码 ['os-basics','_shared']——自定义包装了技能却不出现在候选里。
+function packOptionsOf(packs: string[]): { value: string }[] {
+  return [...new Set([...packs, '_shared', 'os-basics'])].map((v) => ({ value: v }));
+}
 
 interface FormValues {
   pack: string;
@@ -31,6 +35,15 @@ export function RunbookDrawer({
   const { message } = AntApp.useApp();
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<FormValues>();
+  // 落包候选（插件名册单源；抽屉开着才拉，失败静默=仅内置两候选兜底）
+  const [packs, setPacks] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    listPlugins()
+      .then((r) => setPacks((r.plugins ?? []).map((p) => p.name)))
+      .catch(() => setPacks([]));
+  }, [open]);
+  const packOptions = packOptionsOf(packs);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +92,7 @@ export function RunbookDrawer({
         <Form form={form} layout="vertical" onFinish={submit}>
           <Space size={8} style={{ display: 'flex' }}>
             <Form.Item name="pack" label="归属领域包" rules={[{ required: true, message: '必填' }]}>
-              <AutoComplete options={PACK_OPTIONS} style={{ width: 180 }} placeholder="os-basics" />
+              <AutoComplete options={packOptions} style={{ width: 180 }} placeholder="os-basics" />
             </Form.Item>
             <Form.Item
               name="name"

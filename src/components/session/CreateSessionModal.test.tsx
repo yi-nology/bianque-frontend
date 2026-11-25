@@ -15,6 +15,8 @@ import { App as AntApp } from 'antd';
 
 vi.mock('../../api/hosts', () => ({
   probeHost: vi.fn(async () => ({ available: true, local: false, reachable: true, reason: '', latency_ms: 12 })),
+  // 主机建议（useHostOptions 消费）：空名册=下拉降级自由输入，不干扰预检用例
+  suggestHosts: vi.fn(async () => ({ hosts: [], clusters: [] })),
 }));
 vi.mock('../../api/sessions', () => ({
   createSession: vi.fn(async () => ({ session_id: 's1', case_id: 'c1' })),
@@ -35,8 +37,18 @@ function mount() {
 }
 
 // 填主机名并点「预检」。主机输入框独立于表单（不进 Form），placeholder 含「主机」。
+// ⚠️ 主机输入已是 AutoComplete（主机名册下拉）：antd 的 placeholder 渲染成覆盖层
+// span（非 input[placeholder] 属性）⇒ 定位走覆盖层文本 → 取宿主 .ant-select 内的
+// 真实 input 元素驱动 change。
+async function probeInput() {
+  const ph = await screen.findByText(/主机名或 IP/);
+  const host = ph.closest('.ant-select')?.querySelector('input');
+  if (!host) throw new Error('主机 AutoComplete 宿主内未找到 input');
+  return host as HTMLInputElement;
+}
+
 async function runProbeWith(host: string) {
-  const input = await screen.findByPlaceholderText(/主机/);
+  const input = await probeInput();
   fireEvent.change(input, { target: { value: host } });
   fireEvent.click(screen.getByRole('button', { name: /预检/ }));
 }
@@ -145,7 +157,7 @@ describe('CreateSessionModal 主机预检（批次五百五十六 D）', () => {
       // 整页没渲染而假绿（断言写反的用例照样绿）。
       expect(screen.getByPlaceholderText(/^例：web-3/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: /预检/ })).toBeNull();
-      expect(screen.queryByPlaceholderText(/主机/)).toBeNull();
+      expect(screen.queryByText(/主机名或 IP/)).toBeNull();
       unmount();
     }
   });
@@ -154,6 +166,6 @@ describe('CreateSessionModal 主机预检（批次五百五十六 D）', () => {
     useAuthStore.setState({ role: 'admin' });
     mount();
     expect(screen.getByRole('button', { name: /预检/ })).toBeTruthy();
-    expect(screen.getByPlaceholderText(/主机/)).toBeTruthy();
+    expect(screen.getByText(/主机名或 IP/)).toBeTruthy();
   });
 });

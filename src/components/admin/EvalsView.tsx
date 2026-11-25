@@ -2,12 +2,13 @@
 // （逐案状态/路由/成本）→ 两运行对比。数据面 /api/v1/evals（域模块 api/evals.ts）；
 // 真实 LLM 额度面（admin）。装载/轮询走 useListResource/usePolling 单源（2026-10-04
 // 收敛：此前手写 load+setInterval 是全项目孤例，401 不静默会重复轰 toast）。
-import { App as AntApp, Button, Form, Input, Modal, Space, Table, Tag } from 'antd';
+import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errMsg } from '../../api/client';
 import { cancelEvalRun, getEvalRun, importEvalSet, listEvalRuns, listEvalSets, startEvalRun } from '../../api/evals';
 import type { CreateEvalSetReq, EvalRunDetail } from '../../api/evals';
+import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { useListResource } from '../../hooks/useListResource';
 import { usePolling } from '../../hooks/usePolling';
 import type { EvalCaseView, EvalRunView, EvalSetView } from '../../types/api';
@@ -28,6 +29,7 @@ export function EvalsView() {
   const [detail, setDetail] = useState<EvalRunDetail | null>(null);
   const [cmp, setCmp] = useState<{ a: number; b: number } | null>(null);
   const [cmpBody, setCmpBody] = useState<string>('');
+  const teamOptions = toTeamOptions(useTeamInfos(importOpen)); // 弹窗开着才拉名册
 
   // 有运行在跑才轮询（usePolling mount 即拍一拍：此刻 runs 尚空，自然空转）。
   usePolling(() => {
@@ -230,7 +232,7 @@ export function EvalsView() {
             <Input placeholder="案例集名称" />
           </Form.Item>
           <Form.Item name="team_id" label="所属团队" extra="留空=全局案例集（仅管理员）；挂团队后本队成员可见（批次一百一十六）">
-            <Input placeholder="团队 slug（可空=全局）" />
+            <Select allowClear placeholder="留空=全局" options={teamOptions} />
           </Form.Item>
           <Form.Item
             name="tsv"

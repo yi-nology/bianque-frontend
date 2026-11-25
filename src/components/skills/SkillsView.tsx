@@ -11,6 +11,7 @@ import { LineageDrawer } from '../lineage/LineageDrawer';
 import type { SkillView } from '../../types/api';
 import { useAssetNav } from '../../store/assetNavStore';
 import { useAssetFocus } from '../../hooks/useAssetFocus';
+import { useExpertNames } from '../../hooks/useExpertNames';
 import { deprecationDaysLeft, maturityStats, providesOwners } from '../../utils/assetView';
 import { errMsg } from '../../api/client';
 import { useListResource } from '../../hooks/useListResource';
@@ -28,6 +29,8 @@ export function SkillsView() {
   const [lineageFocus, setLineageFocus] = useState<string | null>(null);
   const navigate = useAssetNav((s) => s.navigate);
   const focused = useAssetFocus();
+  // 被引用专家列展示人话名（名册单源 useExpertNames；渐进增强，未加载回落 slug 尾段）
+  const expertName = useExpertNames();
   // 用户可用面（批次六百二十六）：技能表的「对我启用」开关数据源。
   const surface = useAssetScopeStore((s) => s.surface);
   const itemOf = useAssetScopeStore((s) => s.itemOf);
@@ -174,7 +177,7 @@ export function SkillsView() {
                         {/* 省略号落在块级子元素上：.ant-btn 是 inline-flex，
                             text-overflow 直接挂按钮不生效（文字是匿名 flex 项）。 */}
                         <Typography.Text ellipsis={{ tooltip: v }} style={{ maxWidth: '100%' }}>
-                          ⚡{v}
+                          {v}
                         </Typography.Text>
                       </Button>
                       <Tooltip title="装配血缘：谁引用该技能、技能依赖哪些 MCP（1/2 跳焦点子图）">
@@ -323,7 +326,7 @@ export function SkillsView() {
                           style={{ padding: 0, fontSize: 11, height: 'auto' }}
                           onClick={() => navigate('experts', slug)}
                         >
-                          {slug}
+                          {expertName(slug)}
                         </Button>
                       ))}
                     </Space>

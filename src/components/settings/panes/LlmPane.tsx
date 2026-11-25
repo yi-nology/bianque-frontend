@@ -9,7 +9,7 @@
 //     API（UpdateModelPolicies），保存按钮留在卡内不动。
 //   - 档案块内的裸 Typography.Text 标签 → FieldLabel（与 Form.Item 标签视觉对齐）。
 //   - 角色归属从「档案 N 后的括号注」→ 角色 Tag，一眼看清哪个档案被哪些角色引用。
-import { App as AntApp, Alert, Button, Col, Input, InputNumber, Popconfirm, Row, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, AutoComplete, Button, Col, Input, InputNumber, Popconfirm, Row, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { ApiOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -85,6 +85,11 @@ function toPriceRows(pricing: LLMSettingsView['pricing'] | undefined): PriceRow[
   }));
 }
 
+// isHttpUrl 接口地址形态校验（http/https 开头即过，端口/路径不深检——OpenAI 兼容网关形态多样）。
+function isHttpUrl(v: string | undefined): boolean {
+  return !v?.trim() || /^https?:\/\/.+/i.test(v.trim());
+}
+
 export function LlmPane() {
   const { message } = AntApp.useApp();
   const [llm, setLlm] = useState<LLMSettingsView | null>(null);
@@ -97,6 +102,10 @@ export function LlmPane() {
   // 已保存快照（脏态基准 + 放弃修改的还原源）；null=尚未加载完成。
   const savedRef = useRef<{ rows: ProfileRow[]; roles: LLMRolesView; priceRows: PriceRow[] } | null>(null);
   const [baseline, setBaseline] = useState(''); // JSON 快照，脏态比较用
+  // 模型名候选（本页已配档案 + 定价行的模型名并集去重）：模型名/备份模型/定价键三处
+  // AutoComplete 就近补全——模型名是自由词表（供应商无限集合），平台侧无枚举端点。
+  const modelNameOptions = [...new Set([...rows.map((r) => r.model), ...priceRows.map((r) => r.name)].filter(Boolean))]
+    .map((m) => ({ value: m as string, label: m as string }));
 
   const applySettings = (s: LLMSettingsView) => {
     const nextRows = s.profiles.map(toProfileRow);
@@ -248,9 +257,16 @@ export function LlmPane() {
                   </Typography.Text>
                 )}
                 {rows.length > 1 && (
-                  <Button danger type="text" size="small" onClick={() => removeRow(idx)}>
-                    删除档案
-                  </Button>
+                  <Popconfirm
+                    title={`删除档案 ${row.name || '（未命名）'}？`}
+                    description="保存后生效：引用它的角色分配会失效。"
+                    okText="删除"
+                    okButtonProps={{ danger: true }}
+                  >
+                    <Button danger type="text" size="small" onClick={() => removeRow(idx)}>
+                      删除档案
+                    </Button>
+                  </Popconfirm>
                 )}
               </Space>
             </div>
@@ -282,19 +298,27 @@ export function LlmPane() {
                 <Input
                   value={row.base_url}
                   placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
+                  status={!isHttpUrl(row.base_url) ? 'warning' : undefined}
                   onChange={(e) => patchRow(idx, { base_url: e.target.value })}
                   style={{ marginTop: 4 }}
                 />
+                {!isHttpUrl(row.base_url) && (
+                  <Typography.Text type="warning" style={{ fontSize: 11 }}>
+                    地址应以 http(s):// 开头
+                  </Typography.Text>
+                )}
               </Col>
             </Row>
             <Row gutter={12} style={{ marginTop: 10 }}>
               <Col span={12}>
                 <FieldLabel>模型名</FieldLabel>
-                <Input
+                <AutoComplete
                   value={row.model}
+                  options={modelNameOptions}
+                  filterOption
                   placeholder="如 qwen-plus / deepseek-r1"
-                  onChange={(e) => patchRow(idx, { model: e.target.value })}
-                  style={{ marginTop: 4 }}
+                  onChange={(v) => patchRow(idx, { model: v })}
+                  style={{ marginTop: 4, width: '100%' }}
                 />
               </Col>
               <Col span={12}>
@@ -334,11 +358,13 @@ export function LlmPane() {
               </Col>
               <Col span={12}>
                 <FieldLabel>备份模型（同端点 failover，可空）</FieldLabel>
-                <Input
+                <AutoComplete
                   value={row.fallback_model}
+                  options={modelNameOptions}
+                  filterOption
                   placeholder="留空=不启用 failover"
-                  onChange={(e) => patchRow(idx, { fallback_model: e.target.value })}
-                  style={{ marginTop: 4 }}
+                  onChange={(v) => patchRow(idx, { fallback_model: v })}
+                  style={{ marginTop: 4, width: '100%' }}
                 />
               </Col>
             </Row>
@@ -397,12 +423,12 @@ export function LlmPane() {
         {priceRows.map((r, i) => (
           <Row key={r._id} gutter={8} style={{ marginBottom: 8 }} align="middle">
             <Col span={10}>
-              <Input
+              <AutoComplete
                 value={r.name}
-                placeholder="模型名（精确匹配）"
-                onChange={(e) =>
-                  setPriceRows((rs) => rs.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))
-                }
+                options={modelNameOptions}
+                filterOption
+                placeholder="模型名（精确匹配，可从已配档案补全）"
+                onChange={(v) => setPriceRows((rs) => rs.map((x, k) => (k === i ? { ...x, name: v } : x)))}
               />
             </Col>
             <Col span={6}>
@@ -426,9 +452,11 @@ export function LlmPane() {
               />
             </Col>
             <Col span={2}>
-              <Button danger type="text" size="small" onClick={() => setPriceRows((rs) => rs.filter((_, k) => k !== i))}>
-                删
-              </Button>
+              <Popconfirm title="删除该定价行？" okText="删除" okButtonProps={{ danger: true }}>
+                <Button danger type="text" size="small">
+                  删
+                </Button>
+              </Popconfirm>
             </Col>
           </Row>
         ))}

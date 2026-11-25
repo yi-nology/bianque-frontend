@@ -371,7 +371,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                             <span className="mono" style={{ fontSize: 11 }}>
                               case_id {s.case_id}
                               {s.llm_calls > 0 &&
-                                ` · ⚡${formatTokens(s.prompt_tokens + s.completion_tokens)} tok${
+                                ` · ${formatTokens(s.prompt_tokens + s.completion_tokens)} tok${
                                   s.cost_usd > 0
                                     ? ` · ≈$${s.cost_usd < 0.01 ? s.cost_usd.toFixed(4) : s.cost_usd.toFixed(2)}`
                                     : ''

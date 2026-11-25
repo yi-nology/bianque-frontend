@@ -67,7 +67,7 @@ export function AppearancePane() {
               onClick={() => setMode(m)}
             >
               <ModePreview target={m} />
-              <span className="appearance-mode-name">{m === 'light' ? '☀️ 明亮' : '🌙 暗黑'}</span>
+              <span className="appearance-mode-name">{m === 'light' ? '明亮' : '暗黑'}</span>
               {mode === m && <CheckOutlined className="appearance-mode-check" />}
             </button>
           ))}

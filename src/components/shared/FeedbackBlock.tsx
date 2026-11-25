@@ -40,28 +40,32 @@ export function FeedbackBlock({ sessionId, issuePreset, disabled }: {
         这份报告对你有帮助吗？
       </Typography.Text>
       <Button size="small" disabled={busy || disabled} onClick={() => submit('helpful', '', '感谢反馈')}>
-        👍 有帮助
+        有帮助
       </Button>
       {issuePreset !== undefined ? (
         <Button size="small" disabled={busy || disabled} onClick={() => submit('issue', issuePreset, '反馈已留档')}>
-          ✎ 有问题
+          有问题
         </Button>
       ) : (
         <Popconfirm
           title="提交问题反馈？"
           description={
-            <Input
-              placeholder="具体问题（可选，≤2000 字）"
+            <Input.TextArea
+              placeholder="具体问题（可选）"
               value={comment}
               onChange={(ev) => setComment(ev.target.value)}
-              style={{ width: 260, marginTop: 6 }}
+              maxLength={2000}
+              showCount
+              rows={3}
+              style={{ width: 300, marginTop: 6, resize: 'none' }}
             />
           }
           okText="提交"
+          okButtonProps={{ autoInsertSpace: false }}
           cancelText="取消"
           onConfirm={() => submit('issue', comment, '反馈已提交，会随诊断档案留档')}
         >
-          <Button size="small" disabled={busy || disabled}>✎ 有问题</Button>
+          <Button size="small" disabled={busy || disabled}>有问题</Button>
         </Popconfirm>
       )}
     </Space>

@@ -196,7 +196,7 @@ export function TeamsView() {
                   color={role === 'owner' ? 'gold' : role === 'admin' ? 'blue' : undefined}
                   style={role !== 'member' ? undefined : undefined}
                 >
-                  {role === 'owner' ? `★ ${m}` : role === 'admin' ? `◆ ${m}` : m}
+                  {role === 'owner' ? ` · 组长` : role === 'admin' ? ` · 管理员` : m}
                 </Tag>
               );
               if (!canChangeRole || role === 'owner') return tag;
@@ -281,7 +281,7 @@ export function TeamsView() {
         <Button onClick={() => void load()}>刷新</Button>
         {!isAdmin && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            本队视图：★ 团队长 · ◆ 团队管理员
+            本队视图：金框=团队长 · 蓝框=团队管理员
           </Typography.Text>
         )}
       </Space>
@@ -344,8 +344,21 @@ export function TeamsView() {
         destroyOnClose
       >
         <Form form={transferForm} layout="vertical">
-          <Form.Item name="username" rules={[{ required: true, message: '请输入新主人账号' }]} extra="新主人须为既有成员；原团队长降为成员（可见性连续）">
-            <Input placeholder="新主人账号名" />
+          <Form.Item
+            name="username"
+            rules={[{ required: true, message: '请选择新主人账号' }]}
+            extra="新主人须为既有成员；原团队长降为成员（可见性连续）"
+          >
+            {/* 候选=本队成员名册（owners+members 就地可得）：此前盲打账号名，拼错只在提交时炸 */}
+            <Select
+              showSearch
+              optionFilterProp="value"
+              placeholder="选择新主人（限既有成员）"
+              options={[...new Set([...(transferTarget?.owners ?? []), ...(transferTarget?.members ?? [])])]
+                .filter(Boolean)
+                .map((m) => ({ value: m as string, label: m as string }))}
+              notFoundContent="该团队暂无其他成员：先「添加成员」再转让"
+            />
           </Form.Item>
         </Form>
       </Modal>

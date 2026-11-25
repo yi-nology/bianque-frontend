@@ -9,6 +9,7 @@
 // 无需改 conf 重启；激活=开洞走 Popconfirm 确认（治理红线），不走 NL 草稿。
 import { useEffect, useState } from 'react';
 import { App as AntApp, Alert, Button, Card, Modal, Popconfirm, Select, Space, Spin, Switch, Tag, Tooltip, Typography } from 'antd';
+import { BianqueEmpty } from '../shared/BianqueEmpty';
 
 import * as invApi from '../../api/inventory';
 import { listCredentials } from '../../api/credentials';
@@ -353,7 +354,7 @@ export function McpView() {
                       {r.used_by_skills.map((sn) => (
                         <Button key={sn} type="link" size="small" style={{ padding: 0, fontSize: 11, height: 'auto' }}
                           onClick={() => navigate('skills', sn)}>
-                          ⚡{sn}
+                          {sn}
                         </Button>
                       ))}
                     </Space>
@@ -362,7 +363,12 @@ export function McpView() {
               </Card>
             ))}
             {!loading && rows.length === 0 && (
-              <Typography.Text type="secondary">未配置任何 MCP server（etc/config-*.yaml 的 mcp.servers）。</Typography.Text>
+              <div className="bq-table-empty" style={{ padding: '24px 0' }}>
+                <BianqueEmpty size="compact" />
+                <Typography.Text type="secondary">
+                  未配置任何 MCP server：在 etc/config-*.yaml 的 mcp.servers 段声明后重启即生效
+                </Typography.Text>
+              </div>
             )}
           </div>
         </Spin>

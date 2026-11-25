@@ -39,6 +39,26 @@ export function entryPlain(entry?: string | null, fallback = ''): string {
   return ENTRY_PLAIN[entry] ?? entry;
 }
 
+// ENTRY_OPTIONS 入口枚举选项单源（后端 session_svc entry 词表镜像）：事件源/工单源/
+// IM 通道/自动化四张表单共用——此前 WebhookSourceDrawer 与 TicketsView 各存一份副本
+// （漂移风险），IM 通道则整字段裸打。后端写入路径已按词表校验（webhook validateSource
+// 同款 switch），前端选项即词表出口。
+export const ENTRY_OPTIONS: { value: string; label: string }[] = [
+  { value: 'incident', label: '报障（incident）' },
+  { value: 'patrol', label: '巡检（patrol）' },
+  { value: 'query', label: '查询（query）' },
+  { value: 'chain', label: '工作流（chain）' },
+];
+
+// SEVERITY_OPTIONS 告警严重档选项（alert 词表镜像）：路由表单 AutoComplete 用——
+// 平台对 critical 有特殊语义（直达/免 fast-track），warning/info 为常规档；AutoComplete
+// 保留自由输入（外部告警源 severity 是开放值，路由按精确匹配）。
+export const SEVERITY_OPTIONS: { value: string; label: string }[] = [
+  { value: 'critical', label: 'critical（致命）' },
+  { value: 'warning', label: 'warning（告警）' },
+  { value: 'info', label: 'info（信息）' },
+];
+
 // 告警→工作流路由规则状态（批次一百七十二收编单源：链面总览与触发器抽屉共用；
 // 批次二百零三起 /chains/routes 读 DB 规则（事件源页管理为唯一规则源），status 服务端校验）。
 export const CHAIN_ROUTE_STATUS: Record<string, { color: string; label: string }> = {

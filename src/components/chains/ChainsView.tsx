@@ -6,6 +6,7 @@
 import {
   Alert,
   App as AntApp,
+  AutoComplete,
   Button,
   Collapse,
   Drawer,
@@ -36,6 +37,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as chainsApi from '../../api/chains';
 import * as autoApi from '../../api/automations';
+import { useHostOptions } from '../../hooks/useHostOptions';
 import type {
   AutomationView,
   ChainAlertRouteView,
@@ -84,7 +86,7 @@ function AlertRoutesOverview({ routes }: { routes: ChainAlertRouteView[] }) {
           key: 'routes',
           label: (
             <Typography.Text style={{ fontSize: 12 }}>
-              {troubled && '⚠️ '}告警 → 工作流路由总览（<b>{routes.length}</b> 条，自上而下首条命中生效）
+              {troubled && '注意：'}告警 → 工作流路由总览（<b>{routes.length}</b> 条，自上而下首条命中生效）
               <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>
                 管理：设置 → 事件源；conf 种子规则启动时同步入库
               </Typography.Text>
@@ -116,6 +118,8 @@ export function ChainsView() {
   const [runFor, setRunFor] = useState<ChainTemplateView | null>(null);
   const [runInput, setRunInput] = useState('');
   const [runHost, setRunHost] = useState('');
+  // 运行抽屉主机建议（名册单源 useHostOptions；抽屉开着才拉）
+  const { hostAutoOptions } = useHostOptions(!!runFor);
   const [runsFor, setRunsFor] = useState<ChainTemplateView | null>(null);
   const [runs, setRuns] = useState<ChainRunView[]>([]);
   const [runsLoading, setRunsLoading] = useState(false);
@@ -538,7 +542,7 @@ export function ChainsView() {
                 r.llm_calls > 0 ? (
                   <Tooltip title={`${r.llm_calls} 次 LLM 调用`}>
                     <Typography.Text className="mono" type="secondary" style={{ fontSize: 11 }}>
-                      ⚡ {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
+                      {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
                       {r.cost_usd > 0 && ` · ≈$${r.cost_usd < 0.01 ? r.cost_usd.toFixed(4) : r.cost_usd.toFixed(2)}`}
                     </Typography.Text>
                   </Tooltip>
@@ -616,9 +620,11 @@ export function ChainsView() {
           </Typography.Text>
           <div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>目标主机</Typography.Text>
-            <Input
+            <AutoComplete
               value={runHost}
-              onChange={(e) => setRunHost(e.target.value)}
+              onChange={setRunHost}
+              options={hostAutoOptions}
+              filterOption
               placeholder="主机名 / IP / ~/.ssh/config 别名；空=本机"
               style={{ marginTop: 4 }}
             />

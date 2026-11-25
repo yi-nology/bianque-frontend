@@ -114,7 +114,7 @@ export function GovernancePane({ gov, onDirty }: {
               extra={
                 <TriExtra name="require_separate_approver"
                   note={gov?.require_separate_approver
-                    ? '当前生效：开启（人为会话强制分离）。⚠️ 开启前确认部署里有第二个能批的人'
+                    ? '当前生效：开启（人为会话强制分离）。开启前确认部署里有第二个能批的人'
                     : '当前生效：关闭（自提自批允许，默认）'} />
               }
             >

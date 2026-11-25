@@ -4,11 +4,12 @@
 // 二百一十三起发起类入口（侧栏「新会话」/命令面板/总览「对话」）已直回欢迎台空态直发，
 // 本弹窗只承接显式绑定入口：欢迎台「更多选项」高级表单（执行策略）与专家粘性
 // （ExpertsView「与 TA 对话」，pinnedExpert 直派）。
-import { App as AntApp, Button, Form, Input, Modal, Select, Typography } from 'antd';
+import { App as AntApp, AutoComplete, Button, Form, Input, Modal, Select, Typography } from 'antd';
 import { useState } from 'react';
 import { ApiError, errMsg } from '../../api/client';
 import { probeHost } from '../../api/hosts';
 import { createSession } from '../../api/sessions';
+import { useHostOptions } from '../../hooks/useHostOptions';
 import { useAuthStore } from '../../store/authStore';
 import type { HostProbeView } from '../../types/api';
 import { POLICY_MODE_OPTIONS, policyModePlain } from '../../utils/vocab';
@@ -64,6 +65,7 @@ export function CreateSessionModal(props: {
   const [probeHostVal, setProbeHostVal] = useState('');
   const [probeResult, setProbeResult] = useState<HostProbeView | null>(null);
   const [probing, setProbing] = useState(false);
+  const { hostAutoOptions } = useHostOptions(open && isAdmin);
 
   const runProbe = async () => {
     const h = probeHostVal.trim();
@@ -175,11 +177,14 @@ export function CreateSessionModal(props: {
             主机预检（可选）：发起前先探一次 SSH 可达性，结果仅作参考，不写入会话。
           </Typography.Text>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <Input
+            {/* 主机预检输入 = AutoComplete（主机名册单源 useHostOptions）：可输可选， */}
+            {/* 名册为空/匿名时降级为普通输入（与后端空清单同一降级语义）。 */}
+            <AutoComplete
               size="small"
               value={probeHostVal}
-              onChange={(e) => setProbeHostVal(e.target.value)}
-              onPressEnter={runProbe}
+              onChange={setProbeHostVal}
+              options={hostAutoOptions}
+              filterOption
               placeholder="主机名或 IP（例：10.0.0.1、web-3）"
               style={{ flex: 1 }}
             />

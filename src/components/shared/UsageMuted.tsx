@@ -9,7 +9,7 @@ export function UsageMuted({ usage }: { usage: UsageDigest }) {
   if (usage.prompt <= 0 && usage.completion <= 0 && usage.calls <= 0) return null;
   return (
     <Typography.Text type="secondary" className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-      ⚡ {formatTokens(usage.prompt)}+{formatTokens(usage.completion)} tok · {usage.calls} 次调用
+      {formatTokens(usage.prompt)}+{formatTokens(usage.completion)} tok · {usage.calls} 次调用
       {usage.costUsd !== undefined && usage.costUsd > 0 && ` · ≈$${usage.costUsd.toFixed(4)}`}
     </Typography.Text>
   );

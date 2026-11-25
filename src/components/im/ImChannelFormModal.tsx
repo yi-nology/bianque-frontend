@@ -3,8 +3,11 @@
 //（批次一百四十三起支持 lark/dingtalk/wecom/qq 四 kind，切换 kind 即清凭证引用），
 // 无实例时空态引导去「凭证」页创建。批次一百零四团队作用域：admin 可留空=全局，
 // 成员须挂本队（产出会话随入口落团）。
-import { Alert, Form, Input, Modal, Select, Switch, Typography } from 'antd';
+import { Alert, AutoComplete, Form, Input, Modal, Select, Switch, Typography } from 'antd';
 import { useEffect } from 'react';
+import { useExpertOptions } from '../../hooks/useExpertNames';
+import { useHostOptions } from '../../hooks/useHostOptions';
+import { ENTRY_OPTIONS } from '../../utils/vocab';
 import type { CredentialView } from '../../types/api';
 import type { ImChannelStatusView, ImChannelSaveReq } from '../../api/im';
 
@@ -53,6 +56,11 @@ export function ImChannelFormModal({ open, initial, credOptions, teamOptions, is
   const editing = Boolean(initial);
   const kind = Form.useWatch('kind', form) ?? 'lark';
   const kindCreds = credOptions.filter((c) => c.type === kind && c.enabled);
+  // 专家/主机候选（名册单源 hook；弹窗开着才拉）
+  const { experts } = useExpertOptions();
+  const { hostAutoOptions } = useHostOptions(open);
+  // 钉住专家选项 = 名册 slug + 人话名（无名时回 slug 尾段，与 useExpertNames 同口径）。
+  const expertOptions = experts.map((e) => ({ value: e.slug, label: e.name ? `${e.name}（${e.slug}）` : e.slug }));
 
   useEffect(() => {
     if (!open) return;
@@ -151,14 +159,25 @@ export function ImChannelFormModal({ open, initial, credOptions, teamOptions, is
         <Form.Item name="enabled" label="创建后立即启用" valuePropName="checked">
           <Switch />
         </Form.Item>
-        <Form.Item name="expert" label="钉住专家（可选）" extra="留空=按输入自动路由专家">
-          <Input placeholder="如 platform/ask-ops" />
+        <Form.Item
+          name="expert"
+          label="钉住专家（可选）"
+          extra="留空=按输入自动路由专家；钉住后该通道会话由该专家直接处理"
+        >
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="value"
+            placeholder="选择专家（留空=自动路由）"
+            options={expertOptions}
+            notFoundContent="暂无可用专家"
+          />
         </Form.Item>
-        <Form.Item name="entry" label="入口（可选）" extra="缺省 incident">
-          <Input placeholder="incident" />
+        <Form.Item name="entry" label="入口" extra="IM 产出的会话入口类型">
+          <Select options={ENTRY_OPTIONS} placeholder="incident" />
         </Form.Item>
         <Form.Item name="host" label="主机标识（可选）" extra="缺省 localhost；首轮建会话的 host 归属">
-          <Input placeholder="localhost" />
+          <AutoComplete options={hostAutoOptions} filterOption placeholder="localhost" />
         </Form.Item>
         <Form.Item name="group_routing" label="群聊路由">
           <Select options={ROUTING_OPTIONS} />

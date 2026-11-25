@@ -193,7 +193,7 @@ export function WorkflowRunsTab() {
                   r.llm_calls > 0 ? (
                     <Tooltip title={`${r.llm_calls} 次 LLM 调用`}>
                       <Typography.Text className="mono" type="secondary" style={{ fontSize: 11 }}>
-                        ⚡ {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
+                        {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
                         {r.cost_usd > 0 && ` · ≈$${r.cost_usd < 0.01 ? r.cost_usd.toFixed(4) : r.cost_usd.toFixed(2)}`}
                       </Typography.Text>
                     </Tooltip>

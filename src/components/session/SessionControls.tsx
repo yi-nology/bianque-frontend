@@ -228,6 +228,8 @@ export function GoalControl({ session }: { session: SessionView }) {
           </Typography.Paragraph>
           <Input.TextArea
             rows={3}
+            maxLength={500}
+            showCount
             placeholder="例：把 web-1 的负载升高根因查清，并给出已验证的修复方案"
             onChange={(e) => (value = e.target.value)}
           />

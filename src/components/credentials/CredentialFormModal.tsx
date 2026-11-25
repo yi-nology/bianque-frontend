@@ -22,12 +22,14 @@ interface Props {
   // 与 initial（编辑态掩码回填）互斥——prefill 仅新建态使用。
   prefill?: { name?: string; fields?: Record<string, string>; labels?: string[]; scope?: string };
   refOptions: CredentialView[]; // credential_ref 候选（同类型且 enabled，排除自身）
+  /** labelSuggestions 既有凭证在用标签聚合（标签下拉建议；零后端改动就近聚合） */
+  labelSuggestions?: string[];
   submitting?: boolean;
   onOk: (values: CredentialFormValues) => void;
   onCancel: () => void;
 }
 
-export function CredentialFormModal({ open, type, initial, prefill, refOptions, submitting, onOk, onCancel }: Props) {
+export function CredentialFormModal({ open, type, initial, prefill, refOptions, labelSuggestions, submitting, onOk, onCancel }: Props) {
   const [form] = Form.useForm();
   const isAdmin = useAuthStore((s) => s.role) === 'admin';
   const teams = useTeamInfos(open);
@@ -122,8 +124,15 @@ export function CredentialFormModal({ open, type, initial, prefill, refOptions, 
             {renderField(f, initial, refOptions)}
           </Form.Item>
         ))}
-        <Form.Item name="labels" label="标签（可选）">
-          <Select mode="tags" open={false} placeholder="如 lab / 生产（回车添加）" />
+        <Form.Item name="labels" label="标签（可选）" extra="可下拉选已有标签，也可输入新标签回车添加">
+          {/* mode=tags + 就近建议（既有凭证在用的标签集合）：open=false 改为带建议的下拉——
+              标签全平台自由词表无枚举端点，就近聚合是零后端改动的最优解。 */}
+          <Select
+            mode="tags"
+            placeholder="如 lab / 生产（回车添加）"
+            options={(labelSuggestions ?? []).map((l) => ({ value: l, label: l }))}
+            maxTagCount="responsive"
+          />
         </Form.Item>
         <Form.Item
           name="scope"

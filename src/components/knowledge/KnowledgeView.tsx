@@ -5,7 +5,7 @@
 // ②召回测试（检索 playground，topK 可调+heading 出处+分值口径提示）；
 // ③文档管理（清单/详情+切块只读预览/新建/删除；切块与索引侧同源状态机 agentkit
 //   ChunkPreview，预览与实际索引不分叉）。写面 admin 限定（后端 requireAdmin 同源）。
-import { App as AntApp, Alert, Button, Card, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Table, Tag, Typography, Upload } from 'antd';
+import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Table, Tag, Typography, Upload } from 'antd';
 import { CloudUploadOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import {
@@ -590,16 +590,15 @@ export function KnowledgeView() {
             value={promoteContent}
             onChange={(e) => setPromoteContent(e.target.value)}
           />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <input
-              type="checkbox"
-              checked={promoteDeleteSrc}
-              onChange={(e) => setPromoteDeleteSrc(e.target.checked)}
-            />
+          {/* 原生 checkbox → antd Checkbox（控件一致性） */}
+          <Checkbox
+            checked={promoteDeleteSrc}
+            onChange={(e) => setPromoteDeleteSrc(e.target.checked)}
+          >
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               同时删除源案例（手册已成型，案例可清理）
             </Typography.Text>
-          </label>
+          </Checkbox>
         </Space>
       </Modal>
 
