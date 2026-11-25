@@ -141,6 +141,10 @@ export function collectChartsFromSteps(
 // 原为全会话口径——澄清/追问等中间轮的报告卡把上一轮图表整包挂上（回答一个澄清
 // 问题却弹出四张旧图）。图表按轮归属：只取最后一条用户输入之后开始的环节；无用户
 // 输入（回放首屏/首轮之前）取全量。started_at 缺失的步骤保守保留（宁多勿丢）。
+// 精度对齐（2026-11-25 实弹）：步骤 started_at 序列化到秒（RFC3339 无小数），事件
+// occurred_at 带亚秒——逐毫秒比会把「同一秒内先建步骤后落用户事件」的当轮步骤误切
+// 成上一轮（实测输入 23:25:05.640 / 步骤 23:25:05，差 640ms 致报告图表全空）。按秒
+// 拉平：同秒即同轮；上一轮的步骤开始时刻跨秒，照旧被切。
 export function currentRoundSteps<T extends { started_at?: string | null }>(
   steps: T[],
   events: { type: string; occurred_at: string }[],
@@ -152,9 +156,10 @@ export function currentRoundSteps<T extends { started_at?: string | null }>(
     if (Number.isFinite(t) && (!Number.isFinite(lastMs) || t > lastMs)) lastMs = t;
   }
   if (!Number.isFinite(lastMs)) return steps;
+  const lastSec = Math.floor(lastMs / 1000);
   return steps.filter((s) => {
     const t = Date.parse(s.started_at || '');
-    return !Number.isFinite(t) || t >= lastMs;
+    return !Number.isFinite(t) || Math.floor(t / 1000) >= lastSec;
   });
 }
 

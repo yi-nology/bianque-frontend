@@ -70,6 +70,17 @@ describe('currentRoundSteps', () => {
     expect(currentRoundSteps(steps, events(['2026-10-05T16:40:00+08:00']))).toHaveLength(3);
     expect(currentRoundSteps(steps, events(['2026-10-05T16:45:30+08:00'])).map((s) => (s as { id: number }).id)).toEqual([3]);
   });
+  // 回归（2026-11-25 实弹 sess-1124-9puqy4s4）：step.started_at 秒级截断 vs 事件亚秒，
+  // 同秒内的当轮步骤不能被误切——否则报告卡聚合图表全空。
+  it('同秒内用户输入与步骤开始视为同一轮（秒级精度截断不误切）', () => {
+    const same = [
+      { id: 11, started_at: '2026-11-24T15:25:05Z' }, // 秒级截断（API 形态）
+      { id: 12, started_at: '2026-11-24T15:25:04Z' }, // 上一秒=上一轮，照旧切掉
+      { id: 13, started_at: '2026-11-24T15:25:06Z' },
+    ] as unknown as StepView[];
+    const out = currentRoundSteps(same, events(['2026-11-24T15:25:05.6400891Z']));
+    expect(out.map((s) => (s as { id: number }).id)).toEqual([11, 13]);
+  });
 });
 
 // 展示层升级批次：步骤编号剥离（与 Go 侧 protocol.stripStepOrdinal 同语义）+ 风险分级提取。
