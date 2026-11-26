@@ -1,8 +1,10 @@
 // 访问行为日志页（admin-only，spec 2026-09-21-identity-isolation-accesslog §6）：
-// 时间/IP/身份/行为/状态/耗时五要素 + 身份/IP 筛选。数据面 /api/v1/access-logs。
-import { Button, Input, Table, Tag, Space, App as AntApp } from 'antd';
+// 时间/IP/身份/行为/状态/耗时五要素 + 身份/IP/时间窗筛选。数据面 /api/v1/access-logs。
+// 批702：from/to 后端时间过滤（RFC3339 闭区间，与 audit 面同口径）+ RangePicker。
+import { Button, DatePicker, Input, Table, Tag, Space, App as AntApp } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
+import type { Dayjs } from 'dayjs';
 import { errMsg } from '../../api/client';
 import { listAccessLogs } from '../../api/auth';
 import type { AccessLogItemView } from '../../api/auth';
@@ -18,11 +20,19 @@ export function AccessLogsView() {
   const [loading, setLoading] = useState(false);
   const [identity, setIdentity] = useState('');
   const [ip, setIp] = useState('');
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
 
-  const load = async (qIdentity = identity, qIp = ip) => {
+  const load = async (qIdentity = identity, qIp = ip, qRange = range) => {
     setLoading(true);
     try {
-      const res = await listAccessLogs({ identity: qIdentity, ip: qIp, limit: 100 });
+      const res = await listAccessLogs({
+        identity: qIdentity,
+        ip: qIp,
+        // 日期选择=自然日口径：from 取起点 00:00、to 取终点 23:59:59.999（本地时区 RFC3339）
+        from: qRange ? qRange[0].startOf('day').toISOString() : undefined,
+        to: qRange ? qRange[1].endOf('day').toISOString() : undefined,
+        limit: 100,
+      });
       setItems(res.items ?? []);
     } catch (e) {
       // 故障如实显形：此前静默清空列表，服务不可达被伪装成「暂无记录」
@@ -70,6 +80,14 @@ export function AccessLogsView() {
           onPressEnter={() => void load()}
         />
         <Input allowClear placeholder="按 IP 筛选" style={{ width: 160 }} onChange={(e) => setIp(e.target.value)} onPressEnter={() => void load()} />
+        <DatePicker.RangePicker
+          value={range}
+          onChange={(v) => {
+            setRange(v as [Dayjs, Dayjs] | null);
+            // 选完即查（范围是主筛选项，比文本筛选更接近「查询意图」）
+            void load(identity, ip, (v as [Dayjs, Dayjs] | null) ?? null);
+          }}
+        />
         <Button type="primary" onClick={() => void load()}>
           查询
         </Button>

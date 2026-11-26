@@ -46,6 +46,9 @@ import type {
   GraphWhenVM,
 } from '../../../utils/chainGraph';
 import { useVarKeys } from '../../../utils/chainGraph/varKeysContext';
+import { parseToolSchema, schemaPropLabel, type ToolSchemaHint } from '../../../utils/chainGraph/toolSchema';
+import { probeMcp } from '../../../api/inventory';
+import { isToolNamed } from '../../../utils/toolName';
 import { whenFieldOptions } from './whenOptions';
 import { tryParse } from './helpers';
 import { GRAPH_TYPE_OPTIONS } from './constants';
@@ -305,6 +308,44 @@ function GraphToolPanel({ node, mcps, upstream, onChange }: GraphPanelProps): JS
     }
     onChange({ args: next });
   };
+  // ── 参数 schema 提示（批702，渐进增强）────────────────────────────────────
+  // 数据源=/mcp/probe 的 input_schema（agentkit 目录缓存，重复探测廉价）；探测失败
+  // （server 停用/无权限/瞬时失败）静默降级=维持原盲打形态，不阻塞编辑。
+  const [hint, setHint] = useState<ToolSchemaHint | null>(null);
+  useEffect(() => {
+    if (!node.tool) {
+      setHint(null);
+      return;
+    }
+    const server = mcps.find((s) => s.tools.includes(node.tool!));
+    if (!server) {
+      setHint(null);
+      return;
+    }
+    let alive = true;
+    probeMcp(server.name)
+      .then((r) => {
+        if (!alive) return;
+        // probe 的工具名是**暴露名**（带 server 命名空间，如 ask-ops.get_dir_usage），
+        // 链编辑器 node.tool 存裸名 ⇒ 用 isToolNamed 二段匹配（批645 单源）——只认
+        // 全等会静默漏判（实弹：批702 走查添加参数落 arg1 而非 host，当场抓的）。
+        const detail = (r.tools ?? []).find((t) => isToolNamed(t.name, node.tool!));
+        setHint(parseToolSchema(detail?.input_schema));
+      })
+      .catch(() => {
+        if (alive) setHint(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [node.tool, mcps]);
+  const argKeyOptions = (hint?.props ?? []).map((p) => ({ value: p.name, label: schemaPropLabel(p, hint?.required ?? []) }));
+  const missingRequired = (hint?.required ?? []).filter((k) => !(k in args));
+  const addArg = () => {
+    // schema 已知时补第一个缺失必填（提示即引导）；否则退回 argN 占位。
+    const next = missingRequired[0] ?? `arg${entries.length + 1}`;
+    onChange({ args: { ...args, [next]: '' } });
+  };
   return (
     <>
       <Select
@@ -315,10 +356,22 @@ function GraphToolPanel({ node, mcps, upstream, onChange }: GraphPanelProps): JS
         options={toolOptions}
         onChange={(v) => onChange({ tool: v })}
       />
+      {missingRequired.length > 0 && (
+        <Typography.Text type="warning" style={{ fontSize: 11 }}>
+          该工具声明了必填参数：{missingRequired.join('、')}（点「添加参数」自动补）
+        </Typography.Text>
+      )}
       {entries.map(([k, v]) => (
-        <ArgRow key={k} argKey={k} value={v} upstream={upstream} onChange={(nk, nv) => setArg(k, nk, nv)} />
+        <ArgRow
+          key={k}
+          argKey={k}
+          value={v}
+          upstream={upstream}
+          keyOptions={argKeyOptions}
+          onChange={(nk, nv) => setArg(k, nk, nv)}
+        />
       ))}
-      <Button size="small" block icon={<PlusOutlined />} onClick={() => onChange({ args: { ...args, [`arg${entries.length + 1}`]: '' } })}>
+      <Button size="small" block icon={<PlusOutlined />} onClick={addArg}>
         添加参数
       </Button>
       <ToolProbeButton tool={node.tool} args={node.args} />
@@ -326,16 +379,19 @@ function GraphToolPanel({ node, mcps, upstream, onChange }: GraphPanelProps): JS
   );
 }
 
-// 单个参数行（值支持模板变量 + 变量选择器）。
+// 单个参数行（值支持模板变量 + 变量选择器）。keyOptions 非空时参数名走 AutoComplete
+// （schema 声明的参数名就近补全，仍可自由输入——schema 只是提示不是词表闸）。
 function ArgRow({
   argKey,
   value,
   upstream,
+  keyOptions,
   onChange,
 }: {
   argKey: string;
   value: unknown;
   upstream: GraphNodeVM[];
+  keyOptions?: { value: string; label: string }[];
   onChange: (newKey: string, newValue: string) => void;
 }): JSX.Element {
   const valRef = useRef<any>(null);
@@ -343,7 +399,14 @@ function ArgRow({
   return (
     <>
       <Space.Compact block>
-        <Input style={{ width: '38%' }} defaultValue={argKey} placeholder="参数名" onBlur={(e) => onChange(e.target.value.trim(), text)} />
+        <AutoComplete
+          style={{ width: '38%' }}
+          defaultValue={argKey}
+          options={keyOptions}
+          filterOption
+          placeholder="参数名"
+          onBlur={(e) => onChange((e.target as HTMLInputElement).value.trim(), text)}
+        />
         <Input ref={valRef} defaultValue={text} placeholder="值（支持 {{sys.input}} 等变量）" onBlur={(e) => onChange(argKey, e.target.value)} />
       </Space.Compact>
       <VarPicker value={text} onChange={(v) => onChange(argKey, v)} upstream={upstream} inputRef={valRef} />

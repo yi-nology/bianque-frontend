@@ -2,9 +2,10 @@
 // 与「访问日志」（HTTP 行为面）互补：本页只收管理动作（设置/审批/凭证/角色/插件/
 // 团队），链校验按钮给防篡改证明（genesis_anchored=完整链；false=保留清扫截断档）。
 // 服务端分页（limit/offset；端点不回 total，按「满页即可能有下一页」翻页）。
-import { Alert, AutoComplete, Button, Input, Space, Table, Tag, App as AntApp } from 'antd';
+import { Alert, AutoComplete, Button, DatePicker, Input, Space, Table, Tag, App as AntApp } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
+import type { Dayjs } from 'dayjs';
 import { errMsg } from '../../api/client';
 import { listAuditLogs, verifyAuditLog } from '../../api/audit';
 import type { AuditLogItemView, VerifyAuditLogView } from '../../api/audit';
@@ -40,15 +41,24 @@ export function AuditLogsView() {
   const [loading, setLoading] = useState(false);
   const [actor, setActor] = useState('');
   const [actionPrefix, setActionPrefix] = useState('');
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [verify, setVerify] = useState<VerifyAuditLogView | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const load = async (qOffset = offset, qActor = actor, qPrefix = actionPrefix) => {
+  const load = async (qOffset = offset, qActor = actor, qPrefix = actionPrefix, qRange = range) => {
     setLoading(true);
     try {
-      const res = await listAuditLogs({ actor: qActor, action_prefix: qPrefix, limit: PAGE, offset: qOffset });
+      const res = await listAuditLogs({
+        actor: qActor,
+        action_prefix: qPrefix,
+        // 日期选择=自然日口径（与访问日志页同款）：from 起点 00:00 / to 终点 23:59:59.999
+        from: qRange ? qRange[0].startOf('day').toISOString() : undefined,
+        to: qRange ? qRange[1].endOf('day').toISOString() : undefined,
+        limit: PAGE,
+        offset: qOffset,
+      });
       const rows = res.items ?? [];
       setItems(rows);
       setHasMore(rows.length === PAGE);
@@ -114,6 +124,13 @@ export function AuditLogsView() {
           placeholder="动作前缀（如 settings. / credential.）"
           style={{ width: 240 }}
           onChange={setActionPrefix}
+        />
+        <DatePicker.RangePicker
+          value={range}
+          onChange={(v) => {
+            setRange(v as [Dayjs, Dayjs] | null);
+            void load(0, actor, actionPrefix, (v as [Dayjs, Dayjs] | null) ?? null);
+          }}
         />
         <Button type="primary" onClick={() => void load(0)}>
           查询

@@ -2,7 +2,8 @@
 // （逐案状态/路由/成本）→ 两运行对比。数据面 /api/v1/evals（域模块 api/evals.ts）；
 // 真实 LLM 额度面（admin）。装载/轮询走 useListResource/usePolling 单源（2026-10-04
 // 收敛：此前手写 load+setInterval 是全项目孤例，401 不静默会重复轰 toast）。
-import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag } from 'antd';
+import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag, Upload } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -13,6 +14,7 @@ import { useListResource } from '../../hooks/useListResource';
 import { usePolling } from '../../hooks/usePolling';
 import type { EvalCaseView, EvalRunView, EvalSetView } from '../../types/api';
 import { fmtDateTime } from '../../utils/datetime';
+import { validateEvalTsv } from '../../utils/evalTsv';
 
 const statusTag = (s: string) => (
   <Tag color={s === 'succeeded' ? 'green' : s === 'running' ? 'blue' : s === 'failed' ? 'red' : 'default'}>{s}</Tag>
@@ -46,6 +48,12 @@ export function EvalsView() {
 
   const doImport = async () => {
     const v = await importForm.validateFields();
+    // 客户端预检（批702）：结构错误带行号就地拦下，不再盲传后端吃「导入失败」。
+    const check = validateEvalTsv(v.tsv);
+    if (!check.ok) {
+      message.error(`TSV 预检未过：${check.error}`);
+      return;
+    }
     try {
       // CreateEvalSetReq 全键形状：cases_json 空=仅按 TSV 五列导入（wire 缺省等价）。
       const body: CreateEvalSetReq = {
@@ -55,7 +63,7 @@ export function EvalsView() {
         team_id: v.team_id || '',
       };
       await importEvalSet(body);
-      message.success('案例集已导入');
+      message.success(`案例集已导入（${check.rows} 行）`);
       setImportOpen(false);
       importForm.resetFields();
       refreshAll();
@@ -236,11 +244,27 @@ export function EvalsView() {
           </Form.Item>
           <Form.Item
             name="tsv"
-            rules={[{ required: true, message: '请粘贴 TSV' }]}
-            extra="六列表（tab 分隔）：id / entry / host / input / hint / expect_routes；第 6 列可缺省=金标准 id 自动回填期望路由，显式声明用分号分隔路由 slug（如 specialists/memory-analysis）"
+            rules={[{ required: true, message: '请粘贴 TSV 或导入文件' }]}
+            extra="六列表（tab 分隔）：id / entry / host / input / hint / expect_routes；第 6 列可缺省=金标准 id 自动回填期望路由，显式声明用分号分隔路由 slug（如 specialists/memory-analysis）。提交前客户端先做结构预检（列数/id/input/路由 slug 形态，带行号）"
           >
             <Input.TextArea rows={10} placeholder={'id\tentry\thost\tinput\thint\ncpu-load\tincident\tlocalhost\t服务器负载…\tos-basics 负载'} />
           </Form.Item>
+          {/* 文件导入（批702）：.tsv/.txt 读文本进 TextArea（内容走同一 JSON 端点）； */}
+          {/* 名称为空时用文件名回填（去扩展名）。阻断自动上传——不走 multipart。 */}
+          <Upload accept=".tsv,.txt,text/tab-separated-values,text/plain" maxCount={1} showUploadList={false} beforeUpload={async (file) => {
+            try {
+              const text = await file.text();
+              importForm.setFieldsValue({ tsv: text });
+              const cur = importForm.getFieldValue('name');
+              if (!cur?.trim()) importForm.setFieldsValue({ name: file.name.replace(/\.(tsv|txt)$/i, '') });
+              message.info(`已读入 ${file.name}，请确认后提交`);
+            } catch {
+              message.error('文件读取失败');
+            }
+            return false;
+          }}>
+            <Button icon={<UploadOutlined />}>从 .tsv 文件导入</Button>
+          </Upload>
         </Form>
       </Modal>
       <Modal title={`运行 #${detail?.run.id ?? ''} 逐案`} open={detail != null} footer={null} onCancel={() => setDetail(null)} width={900}>

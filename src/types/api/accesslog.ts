@@ -9,6 +9,10 @@ export interface ListAccessLogsReq {
   path_prefix: string;
   limit: number;
   offset: number;
+  // RFC3339；空=不限
+  from: string;
+  // RFC3339；空=不限
+  to: string;
 }
 
 export interface AccessLogItemView {
