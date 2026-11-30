@@ -4,10 +4,11 @@
 // .topbar/.topbar-title 迁到 .page-title-row/.page-title-head/.page-title——
 // 断言的是同一条纪律（胶囊不悬空），不是某个类名的字面量。
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { TopBar } from './TopBar';
 import { useAuthStore } from '../../store/authStore';
+import { useSessionStore } from '../../store/sessionStore';
 
 describe('TopBar 断连胶囊布局', () => {
   afterEach(() => {
@@ -15,12 +16,33 @@ describe('TopBar 断连胶囊布局', () => {
     useAuthStore.setState({ identity: 'anon', role: 'anonymous', remaining: -1, defaultPassword: false });
   });
 
-  it('断连时渲染胶囊，且落在标题左簇容器内（不再悬在栏中央）', () => {
+  it('断连持续超宽限期后渲染胶囊，且落在标题左簇容器内（不再悬在栏中央）', async () => {
+    // 批728 宽限期契约：切会话/新建的衔接窗口（connected 被有意踩 false + 新流
+    // bootstrap 数秒）不再闪胶囊——持续断开超 GRACE_MS（2.5s）才亮；真实退避重试
+    // （reconnectCount>0）不豁免立刻亮。本用例钉「持续断开→亮 + 左簇布局」；
+    // 闪现豁免由 useConnectionGrace 的实现与 SessionHeader 侧共用。
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<TopBar view="sessions" showDisconnect />);
+      expect(screen.queryByRole('status', { name: /连接断开/ })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2600);
+      });
+      expect(screen.getByRole('status', { name: /连接断开/ })).toBeTruthy();
+      const titleBlock = container.querySelector('.page-title-block');
+      expect(titleBlock?.querySelector('.conn-chip')).not.toBeNull();
+      expect(titleBlock?.querySelector('.page-title')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('真实退避重试（reconnectCount>0）不豁免宽限，断开立即亮胶囊', () => {
+    useSessionStore.setState({ connected: false, reconnectCount: 1 });
     const { container } = render(<TopBar view="sessions" showDisconnect />);
     expect(screen.getByRole('status', { name: /连接断开/ })).toBeTruthy();
-    const titleBlock = container.querySelector('.page-title-block');
-    expect(titleBlock?.querySelector('.conn-chip')).not.toBeNull();
-    expect(titleBlock?.querySelector('.page-title')).not.toBeNull();
+    expect(container.querySelector('.page-title-block')?.querySelector('.conn-chip')).not.toBeNull();
+    useSessionStore.setState({ connected: true, reconnectCount: 0 });
   });
 
   it('连接正常不渲染胶囊', () => {

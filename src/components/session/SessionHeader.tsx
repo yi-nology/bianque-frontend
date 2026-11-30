@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import type { SessionView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
 import { useSessionStore } from '../../store/sessionStore';
+import { useConnectionGrace } from '../../hooks/useConnectionGrace';
 import { SessionElapsedChip } from './SessionElapsedChip';
 import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
@@ -244,6 +245,7 @@ function TeamTag({ session, readonly }: { session: SessionView; readonly?: boole
 export function SessionHeader({ session, readonly = false }: { session: SessionView; readonly?: boolean }) {
   const needsReview = useSessionStore((s) => s.needsReview);
   const connected = useSessionStore((s) => s.connected);
+  const connChipVisible = useConnectionGrace();
   const headerSteps = useSessionStore((s) => s.steps);
   const role = useAuthStore((s) => s.role);
   const { message, modal } = AntApp.useApp();
@@ -361,7 +363,7 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
         </div>
         <div className="session-topbar-meta">
           {/* 断连指示放次行元信息首位：不挤主行行动按钮群，出现/消失不再推移「提炼/链拓扑」 */}
-          {!connected && <ConnectionChip />}
+          {!connChipVisible && <ConnectionChip />}
           <UnknownEventsChip />
           {/* 目标身份（批次623 从主行下移）：host/cluster 属「身份类元信息」，与标题
               争主行宽度只会让标题更早截断；待确认态同样归此。 */}

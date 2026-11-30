@@ -888,7 +888,12 @@ body,
     color var(--fn-transition);
 }
 
-html[data-theme="dark"] body {
+/* 批728 根因修复：此前只画暗色（html[data-theme="dark"] body），亮色 body 全程
+   透明——antd 组件各自画白（侧栏/欢迎台），会话区祖先链全透明处 UA 画布（暗浏览器
+   =黑）透出 ⇒「亮侧栏+黑会话区」主题割裂（批727 走查实弹）。改为主题无关单源上色，
+   两态都由 --fn-bg-layout 驱动（light #f5f6f8 / dark #0e0e0e 各自块内已定义）。 */
+html[data-theme="dark"] body,
+html[data-theme="light"] body {
   background-color: var(--fn-bg-layout);
   color: var(--fn-text-primary);
 }

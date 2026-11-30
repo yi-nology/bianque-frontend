@@ -10,6 +10,7 @@ import {
 } from '../../routes';
 import { useAuthStore } from '../../store/authStore';
 import { usePageHeaderStore } from '../../store/pageHeaderStore';
+import { useConnectionGrace } from '../../hooks/useConnectionGrace';
 import { ConnectionChip } from '../shared/ConnectionChip';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import type { AssetView } from '../../store/assetNavStore';
@@ -26,6 +27,7 @@ function readSettingsTabKey(): string | null {
 }
 
 export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconnect: boolean }) {
+  const connChipVisible = useConnectionGrace();
   const role = useAuthStore((s) => s.role);
   const remaining = useAuthStore((s) => s.remaining);
   const defaultPassword = useAuthStore((s) => s.defaultPassword);
@@ -68,7 +70,7 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
       <div className="page-title-block">
         <div className="page-title-head">
           <h1 className="page-title">{title}</h1>
-          {showDisconnect && <ConnectionChip />}
+          {showDisconnect && connChipVisible && <ConnectionChip />}
         </div>
         {subtitle && <div className="page-subtitle">{subtitle}</div>}
       </div>

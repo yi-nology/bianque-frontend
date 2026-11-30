@@ -94,6 +94,8 @@ export const EVENT_KINDS = [
   'effect_alert',
   'execution_error',
   'execution_result',
+  'mandate_revoked',
+  'mandate_weak',
   'nowait_blocked',
   'schema_violation',
 ] as const;
