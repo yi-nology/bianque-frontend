@@ -26,7 +26,7 @@ describe('TopBar 断连胶囊布局', () => {
       const { container } = render(<TopBar view="sessions" showDisconnect />);
       expect(screen.queryByRole('status', { name: /连接断开/ })).toBeNull();
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2600);
+        await vi.advanceTimersByTimeAsync(5100);
       });
       expect(screen.getByRole('status', { name: /连接断开/ })).toBeTruthy();
       const titleBlock = container.querySelector('.page-title-block');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSessionStore } from '../store/sessionStore';
 
-const GRACE_MS = 2500;
+const GRACE_MS = 5000; // 实测标定（批728）：43 上 bootstrap（快照+补页+订阅）≈3-5s，2.5s 仍会在慢衔接闪现
 
 // 断连胶囊宽限期（批728）：切会话/新建时 selectSession 有意把 connected 踩 false、
 // 新流的 bootstrap（快照+补页+订阅）要数秒——这段衔接窗口里胶囊闪现是「正常衔接
