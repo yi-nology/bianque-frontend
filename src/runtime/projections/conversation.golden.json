@@ -111,6 +111,7 @@
       "case_id": "c1",
       "session_id": "s1",
       "status": "pending",
+      "approved_steps": "",
       "request_type": "exec",
       "risk_level": 2,
       "decision_note": "",
