@@ -6,6 +6,7 @@ import * as reportsApi from '../api/reports';
 import * as sessionsApi from '../api/sessions';
 import type {
   ApprovalView,
+  QueueItemView,
   SessionDetailView,
   SessionSummaryView,
   SessionView,
@@ -92,8 +93,16 @@ interface SessionState {
   reportLive: boolean; // 报告到达瞬间的实况快照：true 时报告卡启用打字机揭示（回放/刷新秒出）
   streamedLive: boolean; // 真流式实况已看过（本会话出现过 text_delta 分片）：权威报告直接秒出，不再打字机重播一遍刚看过的内容
   reportView: ReportView; // 终报受众档位（批次一百四十四）：切换即按档重拉（旧文原地保留到新档到达，不清 null 防「正在生成…」占位闪现）
+  // 排队域（批E1）：运行中注入的 admitted 输入管理面前端面——queue API 早已在
+  // api/sessions（P2-3），此前 store 零消费、时间线零气泡，本切片是接线不是新建。
+  queueItems: QueueItemView[]; // 排队中输入（admitted，准入序；[0]=下一个续跑）
+  queueLoading: boolean; // 排队面拉取进行中
+  queueError: boolean; // 排队面拉取失败（显式降级；组件据此显示可重试面而非静默消失）
 
   refreshSessions(): void;
+  loadQueue(sid: string): Promise<void>;
+  promoteQueue(sid: string, inputID: number): Promise<void>;
+  removeQueue(sid: string, inputID: number): Promise<void>;
   loadMoreSessions(): Promise<void>;
   selectSession(id: string | null): void;
   clearSelected(): void;
@@ -113,6 +122,19 @@ interface SessionState {
 let refetchTimer: ReturnType<typeof setTimeout> | null = null;
 // 「加载更早」补回帧 id 集（模块级不参与渲染）：capEvents 裁剪豁免名单。
 const earlierLoadedIds = new Set<number>();
+// 自动续跑延迟（批E1）：turn_ended 后等 1.5s——后端若在途要自行 drain（认领下一轮
+// 消费全队列），这个窗口里 status 会翻 running，promote 就不必发（发了也是 409 冲突）。
+const QUEUE_DRAIN_DELAY_MS = 1500;
+// turn_ended 边沿定时器（模块级：不参与渲染）。在场=已武装，重复帧不再叠加（幂等）。
+let drainTimer: ReturnType<typeof setTimeout> | null = null;
+
+// 撤销未触发的自动续跑定时器（切会话/清场时调用；定时器回调另有 selectedId 守卫双保险）。
+function clearQueueDrain(): void {
+  if (drainTimer) {
+    clearTimeout(drainTimer);
+    drainTimer = null;
+  }
+}
 
 export const useSessionStore = create<SessionState>((set, get) => {
   // 详情落库 + 报告联动：succeeded 且有 case_id 时拉渲染版 Markdown。
@@ -188,14 +210,51 @@ export const useSessionStore = create<SessionState>((set, get) => {
       });
   }
 
+  // ── 排队域内部件（批E1）──
+
+  // turn_ended 边沿武装自动续跑：在场守卫保证重复帧（SSE 重放/相邻轮双发）只挂一个
+  // 定时器。会话状态判定**放在定时器到期时**而非边沿处——turn_ended 到达瞬间详情重拉
+  // 去抖（200ms）还没把状态翻过来，边沿判定会永远看到 running，1.5s 后状态已权威。
+  function armQueueDrain(sid: string): void {
+    if (drainTimer) return;
+    drainTimer = setTimeout(() => {
+      drainTimer = null;
+      void autoPromoteFirst(sid);
+    }, QUEUE_DRAIN_DELAY_MS);
+  }
+
+  // 自动 promote 首条（对标 ZCode sendNow 的自动面）：只补「终态会话 + 队列仍滞留」
+  // 的场景——编排收尾时排队条目会被滞留无人消费。运行/待开轮=后端认领下一轮时消费
+  // 全队列，不抢；waiting_approval=审批等待中的队列在本轮继续时会被消费，promote 的
+  // 接管语义（ErrSteered 协作中止）会误杀审批轮，同样不抢。首条已被后端 drain（409
+  // CONFLICT 族/404）→ 静默重载对齐事实，不打断（store 层无 toast，气泡按钮路径的
+  // 分派提示在 QueueCard）。
+  async function autoPromoteFirst(sid: string): Promise<void> {
+    const st = get();
+    if (st.selectedId !== sid) return; // 切会话守卫
+    if (!st.session || !isTerminalStatus(st.session.status)) return; // 会话未转非运行态：后端将自行 drain
+    const first = st.queueItems[0];
+    if (!first) return; // 队列已空（后端 drain 完）：无事可做
+    try {
+      await sessionsApi.promoteQueueItem(sid, first.input_id);
+      await get().loadQueue(sid);
+      refetchDetail(); // 新一轮已开：详情重拉把状态翻回 running（诊断等待屏接管）
+    } catch {
+      // 已被后端消费/网络失败：静默重载（loadQueue 自吞错落 queueError），永不向上抛
+      await get().loadQueue(sid);
+    }
+  }
+
   return {
     clearSelected: () => {
       earlierLoadedIds.clear();
+      clearQueueDrain();
       set({
         selectedId: null, session: null, steps: [], events: [], deltas: {}, thinkSpans: {}, approvals: {},
         report: null, reportDeltas: null, metrics: emptyMetrics(), unknownKinds: {}, serverUsage: null,
         detailError: false, awaitingReply: false, needsReview: false, liveWatch: false, reportLive: false, streamedLive: false,
         eventsDropped: 0, earlierLoading: false, earlierExhausted: false, reconnectCount: 0,
+        queueItems: [], queueLoading: false, queueError: false,
       });
     },
     sessions: [],
@@ -227,6 +286,34 @@ export const useSessionStore = create<SessionState>((set, get) => {
     reportLive: false,
     streamedLive: false,
     reportView: 'full',
+    queueItems: [],
+    queueLoading: false,
+    queueError: false,
+
+    // ── 排队域动作（批E1）──
+    // 接线既有 api/sessions 排队三端点（P2-3）；loadQueue 失败落 queueError 显式降级
+    // 不打崩调用方；promote/remove 成功即重载（回刷判据单源），失败原样上抛——自动
+    // 续跑路径自捕获静默，气泡按钮路径由 QueueCard 按机器码分派提示（store 不持 toast）。
+    loadQueue: async (sid) => {
+      set({ queueLoading: true });
+      try {
+        const r = await sessionsApi.listSessionQueue(sid);
+        if (get().selectedId !== sid) return; // 切会话守卫：回包迟到不串台
+        set({ queueItems: r.items ?? [], queueLoading: false, queueError: false });
+      } catch {
+        if (get().selectedId === sid) set({ queueLoading: false, queueError: true });
+      }
+    },
+
+    promoteQueue: async (sid, inputID) => {
+      await sessionsApi.promoteQueueItem(sid, inputID);
+      await get().loadQueue(sid);
+    },
+
+    removeQueue: async (sid, inputID) => {
+      await sessionsApi.deleteQueueItem(sid, inputID);
+      await get().loadQueue(sid);
+    },
 
     refreshSessions: () => {
       sessionsApi
@@ -316,6 +403,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
         clearTimeout(refetchTimer);
         refetchTimer = null;
       }
+      // 上一会话的自动续跑定时器一并撤销（回调另有 selectedId 守卫双保险）
+      clearQueueDrain();
       earlierLoadedIds.clear();
       set({
         selectedId: id,
@@ -341,9 +430,15 @@ export const useSessionStore = create<SessionState>((set, get) => {
         eventsDropped: 0,
         earlierLoading: false,
         earlierExhausted: false,
+        queueItems: [],
+        queueLoading: false,
+        queueError: false,
       });
       if (!id) return;
       fetchDetail(id);
+      // 排队面开箱可见（批E1）：打开会话即拉排队条目——刷新/他端排队后进入会话，
+      // 气泡不依赖「再注入一条」才出现。失败落 queueError 显式降级，不打断打开链路。
+      void get().loadQueue(id);
     },
 
     retryDetail: () => {
@@ -557,6 +652,14 @@ export const useSessionStore = create<SessionState>((set, get) => {
           // 接管轮终局：即将回 created 开新一轮（session_created 到达时重拉），不闪 cancelled
           if (ev.payload?.steered === true) break;
           refetchDetail();
+          break;
+        case 'turn_ended':
+          // 排队自动续跑边沿（批E1）：轮收口即刷新排队面（已 drain 掉的条目立刻消失），
+          // 并武装 1.5s 定时器——到期时会话已转非运行态（终态）且队列仍滞留 ⇒ promote
+          // 首条续跑；运行/审批等待态不抢（后端自行 drain / 误杀审批轮）。幂等由
+          // armQueueDrain 在场守卫保证。事件→状态翻译仍在 applyEvent 单源内，不外溢。
+          void get().loadQueue(ev.session_id);
+          armQueueDrain(ev.session_id);
           break;
         default:
           break;

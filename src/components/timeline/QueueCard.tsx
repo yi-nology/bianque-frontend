@@ -1,0 +1,141 @@
+// 排队中气泡（批E1）：时间线末轮报告卡之后的排队输入管理面——位次 / 两行截断摘要 /
+// 「提前执行」（promote 接管语义，后端协作中止当前轮立即以该输入续跑）/「撤回」
+// （Popconfirm 二次确认）。状态与动作在 sessionStore 排队域切片（loadQueue/promote/
+// removeQueue 回刷单源），本组件只做呈现与 toast 分派：错误经 isErrorCode 机器码分派
+// （批740 ApiError 通道）——CONFLICT 族（4090 NoPending=条目已被消费/会话不在编排）
+// 与 404 族是「事实已变」而非故障，温和提示 + 回刷对齐；其余错误 toast 兜底。任何
+// 失败都不阻塞列表（catch 内消化，列表随回刷与后端对齐）。
+import { App as AntApp, Button, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
+import { ClockCircleOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { errMsg, isErrorCode } from '../../api/client';
+import { useSessionStore } from '../../store/sessionStore';
+import type { QueueItemView } from '../../types/api';
+
+// 「条目已消失」冲突族机器码（后端 errcode 契约，批A2）：CONFLICT=恢复面 4090 族
+// 通用码（已消费/已移除/会话不在编排），SESSION_NOT_FOUND/NOT_FOUND=会话或条目 404。
+// promote 的自动续跑路径在 store 侧静默消化同一族；这里只管按钮路径的用户反馈。
+const GONE_CODES = ['CONFLICT', 'SESSION_NOT_FOUND', 'NOT_FOUND'] as const;
+
+// 摘要两行截断（webkit-line-clamp；grid 内 minWidth:0 防长文本撑破行）。
+const clamp2: React.CSSProperties = {
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  minWidth: 0,
+  flex: 1,
+};
+
+export function QueueCard({ sessionID, readonly = false }: { sessionID: string; readonly?: boolean }) {
+  const { message } = AntApp.useApp();
+  const queueItems = useSessionStore((s) => s.queueItems);
+  const loadQueue = useSessionStore((s) => s.loadQueue);
+  const promoteQueue = useSessionStore((s) => s.promoteQueue);
+  const removeQueue = useSessionStore((s) => s.removeQueue);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  // 空队列不渲染（含 loading 态：排队面拉取是增强面，不值得为它闪占位）
+  if (queueItems.length === 0) return null;
+
+  // 错误分派单源：冲突族=事实已变（温和 info + 回刷）；其余=真失败（error toast）。
+  // 两个分支都回刷：下一拍与后端一致，列表永不被失败挂起。
+  const dispatchError = (e: unknown, fallback: string): void => {
+    if (GONE_CODES.some((c) => isErrorCode(e, c))) {
+      message.info('该条目已不在排队中，队列已刷新');
+    } else {
+      message.error(errMsg(e, fallback));
+    }
+    void loadQueue(sessionID);
+  };
+
+  const onPromote = async (item: QueueItemView): Promise<void> => {
+    setBusyId(item.input_id);
+    try {
+      await promoteQueue(sessionID, item.input_id);
+      message.success('已提前执行，正在以该输入续跑');
+    } catch (e) {
+      dispatchError(e, '提前执行失败');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onRemove = async (item: QueueItemView): Promise<void> => {
+    setBusyId(item.input_id);
+    try {
+      await removeQueue(sessionID, item.input_id);
+      message.success('已撤回排队消息');
+    } catch (e) {
+      dispatchError(e, '撤回失败');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div
+      data-testid="queue-card"
+      style={{
+        border: '1px solid var(--fn-border-secondary)',
+        borderRadius: 10,
+        padding: '8px 12px',
+        margin: '6px 0 2px',
+        background: 'var(--fn-bg-tertiary, transparent)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+        <ClockCircleOutlined style={{ color: 'var(--fn-color-brand)', fontSize: 12 }} />
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          排队中（{queueItems.length}）· 本轮结束后自动依次执行
+        </Typography.Text>
+      </div>
+      {queueItems.map((item, i) => (
+        <div
+          key={item.input_id}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 0',
+            borderTop: i > 0 ? '1px dashed var(--fn-border-secondary)' : undefined,
+          }}
+        >
+          {/* 进入位次：#1=下一个自动续跑（store 自动 promote 消费的就是它） */}
+          <Tooltip title={i === 0 ? '下一轮优先执行' : `第 ${i + 1} 个执行`}>
+            <Tag style={{ marginInlineEnd: 0 }} color={i === 0 ? 'processing' : 'default'}>
+              #{i + 1}
+            </Tag>
+          </Tooltip>
+          <Typography.Text type="secondary" style={{ fontSize: 13, ...clamp2 }} title={item.text}>
+            {item.text}
+          </Typography.Text>
+          {!readonly && (
+            <Space size={2} style={{ flexShrink: 0 }}>
+              <Button
+                size="small"
+                type="link"
+                loading={busyId === item.input_id}
+                disabled={busyId !== null && busyId !== item.input_id}
+                onClick={() => void onPromote(item)}
+              >
+                提前执行
+              </Button>
+              <Popconfirm
+                title="撤回该排队消息？"
+                description="撤回后本轮不再执行该输入"
+                okText="确认撤回"
+                cancelText="取消"
+                onConfirm={() => void onRemove(item)}
+              >
+                <Button size="small" type="text" disabled={busyId !== null && busyId !== item.input_id}>
+                  撤回
+                </Button>
+              </Popconfirm>
+            </Space>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

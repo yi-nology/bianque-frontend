@@ -1,18 +1,22 @@
 // sessionStore.applyEvent 直测：事件追加与去重 / llm_usage 账本增量累计 / 事件窗口上限 /
 // REST 详情与 SSE 回放的用量竞态（服务端汇总与事件账本分账，展示取 max 不相加）。
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as reportsApi from '../api/reports';
 import * as sessionsApi from '../api/sessions';
 import * as approvalsApi from '../api/approvals';
+import { ApiError } from '../api/client';
 import { liveReportText, useSessionStore } from './sessionStore';
 import { displayUsage, sessionUsageTally } from '../utils/usage';
 import { emptyMetrics } from '../runtime/projections';
-import type { ApprovalView, SessionDetailView, SessionSummaryView, SessionView } from '../types/api';
+import type { ApprovalView, QueueItemView, SessionDetailView, SessionSummaryView, SessionView } from '../types/api';
 import type { WireEvent } from '../types/domain';
 
 vi.mock('../api/sessions', () => ({
   getSession: vi.fn(),
   listSessions: vi.fn(),
+  listSessionQueue: vi.fn(),
+  deleteQueueItem: vi.fn(),
+  promoteQueueItem: vi.fn(),
 }));
 
 vi.mock('../api/reports', () => ({
@@ -545,5 +549,145 @@ describe('sessionStore 会话列表 keyset 分页（批B3）', () => {
     const st = useSessionStore.getState();
     expect(st.sessions.map((s) => s.session_id)).toEqual(['a', 'new', 'b', 'c']); // 首页在前、更早行保尾
     expect(st.sessionsNextCursor).toBe(''); // 已判尽不因轮询复活「加载更多」
+  });
+});
+
+// ── 排队消息交互面（批E1）──
+// queue API 接线（listSessionQueue/deleteQueueItem/promoteQueueItem 已在 api/sessions，
+// 此前零消费）+ turn_ended 边沿自动续跑：轮收口 + 终态落定后队列仍滞留 ⇒ 1.5s 延迟
+// （让后端在途 drain 先走）promote 首条；重复 turn_ended 幂等；promote 撞后端已消费
+//（CONFLICT 4090 族/404）静默重载不打断。
+describe('sessionStore 排队域（批E1）', () => {
+  const q1: QueueItemView = { input_id: 101, text: '第一条排队消息', takeover: false, created_at: '2026-01-01T00:00:00Z' };
+  const q2: QueueItemView = { input_id: 102, text: '第二条排队消息', takeover: false, created_at: '2026-01-01T00:01:00Z' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // 排队域专用重置：在通用 reset 之上补 session 状态与排队切片初值
+  function queueReset(status: string | null = 'succeeded'): void {
+    reset();
+    useSessionStore.setState({
+      queueItems: [],
+      queueLoading: false,
+      queueError: false,
+      session: status ? detail({ status }).session : null,
+    });
+  }
+
+  it('loadQueue 消费 SessionQueueView.items 入状态', async () => {
+    queueReset();
+    vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1, q2] });
+    await useSessionStore.getState().loadQueue('s1');
+    const st = useSessionStore.getState();
+    expect(st.queueItems).toEqual([q1, q2]);
+    expect(st.queueLoading).toBe(false);
+    expect(st.queueError).toBe(false);
+  });
+
+  it('loadQueue 失败落 queueError 显式降级，不打崩调用方', async () => {
+    queueReset();
+    vi.mocked(sessionsApi.listSessionQueue).mockRejectedValue(new Error('boom'));
+    await expect(useSessionStore.getState().loadQueue('s1')).resolves.toBeUndefined();
+    expect(useSessionStore.getState().queueError).toBe(true);
+    expect(useSessionStore.getState().queueLoading).toBe(false);
+  });
+
+  it('promoteQueue 成功后重载排队面（首条已不在）', async () => {
+    queueReset();
+    useSessionStore.setState({ queueItems: [q1, q2] });
+    vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
+    vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q2] });
+    await useSessionStore.getState().promoteQueue('s1', 101);
+    expect(sessionsApi.promoteQueueItem).toHaveBeenCalledWith('s1', 101);
+    expect(useSessionStore.getState().queueItems).toEqual([q2]);
+  });
+
+  it('removeQueue 撤回后条目消失（成功重载）', async () => {
+    queueReset();
+    useSessionStore.setState({ queueItems: [q1, q2] });
+    vi.mocked(sessionsApi.deleteQueueItem).mockResolvedValue({ session_id: 's1', items: undefined as never });
+    vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q2] });
+    await useSessionStore.getState().removeQueue('s1', 101);
+    expect(sessionsApi.deleteQueueItem).toHaveBeenCalledWith('s1', 101);
+    expect(useSessionStore.getState().queueItems).toEqual([q2]);
+  });
+
+  it('打开会话即拉排队面：已排队条目开箱可见（selectSession 接线）', async () => {
+    queueReset();
+    useSessionStore.setState({ selectedId: null, session: null });
+    vi.mocked(sessionsApi.getSession).mockResolvedValue(detail({ status: 'running' }));
+    vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
+    useSessionStore.getState().selectSession('s1');
+    await flushMicrotasks();
+    expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1');
+    expect(useSessionStore.getState().queueItems).toEqual([q1]);
+  });
+
+  it('turn_ended 边沿：即拉排队面 + 1.5s 定时器自动 promote 首条（终态落定）', async () => {
+    vi.useFakeTimers();
+    try {
+      queueReset('succeeded');
+      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1, q2] });
+      vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
+      useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: { status: 'succeeded', closed_by: 'loop' } }));
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(1); // 边沿即刷新排队面
+      expect(sessionsApi.promoteQueueItem).not.toHaveBeenCalled(); // drain 窗口内不抢跑
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledWith('s1', 101); // 首条
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // promote 成功回刷
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('会话仍在运行态（后端将自行 drain）：定时器到期不 promote', async () => {
+    vi.useFakeTimers();
+    try {
+      queueReset('running');
+      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
+      useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: { status: 'succeeded' } }));
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(sessionsApi.promoteQueueItem).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('重复 turn_ended 幂等：promote 定时器不叠加，自动续跑只一次', async () => {
+    vi.useFakeTimers();
+    try {
+      queueReset('succeeded');
+      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
+      vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
+      const s = useSessionStore.getState();
+      s.applyEvent(ev({ id: 10, type: 'turn_ended', payload: {} }));
+      s.applyEvent(ev({ id: 11, type: 'turn_ended', payload: {} })); // SSE 重放/相邻轮重复帧
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // 每次轮收口都刷排队面（幂等廉价）
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledTimes(1); // 自动续跑只一次（定时器在场守卫）
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(3); // promote 成功回刷一次
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('promote 撞后端已 drain（CONFLICT 4090 族）：静默重载不打断', async () => {
+    vi.useFakeTimers();
+    try {
+      queueReset('succeeded');
+      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
+      vi.mocked(sessionsApi.promoteQueueItem).mockRejectedValue(
+        new ApiError(4090, '条目不可执行（已消费/已移除，或会话不在编排中）', 'CONFLICT'),
+      );
+      useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: {} }));
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledTimes(1);
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // 失败也静默重载对齐事实
+      expect(useSessionStore.getState().queueError).toBe(false); // 冲突不是排队面故障
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

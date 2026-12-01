@@ -55,6 +55,7 @@ import { diagnosingItem, LiveActivity, StaleNote, TimelineSkeleton } from './sta
 import { RoundNav, type RoundRef } from './RoundNav';
 import { useSessionFind, SessionFindBar } from './useSessionFind';
 import { useReportActions } from './useReportActions';
+import { QueueCard } from './QueueCard';
 
 export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
   const { message } = AntApp.useApp();
@@ -727,6 +728,12 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
               );
             })}
           </div>
+        )}
+        {/* 排队中气泡（批E1）：末轮报告卡之后——运行中注入的输入在此一目了然（位次/
+            摘要），「提前执行/撤回」就地操作；空队列组件自身不渲染。排队面挂**内容之后
+            活动胶囊之前**：它表达的是「下一轮有什么」，优先级低于生成中指示。 */}
+        {sessionId && (
+          <QueueCard sessionID={sessionId} readonly={readonly} />
         )}
         {/* 底部会话状态**唯一出口**（本次）：有流式正文 ⇒ 流式卡（卡头带相位词+计时）；
             否则 ⇒ 活动胶囊条。旧实现这里是 GeneratingSlot + 尾随 LiveOutputStream 两条

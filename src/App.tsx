@@ -185,9 +185,17 @@ export default function App() {
 
   // 返回 false = 注入失败（Composer 据此保留输入原文，长描述不丢）。注入+反馈
   // 通道下沉 useInjectInput 单源（批三百：用户消息「重新生成」一键重问同用）。
+  // 批E1：注入受理成功即刷新排队面——运行中排队路径的气泡与位次当场可见，不等
+  // turn_ended 边沿才出现；终态重开路径队列恒空，刷新是无害对齐。
   const inject = useInjectInput();
-  const submitInput = (text: string, takeover = false, fileIds: string[] = []): Promise<boolean> =>
-    selectedId ? inject(selectedId, text, { takeover, fileIds }) : Promise.resolve(false);
+  const loadQueue = useSessionStore((s) => s.loadQueue);
+  const submitInput = (text: string, takeover = false, fileIds: string[] = []): Promise<boolean> => {
+    if (!selectedId) return Promise.resolve(false);
+    return inject(selectedId, text, { takeover, fileIds }).then((ok) => {
+      if (ok) void loadQueue(selectedId);
+      return ok;
+    });
+  };
 
   const stopSession = async (): Promise<void> => {
     if (!selectedId) return;
