@@ -1,10 +1,13 @@
 // 排队中气泡（批E1）：时间线末轮报告卡之后的排队输入管理面——位次 / 两行截断摘要 /
-// 「提前执行」（promote 接管语义，后端协作中止当前轮立即以该输入续跑）/「撤回」
-// （Popconfirm 二次确认）。状态与动作在 sessionStore 排队域切片（loadQueue/promote/
-// removeQueue 回刷单源），本组件只做呈现与 toast 分派：错误经 isErrorCode 机器码分派
-// （批740 ApiError 通道）——CONFLICT 族（4090 NoPending=条目已被消费/会话不在编排）
-// 与 404 族是「事实已变」而非故障，温和提示 + 回刷对齐；其余错误 toast 兜底。任何
-// 失败都不阻塞列表（catch 内消化，列表随回刷与后端对齐）。
+// 「提前执行」（promote 接管语义，后端协作中止当前轮立即以该输入续跑；**仅 running
+// 会话真实可用**——后端 PromoteSessionInput repo 层守卫 status='running'，非 running
+// 必回 4090，见 store 排队域注释）/「撤回」（Popconfirm 二次确认）。状态与动作在
+// sessionStore 排队域切片（loadQueue/promoteQueue/removeQueue 回刷单源），本组件只做
+// 呈现与 toast 分派：错误经 isErrorCode 机器码分派（批740 ApiError 通道）——CONFLICT
+// 族（4090 NoPending=条目已被消费/会话不在编排）与 404 族是「事实已变」而非故障，
+// 温和提示 + 回刷对齐；其余错误 toast 兜底。任何失败都不阻塞列表（catch 内消化，
+// 列表随回刷与后端对齐）。排队的自动消费是后端合同（认领下一轮消费全队列），
+// 本组件无自动 promote（E1 首版的定时器自动面经评审 C-1 撤销）。
 import { App as AntApp, Button, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import { useState } from 'react';
@@ -13,8 +16,8 @@ import { useSessionStore } from '../../store/sessionStore';
 import type { QueueItemView } from '../../types/api';
 
 // 「条目已消失」冲突族机器码（后端 errcode 契约，批A2）：CONFLICT=恢复面 4090 族
-// 通用码（已消费/已移除/会话不在编排），SESSION_NOT_FOUND/NOT_FOUND=会话或条目 404。
-// promote 的自动续跑路径在 store 侧静默消化同一族；这里只管按钮路径的用户反馈。
+// 通用码（已消费/已移除/会话不在编排——含对非 running 会话 promote 的守卫拒绝），
+// SESSION_NOT_FOUND/NOT_FOUND=会话或条目 404。
 const GONE_CODES = ['CONFLICT', 'SESSION_NOT_FOUND', 'NOT_FOUND'] as const;
 
 // 摘要两行截断（webkit-line-clamp；grid 内 minWidth:0 防长文本撑破行）。
@@ -101,7 +104,8 @@ export function QueueCard({ sessionID, readonly = false }: { sessionID: string; 
             borderTop: i > 0 ? '1px dashed var(--fn-border-secondary)' : undefined,
           }}
         >
-          {/* 进入位次：#1=下一个自动续跑（store 自动 promote 消费的就是它） */}
+          {/* 进入位次：#1=后端认领下一轮时最先被消费的条目；「提前执行」以接管语义
+              插队（协作中止当前轮立即续跑），位次其余条目仍按准入序由后端消费 */}
           <Tooltip title={i === 0 ? '下一轮优先执行' : `第 ${i + 1} 个执行`}>
             <Tag style={{ marginInlineEnd: 0 }} color={i === 0 ? 'processing' : 'default'}>
               #{i + 1}

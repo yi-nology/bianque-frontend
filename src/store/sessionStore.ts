@@ -122,19 +122,6 @@ interface SessionState {
 let refetchTimer: ReturnType<typeof setTimeout> | null = null;
 // 「加载更早」补回帧 id 集（模块级不参与渲染）：capEvents 裁剪豁免名单。
 const earlierLoadedIds = new Set<number>();
-// 自动续跑延迟（批E1）：turn_ended 后等 1.5s——后端若在途要自行 drain（认领下一轮
-// 消费全队列），这个窗口里 status 会翻 running，promote 就不必发（发了也是 409 冲突）。
-const QUEUE_DRAIN_DELAY_MS = 1500;
-// turn_ended 边沿定时器（模块级：不参与渲染）。在场=已武装，重复帧不再叠加（幂等）。
-let drainTimer: ReturnType<typeof setTimeout> | null = null;
-
-// 撤销未触发的自动续跑定时器（切会话/清场时调用；定时器回调另有 selectedId 守卫双保险）。
-function clearQueueDrain(): void {
-  if (drainTimer) {
-    clearTimeout(drainTimer);
-    drainTimer = null;
-  }
-}
 
 export const useSessionStore = create<SessionState>((set, get) => {
   // 详情落库 + 报告联动：succeeded 且有 case_id 时拉渲染版 Markdown。
@@ -210,45 +197,20 @@ export const useSessionStore = create<SessionState>((set, get) => {
       });
   }
 
-  // ── 排队域内部件（批E1）──
+  // ── 排队域内部件（批E1 fix）──
+  //
+  // ⚠️ 不做前端自动 promote（E1 首版做过，评审 C-1 撤销，裁定已入 ledger）：后端
+  // PromoteSessionInput repo 层守卫 status='running'（repo_session_input.go:206-209），
+  // 终态 promote 必回 4090/CONFLICT；且「终态+队列滞留」稳态在后端不存在（failed/
+  // timed_out 走 AbandonQueue、取消走 SettleSessionInputs、成功续跑回 created 不落
+  // 终态）——首版的 1.5s 定时器要么连发都不发、要么在过期状态竞态窗口（他端注入重开）
+  // 误杀刚开的新轮。排队的自动消费是**后端合同**（认领下一轮时 ConsumeSessionInputs
+  // 消费全队列），前端只做可见面：turn_ended 即刷排队面 + 手动「提前执行」（running
+  // 下真实可用）。
 
-  // turn_ended 边沿武装自动续跑：在场守卫保证重复帧（SSE 重放/相邻轮双发）只挂一个
-  // 定时器。会话状态判定**放在定时器到期时**而非边沿处——turn_ended 到达瞬间详情重拉
-  // 去抖（200ms）还没把状态翻过来，边沿判定会永远看到 running，1.5s 后状态已权威。
-  function armQueueDrain(sid: string): void {
-    if (drainTimer) return;
-    drainTimer = setTimeout(() => {
-      drainTimer = null;
-      void autoPromoteFirst(sid);
-    }, QUEUE_DRAIN_DELAY_MS);
-  }
-
-  // 自动 promote 首条（对标 ZCode sendNow 的自动面）：只补「终态会话 + 队列仍滞留」
-  // 的场景——编排收尾时排队条目会被滞留无人消费。运行/待开轮=后端认领下一轮时消费
-  // 全队列，不抢；waiting_approval=审批等待中的队列在本轮继续时会被消费，promote 的
-  // 接管语义（ErrSteered 协作中止）会误杀审批轮，同样不抢。首条已被后端 drain（409
-  // CONFLICT 族/404）→ 静默重载对齐事实，不打断（store 层无 toast，气泡按钮路径的
-  // 分派提示在 QueueCard）。
-  async function autoPromoteFirst(sid: string): Promise<void> {
-    const st = get();
-    if (st.selectedId !== sid) return; // 切会话守卫
-    if (!st.session || !isTerminalStatus(st.session.status)) return; // 会话未转非运行态：后端将自行 drain
-    const first = st.queueItems[0];
-    if (!first) return; // 队列已空（后端 drain 完）：无事可做
-    try {
-      await sessionsApi.promoteQueueItem(sid, first.input_id);
-      await get().loadQueue(sid);
-      refetchDetail(); // 新一轮已开：详情重拉把状态翻回 running（诊断等待屏接管）
-    } catch {
-      // 已被后端消费/网络失败：静默重载（loadQueue 自吞错落 queueError），永不向上抛
-      await get().loadQueue(sid);
-    }
-  }
-
-  return {
+    return {
     clearSelected: () => {
       earlierLoadedIds.clear();
-      clearQueueDrain();
       set({
         selectedId: null, session: null, steps: [], events: [], deltas: {}, thinkSpans: {}, approvals: {},
         report: null, reportDeltas: null, metrics: emptyMetrics(), unknownKinds: {}, serverUsage: null,
@@ -403,8 +365,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
         clearTimeout(refetchTimer);
         refetchTimer = null;
       }
-      // 上一会话的自动续跑定时器一并撤销（回调另有 selectedId 守卫双保险）
-      clearQueueDrain();
       earlierLoadedIds.clear();
       set({
         selectedId: id,
@@ -654,12 +614,11 @@ export const useSessionStore = create<SessionState>((set, get) => {
           refetchDetail();
           break;
         case 'turn_ended':
-          // 排队自动续跑边沿（批E1）：轮收口即刷新排队面（已 drain 掉的条目立刻消失），
-          // 并武装 1.5s 定时器——到期时会话已转非运行态（终态）且队列仍滞留 ⇒ promote
-          // 首条续跑；运行/审批等待态不抢（后端自行 drain / 误杀审批轮）。幂等由
-          // armQueueDrain 在场守卫保证。事件→状态翻译仍在 applyEvent 单源内，不外溢。
+          // 轮收口即刷新排队面（批E1 fix）：后端在本轮认领下一轮时消费全队列——
+          // drain 掉的条目当场从气泡消失，队列气泡永远贴着后端事实。**不自动 promote**：
+          // 后端 PromoteSessionInput 守卫 status='running'，前端无合法自动续跑时机
+          //（详见上方排队域内部件注释）。事件→状态翻译仍在 applyEvent 单源内，不外溢。
           void get().loadQueue(ev.session_id);
-          armQueueDrain(ev.session_id);
           break;
         default:
           break;

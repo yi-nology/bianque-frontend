@@ -554,9 +554,12 @@ describe('sessionStore 会话列表 keyset 分页（批B3）', () => {
 
 // ── 排队消息交互面（批E1）──
 // queue API 接线（listSessionQueue/deleteQueueItem/promoteQueueItem 已在 api/sessions，
-// 此前零消费）+ turn_ended 边沿自动续跑：轮收口 + 终态落定后队列仍滞留 ⇒ 1.5s 延迟
-// （让后端在途 drain 先走）promote 首条；重复 turn_ended 幂等；promote 撞后端已消费
-//（CONFLICT 4090 族/404）静默重载不打断。
+// 此前零消费）+ turn_ended 即刷排队面：后端在本轮认领下一轮时消费全队列（自动消费是
+// 后端合同），前端只做可见面。**不做前端自动 promote**（E1 首版做过，评审 C-1 撤销）：
+// 后端 PromoteSessionInput repo 层守卫 status='running'（repo_session_input.go:206-209），
+// 终态 promote 必回 4090，且「终态+队列滞留」稳态后端不存在——自动续跑要么必败要么在
+// 过期竞态窗口误杀新轮。手动「提前执行」（running 下真实可用）合同：promoteQueue 失败
+// 原样上抛、排队面原地不动，提示分派在 QueueCard（isErrorCode 机器码通道）。
 describe('sessionStore 排队域（批E1）', () => {
   const q1: QueueItemView = { input_id: 101, text: '第一条排队消息', takeover: false, created_at: '2026-01-01T00:00:00Z' };
   const q2: QueueItemView = { input_id: 102, text: '第二条排队消息', takeover: false, created_at: '2026-01-01T00:01:00Z' };
@@ -625,69 +628,42 @@ describe('sessionStore 排队域（批E1）', () => {
     expect(useSessionStore.getState().queueItems).toEqual([q1]);
   });
 
-  it('turn_ended 边沿：即拉排队面 + 1.5s 定时器自动 promote 首条（终态落定）', async () => {
+  it('turn_ended 即刷排队面且不自动 promote（C-1：后端 running 守卫，前端无合法自动续跑时机）', async () => {
     vi.useFakeTimers();
     try {
       queueReset('succeeded');
       vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1, q2] });
-      vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
       useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: { status: 'succeeded', closed_by: 'loop' } }));
-      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(1); // 边沿即刷新排队面
-      expect(sessionsApi.promoteQueueItem).not.toHaveBeenCalled(); // drain 窗口内不抢跑
-      await vi.advanceTimersByTimeAsync(1500);
-      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledWith('s1', 101); // 首条
-      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // promote 成功回刷
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('会话仍在运行态（后端将自行 drain）：定时器到期不 promote', async () => {
-    vi.useFakeTimers();
-    try {
-      queueReset('running');
-      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
-      useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: { status: 'succeeded' } }));
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(1); // 轮收口即刷排队面（drain 掉的条目当场消失）
+      // 过 drain 窗口也无定时器行为：自动消费是后端合同（认领下一轮消费全队列），
+      // 前端 promote 必撞 running 守卫 4090——永不由事件驱动发出
       await vi.advanceTimersByTimeAsync(1500);
       expect(sessionsApi.promoteQueueItem).not.toHaveBeenCalled();
+      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('重复 turn_ended 幂等：promote 定时器不叠加，自动续跑只一次', async () => {
-    vi.useFakeTimers();
-    try {
-      queueReset('succeeded');
-      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
-      vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
-      const s = useSessionStore.getState();
-      s.applyEvent(ev({ id: 10, type: 'turn_ended', payload: {} }));
-      s.applyEvent(ev({ id: 11, type: 'turn_ended', payload: {} })); // SSE 重放/相邻轮重复帧
-      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // 每次轮收口都刷排队面（幂等廉价）
-      await vi.advanceTimersByTimeAsync(1500);
-      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledTimes(1); // 自动续跑只一次（定时器在场守卫）
-      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(3); // promote 成功回刷一次
-    } finally {
-      vi.useRealTimers();
-    }
+  it('重复 turn_ended 幂等无害：重复刷面（幂等 GET），永不触发 promote', () => {
+    queueReset('succeeded');
+    vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
+    const s = useSessionStore.getState();
+    s.applyEvent(ev({ id: 10, type: 'turn_ended', payload: {} }));
+    s.applyEvent(ev({ id: 11, type: 'turn_ended', payload: {} })); // SSE 重放/相邻轮重复帧
+    expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // 每次轮收口都刷（幂等廉价）
+    expect(sessionsApi.promoteQueueItem).not.toHaveBeenCalled();
   });
 
-  it('promote 撞后端已 drain（CONFLICT 4090 族）：静默重载不打断', async () => {
-    vi.useFakeTimers();
-    try {
-      queueReset('succeeded');
-      vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1] });
-      vi.mocked(sessionsApi.promoteQueueItem).mockRejectedValue(
-        new ApiError(4090, '条目不可执行（已消费/已移除，或会话不在编排中）', 'CONFLICT'),
-      );
-      useSessionStore.getState().applyEvent(ev({ id: 10, type: 'turn_ended', payload: {} }));
-      await vi.advanceTimersByTimeAsync(1500);
-      expect(sessionsApi.promoteQueueItem).toHaveBeenCalledTimes(1);
-      expect(sessionsApi.listSessionQueue).toHaveBeenCalledTimes(2); // 失败也静默重载对齐事实
-      expect(useSessionStore.getState().queueError).toBe(false); // 冲突不是排队面故障
-    } finally {
-      vi.useRealTimers();
-    }
+  it('promoteQueue 失败原样上抛且排队面原地保留（手动合同：分派提示在 QueueCard）', async () => {
+    queueReset();
+    useSessionStore.setState({ queueItems: [q1, q2] });
+    vi.mocked(sessionsApi.promoteQueueItem).mockRejectedValue(
+      new ApiError(4090, '条目不可执行（已消费/已移除，或会话不在编排中）', 'CONFLICT'),
+    );
+    await expect(useSessionStore.getState().promoteQueue('s1', 101)).rejects.toThrow(ApiError);
+    // store 不吞不改：queueItems 原地保留（不误删未消失的条目），不触发回刷
+    expect(useSessionStore.getState().queueItems).toEqual([q1, q2]);
+    expect(sessionsApi.listSessionQueue).not.toHaveBeenCalled();
   });
 });
