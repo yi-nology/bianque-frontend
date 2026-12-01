@@ -14,15 +14,31 @@
 // 通道），不进 LLM 不进路由；Enter 精确匹配即执行，未匹配按普通文本发送（slash 前缀
 // 对分诊无害）。草稿持久化（同批）：会话级 localStorage——切会话不丢长故障描述，
 // 发送成功即清，外部预填（快捷应答）优先。
-import { BranchesOutlined, DeleteOutlined, PauseCircleOutlined, PaperClipOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+// 批D1：斜杠注册表单源化到 ./slashCommands（存量 11 条原样迁入），扩面 8 条动作命令
+// （/compact /model /expert /policy /share /fork /rename /export，全部走既有封装零新增
+// 端点），/帮助 与 /help 别名并轨；面板按 kind 分组渲染（模式与策略在上、会话动作居中、
+// 帮助收尾），运行中 /compact 灰显拦截（后端 running 拒绝是既有闸，前端只做提示前置）。
+import {
+  ApartmentOutlined, BranchesOutlined, CompressOutlined, DeleteOutlined, DownloadOutlined, EditOutlined,
+  ForkOutlined, PauseCircleOutlined, PaperClipOutlined, RobotOutlined, SafetyCertificateOutlined, ShareAltOutlined,
+} from '@ant-design/icons';
 import { Attachments, Sender } from '@ant-design/x';
-import { App as AntApp, Button, Popconfirm, Popover, Tag, Tooltip, Typography, Upload } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { App as AntApp, Button, Input, Popconfirm, Popover, Tag, Tooltip, Typography, Upload } from 'antd';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, ReactNode } from 'react';
-import { setSessionMode, setSessionPinned, setSessionPolicyMode } from '../../api/sessions';
+import {
+  compactSession, createSessionShare, forkSession, listModels, renameSession,
+  setSessionMode, setSessionModel, setSessionPinned, setSessionPolicyMode,
+} from '../../api/sessions';
 import { listExperts, type ExpertView } from '../../api/experts';
 import { uploadFile, type UploadFileView } from '../../api/files';
+import { getCaseReport } from '../../api/reports';
+import { copyText } from '../../utils/clipboard';
 import { errMsg } from '../../api/client';
+import {
+  SLASH_COMMANDS, matchSlash, resolveExact, slashArg, slashGroupLabel, sortForPanel,
+  type SlashAction, type SlashCmdDef,
+} from './slashCommands';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -35,28 +51,19 @@ import type { SessionView } from '../../types/api';
 type ConvMode = 'auto' | 'quick' | 'deep' | 'general' | 'explore';
 type PolicyMode = 'confirm' | 'auto' | 'plan' | 'full';
 
-// SlashCmd 白名单命令表（批次二百五十四）：run 由组件内闭包提供（携带 sessionID/
-// 切换函数上下文）；这里只声明命令词与释义——增命令=加一行，无后端联动。
-interface SlashCmdDef {
-  key: string;
-  label: string;
-  desc: string;
-  kind: 'mode' | 'policy' | 'unpin' | 'help';
-  target?: ConvMode | PolicyMode;
-}
-const SLASH_CMDS: SlashCmdDef[] = [
-  { key: '/分诊', label: '智能分诊', desc: '对话模式=自动（词表+意图分诊选流）', kind: 'mode', target: 'auto' },
-  { key: '/快答', label: '快速咨询', desc: '对话模式=跳过分诊直派问答专家', kind: 'mode', target: 'quick' },
-  { key: '/深诊', label: '深度诊断', desc: '对话模式=绑定链>绑定专家>故障链', kind: 'mode', target: 'deep' },
-  { key: '/通用', label: '通用任务', desc: '对话模式=锁只读通用顾问', kind: 'mode', target: 'general' },
-  { key: '/探索', label: '探索巡检', desc: '对话模式=多域只读体检', kind: 'mode', target: 'explore' },
-  { key: '/确认', label: '执行·确认', desc: '策略=执行类方案出审批单', kind: 'policy', target: 'confirm' },
-  { key: '/自动', label: '执行·自动', desc: '策略=低风险系统代批中高仍审批', kind: 'policy', target: 'auto' },
-  { key: '/计划', label: '执行·计划', desc: '策略=只出方案不执行（获批可转执行）', kind: 'policy', target: 'plan' },
-  { key: '/全放', label: '执行·全放', desc: '策略=仅高危需确认（L4 不豁免）', kind: 'policy', target: 'full' },
-  { key: '/解钉', label: '解除钉扎', desc: '解绑专家回落自动路由（@提及可重钉）', kind: 'unpin' },
-  { key: '/帮助', label: '命令一览', desc: '列出全部斜杠命令', kind: 'help' },
-];
+// SlashCmd 白名单命令表已单源到 ./slashCommands（批D1）：注册表（存量 11 条 + 8 条
+// 动作命令）、匹配（matchSlash/resolveExact）、带参抽取（slashArg）与面板分组序都在
+// 那边维护；这里只补 UI 面——动作项图标与执行体（runSlashAction，需组件上下文）。
+const SLASH_ACTION_ICON: Record<SlashAction, ReactNode> = {
+  compact: <CompressOutlined />,
+  model: <ApartmentOutlined />,
+  expert: <RobotOutlined />,
+  policy: <SafetyCertificateOutlined />,
+  share: <ShareAltOutlined />,
+  fork: <ForkOutlined />,
+  rename: <EditOutlined />,
+  export: <DownloadOutlined />,
+};
 
 const DRAFT_KEY = (sid: string) => `bq-composer-draft:${sid}`;
 
@@ -308,33 +315,33 @@ export function Composer(props: {
       .catch((e) => message.error(errMsg(e, '解钉失败')));
   };
 
-  // 斜杠命令面板（批次二百五十四）：value 以 / 开头即弹白名单匹配——本地确定性动作
-  // 映射既有 switchMode/switchPolicy 通道，不进 LLM 不进路由；Enter 精确匹配执行，
+  // 斜杠命令面板（批次二百五十四，批D1 单源化）：value 以 / 开头即弹白名单匹配——
+  // 匹配与分组序在 slashCommands.ts 单源；Enter 精确匹配执行（含别名与带参形态），
   // 未匹配按普通文本发送（slash 前缀对分诊无害）。
   const slashQuery = value.startsWith('/') ? value.trim() : '';
-  const slashMatches = useMemo(
-    () => (slashQuery ? SLASH_CMDS.filter((c) => c.key.startsWith(slashQuery) || c.label.includes(slashQuery.slice(1))) : []),
-    [slashQuery],
-  );
+  const slashMatches = useMemo(() => sortForPanel(matchSlash(slashQuery)), [slashQuery]);
   const slashOpen = slashQuery.length > 0 && slashMatches.length > 0 && !slashSuppressed;
   const slashCur = Math.min(slashIdx, Math.max(slashMatches.length - 1, 0));
   useEffect(() => {
     setSlashIdx(0);
   }, [slashQuery]);
-  const execSlash = (c: SlashCmdDef) => {
+  const execSlash = (c: SlashCmdDef, raw = '') => {
     setValue('');
     writeDraft(sessionID, '');
     if (c.kind === 'mode' && c.target) switchMode(c.target as ConvMode);
     else if (c.kind === 'policy' && c.target) switchPolicy(c.target as PolicyMode);
     else if (c.kind === 'unpin') doUnpin();
+    else if (c.kind === 'action' && c.action) runSlashAction(c.action, slashArg(c, raw));
     else if (c.kind === 'help') {
       modal.info({
         title: '斜杠命令',
         content: (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {SLASH_CMDS.map((x) => (
+            {SLASH_COMMANDS.map((x) => (
               <div key={x.key} style={{ fontSize: 12 }}>
-                <b className="mono">{x.key}</b> — {x.label}：{x.desc}
+                <b className="mono">{x.key}</b>
+                {(x.aliases?.length ?? 0) > 0 && <span className="mono">（{x.aliases!.join(' ')}）</span>}
+                {' — '}{x.label}：{x.desc}
               </div>
             ))}
           </div>
@@ -444,6 +451,227 @@ export function Composer(props: {
       .finally(() => setSwitching(false));
   };
 
+  // ── 动作命令分派表（批D1）：8 条 /动作 全走既有封装通道，零新增端点。 ──
+  // 选模（与 ModelDropdown 同口径：anon_locked=关闭，空清单=单档部署提示）。
+  const pickModel = (profile: string) => {
+    if (!sessionID) return;
+    void setSessionModel(sessionID, profile)
+      .then(() => {
+        message.success(profile ? `已选模型档案「${profile}」（下一轮生效）` : '已回落平台缺省模型（下一轮生效）');
+        retryDetail();
+      })
+      .catch((e) => message.error(errMsg(e, '切换失败')));
+  };
+  const openModelPicker = () => {
+    void listModels()
+      .then((r) => {
+        const items = r.anon_locked ? [] : r.items ?? [];
+        if (items.length === 0) {
+          message.info('本站未配置多模型档案（或匿名被锁）：保持平台缺省分档');
+          return;
+        }
+        const handle = modal.info({
+          title: '选择模型档案（会话级，下一轮生效）',
+          content: (
+            <div className="composer-mode-menu" style={{ minWidth: 280 }}>
+              <button
+                type="button"
+                className="composer-mode-item"
+                onClick={() => {
+                  handle.destroy();
+                  pickModel('');
+                }}
+              >
+                <span className="composer-mode-item-label">平台缺省（自动分档）</span>
+              </button>
+              {items.map((o) => (
+                <button
+                  key={o.name}
+                  type="button"
+                  className="composer-mode-item"
+                  onClick={() => {
+                    handle.destroy();
+                    pickModel(o.name);
+                  }}
+                >
+                  <span className="composer-mode-item-label">{o.name.startsWith('cred:') ? `${o.name.slice(5)}（自带）` : o.name}</span>
+                  {o.model && <span className="composer-mode-item-hint">{o.model}</span>}
+                </button>
+              ))}
+            </div>
+          ),
+        });
+      })
+      .catch((e) => message.error(errMsg(e, '读取模型档案失败')));
+  };
+  // 钉专家（等价 @ 提及通道：同名册过滤 + 可用面口径，选中走同一 pickExpert）。
+  const openExpertPicker = () => {
+    if (scopeSurface === null) void loadScope();
+    const ensure =
+      experts !== null
+        ? Promise.resolve(experts)
+        : listExperts()
+            .then((r) => {
+              const list = r.experts ?? [];
+              setExperts(list);
+              return list;
+            })
+            .catch(() => [] as ExpertView[]);
+    void ensure.then((list) => {
+      const cands = list
+        .filter((e) => e.enabled)
+        .filter((e) => {
+          const it = itemOfScope('experts', e.slug);
+          return !it || it.effective_enabled;
+        });
+      if (cands.length === 0) {
+        message.warning('暂无可用专家（名册不可得，或本人关闭/天花板内的专家不展示）');
+        return;
+      }
+      const handle = modal.info({
+        title: '钉扎执行专家（下一轮直派；等价 @ 提及）',
+        content: (
+          <div className="composer-mode-menu" style={{ minWidth: 280 }}>
+            {cands.map((e) => (
+              <button
+                key={e.slug}
+                type="button"
+                className="composer-mode-item"
+                onClick={() => {
+                  handle.destroy();
+                  void pickExpert(e.slug);
+                }}
+              >
+                <span className="composer-mode-item-label">{e.name}</span>
+                <span className="composer-mode-item-hint">{e.slug}</span>
+              </button>
+            ))}
+          </div>
+        ),
+      });
+    });
+  };
+  const doRenameSession = (title: string) => {
+    if (!sessionID) return;
+    void renameSession(sessionID, title)
+      .then(() => {
+        message.success('已重命名');
+        retryDetail();
+      })
+      .catch((e) => message.error(errMsg(e, '重命名失败')));
+  };
+  const runSlashAction = (action: SlashAction, arg: string) => {
+    if (!sessionID) return;
+    switch (action) {
+      case 'compact':
+        // running 灰显+拦在前端（提示等本轮结束）；后端 running 拒绝是既有闸。
+        if (running) {
+          message.warning('本轮编排进行中，等本轮结束后再压缩');
+          return;
+        }
+        void compactSession(sessionID)
+          .then((r) => {
+            if (r.compacted) message.success('已压缩跨轮记忆');
+            else message.info('暂无待压缩的新内容');
+            retryDetail();
+          })
+          .catch((e) => message.error(errMsg(e, '压缩失败')));
+        return;
+      case 'model':
+        openModelPicker();
+        return;
+      case 'expert':
+        openExpertPicker();
+        return;
+      case 'policy': {
+        const m = arg as PolicyMode;
+        if (m === 'confirm' || m === 'auto' || m === 'plan' || m === 'full') switchPolicy(m);
+        else message.warning('用法：/policy confirm|auto|plan|full（等价 /确认 /自动 /计划 /全放）');
+        return;
+      }
+      case 'share':
+        // 复用 ShareButton 同一创建+复制链路（createSessionShare + copyText 单源）。
+        void createSessionShare(sessionID)
+          .then((r) => {
+            const link = `${window.location.origin}/console#/share/${r.token}`;
+            void copyText(link)
+              .then(() => message.success('分享链接已创建并复制'))
+              .catch(() => message.warning(`链接已创建，复制失败，请手动复制：${link}`));
+          })
+          .catch((e) => message.error(errMsg(e, '创建分享失败')));
+        return;
+      case 'fork':
+        modal.confirm({
+          title: '分叉当前会话？',
+          content: '将开出一条新会话承接原会话上下文；新会话归属你，并会消耗额度。',
+          okText: '确认分叉',
+          cancelText: '取消',
+          onOk: () =>
+            forkSession(sessionID)
+              .then((r) => {
+                message.success('已分叉为新会话');
+                // 回调里不能调 hook ⇒ 取 store 快照跳新会话（与 SessionHeader.doFork 同法）。
+                useSessionStore.getState().selectSession(r.session_id);
+              })
+              .catch((e) => message.error(errMsg(e, '分叉失败'))),
+        });
+        return;
+      case 'rename':
+        // 带参直改（/rename 新标题）；无参弹输入框。
+        if (arg) {
+          doRenameSession(arg);
+          return;
+        }
+        {
+          let input = '';
+          modal.confirm({
+            title: '重命名会话',
+            content: (
+              <Input
+                placeholder="新标题（留空则取消）"
+                maxLength={80}
+                autoFocus
+                onChange={(e) => {
+                  input = e.target.value;
+                }}
+              />
+            ),
+            okText: '重命名',
+            cancelText: '取消',
+            onOk: () => {
+              const t = input.trim();
+              if (!t) {
+                message.warning('标题不能为空');
+                return Promise.reject(new Error('标题不能为空'));
+              }
+              return doRenameSession(t);
+            },
+          });
+        }
+        return;
+      case 'export': {
+        const caseId = session?.case_id;
+        if (!caseId) {
+          message.warning('当前会话还没有可导出的诊断报告');
+          return;
+        }
+        void getCaseReport(caseId, 'full')
+          .then((md) => {
+            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${caseId}.md`;
+            a.click();
+            URL.revokeObjectURL(url);
+            message.success('终报 markdown 已下载');
+          })
+          .catch((e) => message.error(errMsg(e, '导出失败')));
+        return;
+      }
+    }
+  };
+
   return (
     <div
       className={dragOver ? 'composer-dock composer-dock--dragover' : 'composer-dock'}
@@ -510,7 +738,7 @@ export function Composer(props: {
             if (key === 'Enter') {
               stop();
               guardSubmit();
-              execSlash(slashMatches[slashCur]);
+              execSlash(slashMatches[slashCur], value);
               return;
             }
             if (key === 'Escape') {
@@ -566,9 +794,9 @@ export function Composer(props: {
             suppressSubmit.current = false;
             return;
           }
-          const exact = SLASH_CMDS.find((c) => c.key === value.trim());
+          const exact = resolveExact(value);
           if (exact) {
-            execSlash(exact);
+            execSlash(exact, value);
             return;
           }
           send(onSubmit);
@@ -651,27 +879,53 @@ export function Composer(props: {
                 aria-activedescendant={slashOpen ? `composer-slash-opt-${slashCur}` : undefined}
                 style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 2 }}
               >
-                {slashMatches.map((c, i) => (
-                  <div
-                    key={c.key}
-                    id={`composer-slash-opt-${i}`}
-                    role="option"
-                    aria-selected={i === slashCur}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => execSlash(c)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 6,
-                      cursor: 'pointer', fontSize: 12,
-                      background: i === slashCur ? 'rgba(22,119,255,0.10)' : undefined,
-                    }}
-                  >
-                    <Tag className="mono" style={{ marginInlineEnd: 0 }} color={c.kind === 'mode' ? 'blue' : c.kind === 'policy' ? 'purple' : 'default'}>
-                      {c.key}
-                    </Tag>
-                    <span>{c.label}</span>
-                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>{c.desc}</Typography.Text>
-                  </div>
-                ))}
+                {/* 按 kind 分组渲染（批D1）：组头插在每组首项前，option 序号仍对齐
+                    slashMatches 下标（组头不占位）——键盘导航序=视觉分组序。 */}
+                {slashMatches.map((c, i) => {
+                  const newGroup = i === 0 || slashGroupLabel(slashMatches[i - 1]) !== slashGroupLabel(c);
+                  const compactGrey = c.action === 'compact' && running; // running 中压缩灰显（既有闸前置提示）
+                  return (
+                    <Fragment key={c.key}>
+                      {newGroup && (
+                        <div
+                          role="presentation"
+                          style={{ padding: '4px 8px 1px', fontSize: 11, color: 'var(--text-secondary)', userSelect: 'none' }}
+                        >
+                          {slashGroupLabel(c)}
+                        </div>
+                      )}
+                      <div
+                        id={`composer-slash-opt-${i}`}
+                        role="option"
+                        aria-selected={i === slashCur}
+                        aria-disabled={compactGrey || undefined}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => (compactGrey ? message.warning('本轮编排进行中，等本轮结束后再压缩') : execSlash(c, value))}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 6,
+                          cursor: 'pointer', fontSize: 12,
+                          background: i === slashCur ? 'rgba(22,119,255,0.10)' : undefined,
+                          opacity: compactGrey ? 0.45 : undefined,
+                        }}
+                      >
+                        {c.kind === 'action' && c.action && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--text-secondary)' }}>
+                            {SLASH_ACTION_ICON[c.action]}
+                          </span>
+                        )}
+                        <Tag
+                          className="mono"
+                          style={{ marginInlineEnd: 0 }}
+                          color={c.kind === 'mode' ? 'blue' : c.kind === 'policy' ? 'purple' : c.kind === 'action' ? 'gold' : 'default'}
+                        >
+                          {c.key}
+                        </Tag>
+                        <span>{c.label}</span>
+                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>{c.desc}</Typography.Text>
+                      </div>
+                    </Fragment>
+                  );
+                })}
               </div>
             )}
           </>

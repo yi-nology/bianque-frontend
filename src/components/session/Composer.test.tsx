@@ -29,6 +29,13 @@ vi.mock('../../api/sessions', () => ({
   setSessionPolicyMode: vi.fn(() => Promise.resolve({ session_id: 's1', mode: 'plan' })),
   setSessionPinned: vi.fn(() => Promise.resolve({ session_id: 's1', pinned_expert: '' })),
   getSession: vi.fn(() => Promise.resolve({})),
+  // 批D1 动作命令消费面（/compact /model /share /fork /rename 通道）
+  compactSession: vi.fn(() => Promise.resolve({ session_id: 's1', compacted: true, summary: '', pending_count: 0 })),
+  listModels: vi.fn(() => Promise.resolve({ items: [], anon_locked: false })),
+  setSessionModel: vi.fn(() => Promise.resolve({ session_id: 's1', model_profile: '' })),
+  renameSession: vi.fn(() => Promise.resolve(undefined)),
+  forkSession: vi.fn(() => Promise.resolve({ session_id: 's2', case_id: 'c2' })),
+  createSessionShare: vi.fn(() => Promise.resolve({ token: 'tok', session_id: 's1', created_at: '' })),
 }));
 
 vi.mock('../../api/experts', () => ({
@@ -108,6 +115,32 @@ describe('Composer 斜杠命令（批次二百五十四）', () => {
     fireEvent.change(box(r), { target: { value: '磁盘满了怎么办' } });
     clickSend(r);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('磁盘满了怎么办', []));
+  });
+});
+
+describe('Composer 斜杠动作命令（批D1）', () => {
+  it('/compact 执行即调 compactSession 并清空输入', async () => {
+    const { r } = mount();
+    fireEvent.change(box(r), { target: { value: '/compact' } });
+    clickSend(r);
+    await waitFor(() => expect(sessionsApi.compactSession).toHaveBeenCalledWith('s1'));
+    expect(box(r).value).toBe('');
+  });
+
+  it('/policy plan 带参执行等价既有 /计划（同一 switchPolicy 通道）', async () => {
+    const { r } = mount();
+    fireEvent.change(box(r), { target: { value: '/policy plan' } });
+    clickSend(r);
+    await waitFor(() => expect(sessionsApi.setSessionPolicyMode).toHaveBeenCalledWith('s1', 'plan'));
+  });
+
+  it('running 时 /compact 面板灰显且执行被拦（提示等本轮结束，不打 API）', async () => {
+    const { r } = mount({ running: true });
+    fireEvent.change(box(r), { target: { value: '/compact' } });
+    const opt = await screen.findByRole('option', { name: /\/compact/ });
+    expect(opt.getAttribute('aria-disabled')).toBe('true');
+    clickSend(r);
+    await waitFor(() => expect(sessionsApi.compactSession).not.toHaveBeenCalled());
   });
 });
 
