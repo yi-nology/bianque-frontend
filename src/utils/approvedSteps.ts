@@ -20,9 +20,28 @@ export function parseApprovedSteps(raw?: string): number[] {
 
 // 提交侧归一：全不选或全选 ⇒ undefined（=全量放行，wire 缺省语义）；部分子集 ⇒ 升序去重数组。
 export function normalizeSubmittedSteps(selected: number[], total: number): number[] | undefined {
-  const steps = [...new Set(selected)].sort((x, y) => x - y);
-  // 全选等价全量：勾满 total 步时上报与缺省无差别 ⇒ 回落 undefined（勾选项只会来自
-  // planSteps 1..total，长度判据即全选判据）
+  // 域钳制（批C5 fix M-2）：只保留 1..total 的整数（越界/非 1-based 项过滤），再判全选
+  const steps = [...new Set(selected)]
+    .filter((s) => Number.isInteger(s) && s >= 1 && s <= total)
+    .sort((x, y) => x - y);
+  // 全选等价全量：勾满 total 步时上报与缺省无差别 ⇒ 回落 undefined
   if (total <= 0 || steps.length === 0 || steps.length >= total) return undefined;
   return steps;
+}
+
+// L4 双确认提交门控（批C5 fix I-1）：首击（l4FirstAt 缺席）不携带子集——若首击落库
+// 部分集而二击改选为全选/全不勾（归一 undefined），后端不会覆盖 ⇒ 首击旧子集永驻、
+// 执行器按旧子集签发凭据（批737 已有「全不勾」同型缝隙，归一化后扩大到全选路径）。
+// ⇒ 首击范围由后端缺省语义（全量）决定，二击（l4FirstAt 在场）的改选才生效落库；
+//   非 L4 单击即终局，照常携带归一结果；驳回永不携带。
+export function stepsToSubmit(opts: {
+  decision: 'approved' | 'rejected';
+  l4: boolean;
+  l4FirstAt?: string;
+  selected: number[];
+  total: number;
+}): number[] | undefined {
+  if (opts.decision !== 'approved') return undefined;
+  if (opts.l4 && !opts.l4FirstAt) return undefined; // L4 首击不带（I-1 缝隙根因）
+  return normalizeSubmittedSteps(opts.selected, opts.total);
 }

@@ -14,7 +14,7 @@ import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
 import { requestTypePlain } from '../../utils/vocab';
 import { FeedbackBlock } from '../shared/FeedbackBlock';
 import { parsePlanReport, stripStepOrdinal } from '../../utils/planReport';
-import { normalizeSubmittedSteps, parseApprovedSteps } from '../../utils/approvedSteps';
+import { parseApprovedSteps, stepsToSubmit } from '../../utils/approvedSteps';
 import { useNow } from '../../hooks/useNow';
 
 function useCountdown(expiresAt: string, active: boolean): number | null {
@@ -50,9 +50,15 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
     setBusy(true);
     try {
       const scope = decision === 'approved' && !l4 && grantMode !== 'ask' ? (grantMode === 'same' ? 'session_same' : 'session_all') : '';
-      // 批C5：提交走单源归一——全选/全不选回落 undefined（=全量放行 wire 缺省语义），
-      // 仅部分子集显式上报（替换批737 内联排序）
-      const steps = decision === 'approved' ? normalizeSubmittedSteps(selectedSteps, planSteps.length) : undefined;
+      // 批C5：提交走单源归一——全选/全不选回落 undefined（=全量放行 wire 缺省语义）；
+      // L4 双确认门控（fix I-1）：首击不带子集、二击（l4_first_at 在场）改选才生效落库
+      const steps = stepsToSubmit({
+        decision,
+        l4,
+        l4FirstAt: a.l4_first_at,
+        selected: selectedSteps,
+        total: planSteps.length,
+      });
       await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), scope, steps);
       let fresh: ApprovalView;
       try {
@@ -189,11 +195,17 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
                     </Checkbox>
                   ))}
                 </Checkbox.Group>
-                {partialMode && (
-                  <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
-                    部分放行模式：将只执行第 {selectedSteps.join('、')} 步。
-                  </Typography.Text>
-                )}
+                {/* 批C5 fix（M-1）：全选经归一回落 undefined=全量放行，文案不得再称「部分放行」 */}
+                {partialMode &&
+                  (selectedSteps.length === planSteps.length ? (
+                    <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                      已全选：等同批准全部步骤（全量放行，不按子集上报）。
+                    </Typography.Text>
+                  ) : (
+                    <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                      部分放行模式：将只执行第 {selectedSteps.join('、')} 步。
+                    </Typography.Text>
+                  ))}
               </div>
             )}
             <Space.Compact style={{ width: '100%' }}>
