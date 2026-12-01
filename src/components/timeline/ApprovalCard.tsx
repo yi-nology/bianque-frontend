@@ -1,9 +1,9 @@
 // 审批卡：批准/驳回 + L4 双确认短语 + 截止倒计时 + 方案详情结构化渲染。
 // 决策成功后拉全量视图回写 store；L4 首次批准仍 pending 时提示二次确认。
-import { App as AntApp, Badge, Button, Card, Collapse, Input, Radio, Space, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Badge, Button, Card, Checkbox, Collapse, Input, Radio, Space, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { DesktopOutlined } from '@ant-design/icons';
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import * as approvalsApi from '../../api/approvals';
 import { errMsg } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
@@ -13,6 +13,7 @@ import { RiskTag } from '../shared/RiskTag';
 import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
 import { requestTypePlain } from '../../utils/vocab';
 import { FeedbackBlock } from '../shared/FeedbackBlock';
+import { parsePlanReport, stripStepOrdinal } from '../../utils/planReport';
 import { useNow } from '../../hooks/useNow';
 
 function useCountdown(expiresAt: string, active: boolean): number | null {
@@ -34,13 +35,19 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
   const [grantMode, setGrantMode] = useState<'ask' | 'same' | 'all'>('ask');
   const l4 = a.risk_level >= 4;
   const pending = a.status === 'pending';
+  // 部分放行（批736）：勾选步骤子集 ⇒ decide 带 approved_steps（未勾选=全量放行，
+  // 现状语义零破坏）。≥2 步才显示（单步勾选无意义）；解析失败/无步骤=区域隐藏。
+  const planSteps = useMemo(() => parsePlanReport(a.plan_report)?.recommendation?.steps ?? [], [a.plan_report]);
+  const [selectedSteps, setSelectedSteps] = useState<number[]>([]);
+  const partialMode = pending && planSteps.length >= 2 && selectedSteps.length > 0;
   const remainSec = useCountdown(a.expires_at, pending);
 
   const act = async (decision: 'approved' | 'rejected') => {
     setBusy(true);
     try {
       const scope = decision === 'approved' && !l4 && grantMode !== 'ask' ? (grantMode === 'same' ? 'session_same' : 'session_all') : '';
-      await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), scope);
+      const steps = decision === 'approved' && partialMode ? [...selectedSteps].sort((x, y) => x - y) : undefined;
+      await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), scope, steps);
       let fresh: ApprovalView;
       try {
         fresh = await approvalsApi.getApproval(a.approval_id);
@@ -57,6 +64,7 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
         setPhrase('');
         setNote('');
         setGrantMode('ask');
+        setSelectedSteps([]);
         message.success(decision === 'approved' ? '已批准' : '已驳回');
       }
     } catch (e) {
@@ -143,6 +151,39 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
                 <Radio.Button value="same">同类免确认</Radio.Button>
                 <Radio.Button value="all">全部放行</Radio.Button>
               </Radio.Group>
+            )}
+            {planSteps.length >= 2 && (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ marginBottom: 4 }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    部分放行（可选）：勾选=仅放行所选步骤（其余确定性跳过并在报告如实标注）；全不勾=批准全部步骤。
+                  </Typography.Text>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => setSelectedSteps(selectedSteps.length === planSteps.length ? [] : planSteps.map((_, i) => i + 1))}
+                    style={{ padding: '0 4px', fontSize: 12 }}
+                  >
+                    {selectedSteps.length === planSteps.length ? '清空' : '全选'}
+                  </Button>
+                </div>
+                <Checkbox.Group
+                  value={selectedSteps}
+                  onChange={(vs) => setSelectedSteps(vs.map((v) => Number(v)).sort((x, y) => x - y))}
+                  style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 2 }}
+                >
+                  {planSteps.map((stepText, i) => (
+                    <Checkbox key={i} value={i + 1} style={{ fontSize: 12, marginLeft: 0 }}>
+                      <span style={{ color: '#888' }}>{i + 1}.</span> {stripStepOrdinal(stepText)}
+                    </Checkbox>
+                  ))}
+                </Checkbox.Group>
+                {partialMode && (
+                  <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                    部分放行模式：将只执行第 {selectedSteps.join('、')} 步。
+                  </Typography.Text>
+                )}
+              </div>
             )}
             <Space.Compact style={{ width: '100%' }}>
               {l4 && (

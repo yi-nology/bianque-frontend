@@ -23,12 +23,16 @@ export function decide(
   confirmPhrase: string,
   note: string,
   scope?: string,
+  approvedSteps?: number[],
 ): Promise<DecideView> {
   // 操作者身份服务端取自 JWT 上下文（operatorOf），请求体不再上报（D-2 遗留字段已撤）。
+  // approvedSteps（批736）：部分放行步骤集（1-based）——非空=只放行所列步骤，
+  // 未列步骤执行期确定性 SKIPPED；空/缺省=全量放行（现状语义）。
   return post(`${BASE}/approvals/${encodeURIComponent(approvalID)}/decide`, {
     decision,
     note,
     confirm_phrase: confirmPhrase,
     scope: scope || '',
+    ...(approvedSteps && approvedSteps.length > 0 ? { approved_steps: approvedSteps } : {}),
   } satisfies Partial<DecideReq>);
 }

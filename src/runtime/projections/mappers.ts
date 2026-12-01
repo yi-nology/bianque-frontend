@@ -186,6 +186,7 @@ export function placeholderApproval(ev: WireEvent, session: SessionView): Approv
     case_id: session.case_id,
     session_id: session.session_id,
     status: 'pending',
+    approved_steps: '', // 占位卡：全量视图异步补齐（批736 字段）
     request_type: str(ev.payload?.request_type),
     risk_level: num(ev.payload?.risk_level) ?? 0,
     decision_note: '',

@@ -111,7 +111,7 @@ describe('buildTimeline', () => {
       llm_risk_assessment: '',
       plan_report: '## 方案',
       expires_at: '2026-01-01T01:00:00Z',
-      decided_by: '',
+      decided_by: '', approved_steps: '',
       created_at: '2026-01-01T00:00:00Z',
     };
     const [withView] = buildTimeline(session, [], [req], { ap1: full }, null);
@@ -933,7 +933,7 @@ describe('buildRounds 待审批组折叠防御（二百一十一）', () => {
     llm_risk_assessment: '',
     plan_report: '## 方案',
     expires_at: '2026-01-01T01:00:00Z',
-    decided_by: '',
+    decided_by: '', approved_steps: '',
     created_at: '2026-01-01T00:08:00Z',
   };
   // 两轮会话：首轮收尾（succeeded，带一个工作步骤）+ 尾轮审批提请（waiting_approval

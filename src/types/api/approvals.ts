@@ -23,6 +23,8 @@ export interface ApprovalView {
   decided_at?: string;
   // RFC3339（审批中心列表列）
   created_at: string;
+  // 批736：部分放行步骤集 JSON 串（空=全量放行）
+  approved_steps: string;
 }
 
 export interface DecideReq {
@@ -32,6 +34,8 @@ export interface DecideReq {
   confirm_phrase: string;
   // 批次五十一：approved 时可授 session_same（本会话同类不再确认）；L4 拒绝授予
   scope: string;
+  // 批736：部分放行步骤集（1-based 与 plan steps 对齐）；空/缺省=全量放行
+  approved_steps?: number[];
 }
 
 export interface DecideView {

@@ -25,7 +25,7 @@ const mkApproval = (id: string, overrides: Record<string, unknown> = {}) => ({
   plan_report: '',
   expires_at: '2026-09-13T12:00:00+08:00',
   decided_by: '',
-  created_at: '2026-09-13T06:00:00+08:00',
+  approved_steps: "", created_at: '2026-09-13T06:00:00+08:00',
   ...overrides,
 });
 
