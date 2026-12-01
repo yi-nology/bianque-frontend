@@ -14,6 +14,7 @@ import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
 import { requestTypePlain } from '../../utils/vocab';
 import { FeedbackBlock } from '../shared/FeedbackBlock';
 import { parsePlanReport, stripStepOrdinal } from '../../utils/planReport';
+import { normalizeSubmittedSteps, parseApprovedSteps } from '../../utils/approvedSteps';
 import { useNow } from '../../hooks/useNow';
 
 function useCountdown(expiresAt: string, active: boolean): number | null {
@@ -40,13 +41,18 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
   const planSteps = useMemo(() => parsePlanReport(a.plan_report)?.recommendation?.steps ?? [], [a.plan_report]);
   const [selectedSteps, setSelectedSteps] = useState<number[]>([]);
   const partialMode = pending && planSteps.length >= 2 && selectedSteps.length > 0;
+  // 已决回显（批C5）：approved_steps 非空=当时按部分放行决策 ⇒ 青色 Tag 明示实际放行范围
+  // （空=全量放行，不渲染；pending 单后端恒空）
+  const decidedSteps = parseApprovedSteps(a.approved_steps);
   const remainSec = useCountdown(a.expires_at, pending);
 
   const act = async (decision: 'approved' | 'rejected') => {
     setBusy(true);
     try {
       const scope = decision === 'approved' && !l4 && grantMode !== 'ask' ? (grantMode === 'same' ? 'session_same' : 'session_all') : '';
-      const steps = decision === 'approved' && partialMode ? [...selectedSteps].sort((x, y) => x - y) : undefined;
+      // 批C5：提交走单源归一——全选/全不选回落 undefined（=全量放行 wire 缺省语义），
+      // 仅部分子集显式上报（替换批737 内联排序）
+      const steps = decision === 'approved' ? normalizeSubmittedSteps(selectedSteps, planSteps.length) : undefined;
       await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), scope, steps);
       let fresh: ApprovalView;
       try {
@@ -102,6 +108,11 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
             <Tooltip title={a.request_type}>
               <Tag style={{ marginRight: 0 }}>{requestTypePlain(a.request_type)}</Tag>
             </Tooltip>
+          )}
+          {!pending && decidedSteps.length > 0 && (
+            <Tag color="cyan" style={{ marginRight: 0 }}>
+              部分放行：第 {decidedSteps.join('、')} 步
+            </Tag>
           )}
           {sessionHost && (
             <Tag icon={<DesktopOutlined />} color="gold" style={{ marginRight: 0 }}>

@@ -8,7 +8,7 @@
 //   ③ 「方案」列——pending 行原占位文案「展开行进行批准/驳回」是纯浪费（点开前
 //      不知道要批的是什么操作）⇒ 换成 plan_report 的方案动作摘要（recommendation.
 //      action 优先，截断+Tooltip 全文），点开前可判读。
-import { App as AntApp, Button, Input, Segmented, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Button, Input, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMemo, useState, useRef } from 'react';
@@ -23,6 +23,7 @@ import { ApprovalStatusTag } from '../shared/StatusTag';
 import { usePolling } from '../../hooks/usePolling';
 import { requestTypePlain } from '../../utils/vocab';
 import { parsePlanReport } from '../../utils/planReport';
+import { parseApprovedSteps } from '../../utils/approvedSteps';
 
 const POLL_MS = 10_000;
 
@@ -288,23 +289,32 @@ export function ApprovalsView() {
             width: 228,
             render: (_, r) => {
               if (r.decided_by) {
+                // 批C5：部分放行已决单在列表行同步回显（与 ApprovalCard 同一单源解析）
+                const decidedSteps = parseApprovedSteps(r.approved_steps);
                 return (
-                  <Typography.Text
-                    type="secondary"
-                    style={{ fontSize: 12 }}
-                    ellipsis={{ tooltip: r.decision_note ? `${r.decided_by} · ${r.decision_note}` : r.decided_by }}
-                  >
-                    {r.decided_by === 'system_policy' ? (
-                      <Tooltip title="按会话执行方式自动批准（低风险放行），与人工决策同等留痕">
-                        <Tag color="blue" style={{ marginRight: 4 }}>
-                          系统自动批准
-                        </Tag>
-                      </Tooltip>
-                    ) : (
-                      r.decided_by
+                  <Space size={4} wrap>
+                    {decidedSteps.length > 0 && (
+                      <Tag color="cyan" style={{ marginRight: 0 }}>
+                        部分放行：第 {decidedSteps.join('、')} 步
+                      </Tag>
                     )}
-                    {r.decision_note ? ` · ${r.decision_note}` : ''}
-                  </Typography.Text>
+                    <Typography.Text
+                      type="secondary"
+                      style={{ fontSize: 12 }}
+                      ellipsis={{ tooltip: r.decision_note ? `${r.decided_by} · ${r.decision_note}` : r.decided_by }}
+                    >
+                      {r.decided_by === 'system_policy' ? (
+                        <Tooltip title="按会话执行方式自动批准（低风险放行），与人工决策同等留痕">
+                          <Tag color="blue" style={{ marginRight: 4 }}>
+                            系统自动批准
+                          </Tag>
+                        </Tooltip>
+                      ) : (
+                        r.decided_by
+                      )}
+                      {r.decision_note ? ` · ${r.decision_note}` : ''}
+                    </Typography.Text>
+                  </Space>
                 );
               }
               // 批六五十：pending 行原占位文案「展开行进行批准/驳回」点开前不知道要批

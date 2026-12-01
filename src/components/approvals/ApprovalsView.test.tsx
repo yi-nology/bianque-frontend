@@ -138,4 +138,18 @@ describe('ApprovalsView', () => {
     render(<AntApp><ApprovalsView /></AntApp>);
     expect(await screen.findByText('当前没有待审批的高危操作')).toBeTruthy();
   });
+
+  it('已决行回显部分放行 Tag（approved_steps 非空才渲染，批C5）', async () => {
+    const decided: ApprovalListView = {
+      items: [
+        mkApproval('appr-p', { status: 'approved' as const, decided_by: 'zhang', approved_steps: '[1,3]' }),
+        mkApproval('appr-f', { status: 'approved' as const, decided_by: 'li' }), // 空=全量放行，无 Tag
+      ],
+      total: 2,
+    };
+    vi.mocked(listApprovals).mockResolvedValue(decided);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    expect(await screen.findByText('appr-p')).toBeTruthy();
+    expect(screen.getAllByText(/部分放行：第 1、3 步/).length).toBe(1);
+  });
 });
