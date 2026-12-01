@@ -7,7 +7,7 @@ import * as approvalsApi from '../api/approvals';
 import { liveReportText, useSessionStore } from './sessionStore';
 import { displayUsage, sessionUsageTally } from '../utils/usage';
 import { emptyMetrics } from '../runtime/projections';
-import type { ApprovalView, SessionDetailView, SessionView } from '../types/api';
+import type { ApprovalView, SessionDetailView, SessionSummaryView, SessionView } from '../types/api';
 import type { WireEvent } from '../types/domain';
 
 vi.mock('../api/sessions', () => ({
@@ -435,5 +435,115 @@ describe('sessionStore.hydrateSnapshot 与未知桶（P2）', () => {
     // decided 是**状态变化**，快照里的 pending 不可复用
     s.applyEvent(ev({ id: 11, type: 'approval_decided', payload: { approval_id: 'ap-1' } }));
     expect(getApproval).toHaveBeenCalledWith('ap-1');
+  });
+});
+
+// ── 会话列表 keyset 分页（批B3）──
+// B1/B2 把 GET /sessions 换成 {items, next_cursor} 信封（next_cursor=''=已尽）。
+// M-3 纪律：team/可见性过滤下「items:[] + 非空 next_cursor」是合法形态——判尽判据
+// 只认游标空串，禁止以 items 长度判定。
+describe('sessionStore 会话列表 keyset 分页（批B3）', () => {
+  const row = (id: string): SessionSummaryView => ({
+    session_id: id,
+    case_id: `c-${id}`,
+    status: 'succeeded',
+    title: id,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    llm_calls: 0,
+    cost_usd: 0,
+    host: '',
+    updated_at: '2026-12-01T00:00:00Z',
+    cluster: '',
+    target_pending: false,
+  });
+
+  function resetList(): void {
+    useSessionStore.setState({ sessions: [], sessionsNextCursor: '', sessionsLoadingMore: false, listFailCount: 0 });
+    vi.mocked(sessionsApi.listSessions).mockReset();
+  }
+
+  it('refreshSessions 消费新信封：列表取 r.items，游标落 sessionsNextCursor', async () => {
+    resetList();
+    vi.mocked(sessionsApi.listSessions).mockResolvedValue({ items: [row('a'), row('b')], next_cursor: 'cur-1' });
+    useSessionStore.getState().refreshSessions();
+    await flushMicrotasks();
+    const st = useSessionStore.getState();
+    expect(st.sessions.map((s) => s.session_id)).toEqual(['a', 'b']);
+    expect(st.sessionsNextCursor).toBe('cur-1');
+    expect(st.listFailCount).toBe(0);
+  });
+
+  it('loadMoreSessions 以游标续拉、按 session_id 去重追加（重叠页不双列）', async () => {
+    resetList();
+    vi.mocked(sessionsApi.listSessions)
+      .mockResolvedValueOnce({ items: [row('a'), row('b')], next_cursor: 'cur-1' })
+      .mockResolvedValueOnce({ items: [row('b'), row('c')], next_cursor: 'cur-2' }); // b 重叠=窗口漂移常态
+    useSessionStore.getState().refreshSessions();
+    await flushMicrotasks();
+    await useSessionStore.getState().loadMoreSessions();
+    expect(vi.mocked(sessionsApi.listSessions)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'cur-1', limit: expect.any(Number) }),
+    );
+    expect(useSessionStore.getState().sessions.map((s) => s.session_id)).toEqual(['a', 'b', 'c']);
+    expect(useSessionStore.getState().sessionsNextCursor).toBe('cur-2');
+    expect(useSessionStore.getState().sessionsLoadingMore).toBe(false);
+  });
+
+  it('M-3 判尽判据=游标空串：首页 items:[] + 非空游标不判尽，续拉照常取到数据', async () => {
+    resetList();
+    vi.mocked(sessionsApi.listSessions)
+      .mockResolvedValueOnce({ items: [], next_cursor: 'cur-1' }) // team 过滤后的合法空首页
+      .mockResolvedValueOnce({ items: [row('late')], next_cursor: '' });
+    useSessionStore.getState().refreshSessions();
+    await flushMicrotasks();
+    expect(useSessionStore.getState().sessionsNextCursor).toBe('cur-1');
+    await useSessionStore.getState().loadMoreSessions();
+    const st = useSessionStore.getState();
+    expect(st.sessions.map((s) => s.session_id)).toEqual(['late']);
+    expect(st.sessionsNextCursor).toBe('');
+  });
+
+  it("游标已尽（''）：loadMoreSessions 直接短路不再发请求", async () => {
+    resetList();
+    useSessionStore.setState({ sessions: [row('a')], sessionsNextCursor: '' });
+    await useSessionStore.getState().loadMoreSessions();
+    expect(vi.mocked(sessionsApi.listSessions)).not.toHaveBeenCalled();
+  });
+
+  it('续拉失败不判尽、loading 复位可重试；进行中并发调用短路', async () => {
+    resetList();
+    vi.mocked(sessionsApi.listSessions)
+      .mockResolvedValueOnce({ items: [row('a')], next_cursor: 'cur-1' })
+      .mockRejectedValueOnce(new Error('host thrash'));
+    useSessionStore.getState().refreshSessions();
+    await flushMicrotasks();
+    const first = useSessionStore.getState().loadMoreSessions();
+    const second = useSessionStore.getState().loadMoreSessions(); // 并发第二发：短路不发请求
+    await Promise.all([first, second]);
+    expect(useSessionStore.getState().sessionsNextCursor).toBe('cur-1'); // 失败不判尽
+    expect(useSessionStore.getState().sessionsLoadingMore).toBe(false);
+    expect(vi.mocked(sessionsApi.listSessions)).toHaveBeenCalledTimes(2); // 首页+首次续拉，并发不发
+    // 失败后可重试成功
+    vi.mocked(sessionsApi.listSessions).mockResolvedValueOnce({ items: [row('b')], next_cursor: '' });
+    await useSessionStore.getState().loadMoreSessions();
+    expect(useSessionStore.getState().sessions.map((s) => s.session_id)).toEqual(['a', 'b']);
+  });
+
+  it('轮询不回缩：refresh 保留已「加载更多」补出的更早行（去重合并），已判尽态不复活游标', async () => {
+    resetList();
+    vi.mocked(sessionsApi.listSessions)
+      .mockResolvedValueOnce({ items: [row('a'), row('b')], next_cursor: 'cur-1' })
+      .mockResolvedValueOnce({ items: [row('c')], next_cursor: '' }) // 续拉到尽
+      .mockResolvedValueOnce({ items: [row('a'), row('new')], next_cursor: 'cur-fresh' }); // 10s 轮询回首页
+    useSessionStore.getState().refreshSessions();
+    await flushMicrotasks();
+    await useSessionStore.getState().loadMoreSessions();
+    expect(useSessionStore.getState().sessions.map((s) => s.session_id)).toEqual(['a', 'b', 'c']);
+    useSessionStore.getState().refreshSessions(); // 轮询：若整表替换则 c/b 被冲掉、按钮复活
+    await flushMicrotasks();
+    const st = useSessionStore.getState();
+    expect(st.sessions.map((s) => s.session_id)).toEqual(['a', 'new', 'b', 'c']); // 首页在前、更早行保尾
+    expect(st.sessionsNextCursor).toBe(''); // 已判尽不因轮询复活「加载更多」
   });
 });

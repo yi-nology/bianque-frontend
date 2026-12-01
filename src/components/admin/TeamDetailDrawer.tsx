@@ -34,8 +34,8 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
     setAssets(null);
     const slug = team.slug;
     const fail = (k: keyof TeamAssets) => setAssets((s) => ({ ...(s ?? {}), [k]: [] }));
-    void listSessions(slug)
-      .then((r) => setAssets((s) => ({ ...(s ?? {}), sessions: r.sessions ?? [] })))
+    void listSessions({ team: slug })
+      .then((r) => setAssets((s) => ({ ...(s ?? {}), sessions: r.items ?? [] })))
       .catch(() => fail('sessions'));
     void listCredentials()
       .then((r) =>

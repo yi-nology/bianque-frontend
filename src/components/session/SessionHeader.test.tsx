@@ -25,7 +25,7 @@ vi.mock('../../api/sessions', async (importOriginal) => {
       steps: [],
     })),
     listModels: vi.fn(async () => ({ items: [] })),
-    listSessions: vi.fn(async () => ({ sessions: [] })),
+    listSessions: vi.fn(async () => ({ items: [], next_cursor: '' })),
     resolveSessionShare: vi.fn(async () => ({ token: 'tok', session_id: 'sess-1', share_token: '' })),
   };
 });

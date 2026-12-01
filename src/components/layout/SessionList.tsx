@@ -94,6 +94,10 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
   const nameOf = useExpertNames();
   const sessions = useSessionStore((s) => s.sessions);
   const listFailCount = useSessionStore((s) => s.listFailCount);
+  // keyset 分页切片（批B3）：游标非空=还有续页；续拉动作单源在 store
+  const sessionsNextCursor = useSessionStore((s) => s.sessionsNextCursor);
+  const sessionsLoadingMore = useSessionStore((s) => s.sessionsLoadingMore);
+  const loadMoreSessions = useSessionStore((s) => s.loadMoreSessions);
   // 匿名钳制引导（批673）：401 是语义性失败（无可看点）而非服务故障。
   const anonymous = useAuthStore((s) => s.role === 'anonymous');
   const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
@@ -495,6 +499,23 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
             })}
             {matched === 0 && <Empty description={`没有匹配「${query.trim()}」的会话`} imageStyle={{ height: 40 }} />}
           </>
+        )}
+        {/* 加载更多（批B3 keyset 分页）：显隐唯一判据=游标非空（M-3 纪律：team/可见性
+            过滤下「items:[] + 非空游标」是合法形态，禁止按列表长度判显隐），故挂在
+            空态/降级态分支之外；已尽（游标空串）连按钮一起收掉。 */}
+        {sessionsNextCursor !== '' && (
+          <div style={{ padding: '6px 12px 10px', textAlign: 'center' }}>
+            <Button
+              size="small"
+              type="text"
+              block
+              loading={sessionsLoadingMore}
+              disabled={sessionsLoadingMore}
+              onClick={() => void loadMoreSessions()}
+            >
+              加载更多会话
+            </Button>
+          </div>
         )}
       </div>
       <Modal

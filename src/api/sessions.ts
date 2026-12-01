@@ -20,6 +20,7 @@ import type {
   ForkSessionReq,
   InjectInputReq,
   InjectInputView,
+  ListSessionsReq,
   ListSessionsView,
   ModelsView,
   PromoteQueueItemView,
@@ -54,10 +55,19 @@ import { BASE, del, get, post } from './client';
 import type { WireEvent } from '../types/domain';
 import { normalizeWireEvent } from '../utils/wireEvent';
 
-export function listSessions(team?: string): Promise<ListSessionsView> {
-  // team=团队切片过滤（批次二百四十前端面；可见性服务端已收口，非本队团队=空集）
-  const q = team ? `?team=${encodeURIComponent(team)}` : '';
-  return get(`${BASE}/sessions${q}`);
+// listSessions（批B3 keyset 分页）：B1/B2 把响应换成 {items, next_cursor} 信封
+//（next_cursor 空串=已尽——team/可见性过滤下「items:[] + 非空游标」是合法形态，
+// 判尽只认游标空串，判据单源在 store）。query 三键 cursor/limit/team 的键集与类型
+// 判据落在 IDL 生成件 ListSessionsReq（Partial=只传用得到的键；空键省略=Go 零值
+// 语义）。游标不透明：前端只回传不重组；team=服务端团队切片（B2 下沉 SQL，可见性
+// 服务端已收口）。
+export function listSessions(opts: Partial<ListSessionsReq> = {}): Promise<ListSessionsView> {
+  const q = new URLSearchParams();
+  if (opts.cursor) q.set('cursor', opts.cursor);
+  if (opts.limit !== undefined) q.set('limit', String(opts.limit));
+  if (opts.team) q.set('team', opts.team);
+  const qs = q.toString();
+  return get(`${BASE}/sessions${qs ? `?${qs}` : ''}`);
 }
 
 export function createSession(

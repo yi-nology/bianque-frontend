@@ -15,7 +15,7 @@ vi.mock('../../api/sessions', () => ({
   renameSession: vi.fn(async () => ({})),
   // 详情拉取永不落定：键盘选中用例只关心 selectedId 落store，不关心后续链路
   getSession: vi.fn(() => new Promise(() => {})),
-  listSessions: vi.fn(async () => ({ sessions: [] })),
+  listSessions: vi.fn(async () => ({ items: [], next_cursor: '' })),
 }));
 
 const COLLAPSED_KEY = 'bq.console.historyGroupsCollapsed';
@@ -49,7 +49,8 @@ const oldRow = fixture({ session_id: 's-old', case_id: 'c-old', title: '陈年�
 const waitingRow = fixture({ session_id: 's-wait', case_id: 'c-wait', title: '待审批会话', status: 'waiting_approval', updated_at: new Date().toISOString() });
 
 function seedStore(sessions: SessionSummaryView[], selectedId: string | null = null) {
-  useSessionStore.setState({ sessions, selectedId, listFailCount: 0 });
+  // 批B3：分页切片一并复位（游标缺省空=已尽 → 既有用例不见「加载更多」按钮）
+  useSessionStore.setState({ sessions, selectedId, listFailCount: 0, sessionsNextCursor: '', sessionsLoadingMore: false });
 }
 
 describe('SessionHistory 侧栏会话历史', () => {
@@ -191,7 +192,7 @@ describe('SessionHistory 侧栏会话历史', () => {
     await vi.waitFor(() => expect(useSessionStore.getState().listFailCount).toBe(1));
     useSessionStore.getState().refreshSessions();
     await vi.waitFor(() => expect(useSessionStore.getState().listFailCount).toBe(2));
-    (listSessions as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ sessions: [todayRow] });
+    (listSessions as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ items: [todayRow], next_cursor: '' });
     useSessionStore.getState().refreshSessions();
     await vi.waitFor(() => expect(useSessionStore.getState().listFailCount).toBe(0));
   });
@@ -418,5 +419,67 @@ describe('未读蓝点（批六四八）', () => {
     const readRow = screen.getByText('已读会话').closest('.history-item');
     expect(readRow?.querySelector('.ant-badge')).toBeFalsy();
     void container;
+  });
+});
+
+// ── 加载更多（批B3 keyset 分页信封 {items, next_cursor}）──
+// M-3 纪律：按钮显隐与续页判定唯一判据是 next_cursor===''（已尽），禁止以 items
+// 长度判定——team/可见性过滤下「items:[] + 非空游标」是合法形态，此时按钮必须仍在。
+describe('SessionHistory 加载更多（批B3 keyset 分页）', () => {
+  beforeAll(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: false, media: q, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; },
+    })) as unknown as typeof window.matchMedia;
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("游标已尽（next_cursor=''）不渲染「加载更多」按钮", () => {
+    seedStore([todayRow]);
+    useSessionStore.setState({ sessionsNextCursor: '' });
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    expect(screen.queryByRole('button', { name: /加载更多/ })).toBeNull();
+  });
+
+  it('非空游标渲染按钮；items:[] 也不缺席（M-3：判据是游标而非列表长度）', () => {
+    seedStore([]);
+    useSessionStore.setState({ sessionsNextCursor: 'cur-1' });
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    expect(screen.getByRole('button', { name: /加载更多/ })).toBeTruthy();
+  });
+
+  it('点击按钮经 store.loadMoreSessions 续拉（cursor 透传），游标收口后按钮消失', async () => {
+    seedStore([todayRow]);
+    useSessionStore.setState({ sessionsNextCursor: 'cur-1' });
+    const { listSessions } = await import('../../api/sessions');
+    (listSessions as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ items: [yesterdayRow], next_cursor: '' });
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: /加载更多/ }));
+    await vi.waitFor(() => {
+      expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'cur-1' }));
+    });
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: /加载更多/ })).toBeNull(); // next_cursor='' → 收口
+      expect(screen.getByText('昨天会话')).toBeTruthy(); // 续拉行入列
+    });
+  });
+
+  it('续拉进行中按钮 loading 态（重复点击不发第二发）', async () => {
+    seedStore([todayRow]);
+    useSessionStore.setState({ sessionsNextCursor: 'cur-1' });
+    const { listSessions } = await import('../../api/sessions');
+    (listSessions as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise(() => {})); // 永不落定
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: /加载更多/ }));
+    await vi.waitFor(() => {
+      const btn = screen.getByRole('button', { name: /加载更多/ }) as HTMLButtonElement;
+      expect(btn.disabled).toBe(true); // antd loading ⇒ disabled
+    });
+    expect(useSessionStore.getState().sessionsLoadingMore).toBe(true);
   });
 });
