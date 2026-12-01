@@ -26,6 +26,7 @@ export * from './mcp';
 export * from './memory';
 export * from './overview';
 export * from './plugins';
+export * from './requirements';
 export * from './resourcegraph';
 export * from './sessions';
 export * from './settings';
