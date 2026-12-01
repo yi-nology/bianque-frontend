@@ -92,6 +92,7 @@ export const EVENT_KINDS = [
   'user_input',
   'verdict_judged',
   'approval_delegated',
+  'approval_execute_requested',
   'effect_alert',
   'execution_error',
   'execution_result',

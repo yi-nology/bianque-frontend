@@ -40,6 +40,8 @@ export interface DecideReq {
   approved_steps?: number[];
   // 批C3：decision="delegate" 时的受委派人（校验链见 ApprovalSvc.Delegate：非空/≠委派人/单 pending/非 L4/目标持 PermApprovalDecide 且未停用）
   delegate_to?: string;
+  // 批F1：仅 request_type=plan 的 pending 单受理——
+  execute?: boolean;
 }
 
 export interface DecideView {
