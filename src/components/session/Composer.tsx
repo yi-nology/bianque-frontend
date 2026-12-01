@@ -48,6 +48,7 @@ import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { policyModePlain } from '../../utils/vocab';
+import { readDraft, writeDraft } from '../../utils/composerDraft';
 import { ContextWindowRing } from './ContextWindowRing';
 import { SessionTuners } from './SessionControls';
 import { isPendingStart } from '../../utils/sessionStatus';
@@ -70,7 +71,9 @@ const SLASH_ACTION_ICON: Record<SlashAction, ReactNode> = {
   export: <DownloadOutlined />,
 };
 
-const DRAFT_KEY = (sid: string) => `bq-composer-draft:${sid}`;
+// 批E2：DRAFT_KEY/readDraft/writeDraft 抽到 utils/composerDraft 单源（sessionStore 中断
+// 回填只读判「输入框是否已有草稿」需要同一键格式；store 反向 import 组件会成环）——
+// 统一 import，函数体逐字未动，行为零变化。
 
 // 对话模式 / 执行策略的档位表（动作行选择器的数据源；文案与语义不变，只换承载形态）。
 const CONV_MODE_OPTIONS: { value: ConvMode; label: string; hint: string }[] = [
@@ -159,22 +162,6 @@ function pushHistory(sid: string | undefined, text: string): void {
   } catch {
     /* 同上，静默降级 */
   }
-}
-
-function readDraft(sid?: string): string {
-  if (!sid) return '';
-  try {
-    return localStorage.getItem(DRAFT_KEY(sid)) ?? '';
-  } catch {
-    return ''; // 隐私模式等 localStorage 不可用：功能降级不炸输入台
-  }
-}
-function writeDraft(sid: string | undefined, text: string): void {
-  if (!sid) return;
-  try {
-    if (text) localStorage.setItem(DRAFT_KEY(sid), text);
-    else localStorage.removeItem(DRAFT_KEY(sid));
-  } catch { /* 同上，静默降级 */ }
 }
 
 export function Composer(props: {

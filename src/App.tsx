@@ -1,7 +1,7 @@
 // 扁鹊控制台布局壳（ChatGPT 式）：常驻可折叠左侧栏（导航+会话历史）/ 细顶栏 / 居中内容列。
 // 业务状态全部在 store，本文件只做组装与全局副作用（深链、401 回调）。
 import { App as AntApp, Button, Layout, Skeleton, Typography } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getApproval } from './api/approvals';
 import { setUnauthorizedHandler, errMsg, isErrorCode } from './api/client';
@@ -216,6 +216,17 @@ export default function App() {
       message.error(errMsg(e, '停止失败'));
     }
   };
+
+  // 中断回填让位提示（批E2）：取消/失败终态回填时若输入框已有非空草稿，store 不覆盖
+  // 只 bump inputKeptTick——此处按值变化边沿弹「已保留你的输入」（store 不持 toast 纪律，
+  // reconnectTick 同款 tick 先例；tick 只增不减、不随会话切换重置，故用 ref 锁边沿）。
+  const inputKeptTick = useSessionStore((s) => s.inputKeptTick);
+  const keptTickRef = useRef(inputKeptTick);
+  useEffect(() => {
+    if (inputKeptTick === keptTickRef.current) return;
+    keptTickRef.current = inputKeptTick;
+    message.info('已保留你的输入');
+  }, [inputKeptTick, message]);
 
   // 会话历史栏开合（octop chat history rail：独立成第二竖栏，主侧栏「会话」项右侧的
   // ⇄ 开关控制）。初值按 octop resolveChatSidebarDefaultOpen 同款口径：显式偏好优先，

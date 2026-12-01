@@ -21,6 +21,8 @@ import { applyMetrics, emptyMetrics } from '../runtime/projections';
 import { isTerminalStatus } from '../utils/sessionStatus';
 import { markSessionRead } from '../api/sessions';
 import { sessionUsageTally } from '../utils/usage';
+import { readDraft } from '../utils/composerDraft';
+import { useComposerDraftStore } from './composerDraftStore';
 
 // 事件累积上限：超出后丢最老的（回放场景防御长会话内存膨胀）。
 const MAX_EVENTS = 1000;
@@ -98,6 +100,10 @@ interface SessionState {
   queueItems: QueueItemView[]; // 排队中输入（admitted，准入序；[0]=下一个续跑）
   queueLoading: boolean; // 排队面拉取进行中
   queueError: boolean; // 排队面拉取失败（显式降级；组件据此显示可重试面而非静默消失）
+  // 中断回填让位提示 tick（批E2）：输入框已有非空草稿时回填让位，bump 此计数驱动
+  // App 弹「已保留你的输入」提示。只增不减的全局通知计数（reconnectTick 同款先例），
+  // 不随会话切换重置——消费方按「值变化」边沿触发，与绝对值无关。
+  inputKeptTick: number;
 
   refreshSessions(): void;
   loadQueue(sid: string): Promise<void>;
@@ -115,6 +121,10 @@ interface SessionState {
   upsertApproval(a: ApprovalView): void;
   hydrateSnapshot(snap: SessionSnapshotView): void;
   applyEvent(ev: WireEvent): void;
+  // 中断回填（批E2）：取消/失败终态后把当前轮末条 user 消息经 composerDraftStore
+  // 预填通道送回输入框（seq+1 驱动既有 Composer effect，确认权在用户），返回是否
+  // 回填。触发面在 applyEvent 终态分支；守卫语义见实现处注释。
+  backfillOnInterrupt(sid: string): boolean;
   loadEarlier(): Promise<void>;
   loadEarlierAll(maxPages?: number): Promise<void>;
 }
@@ -122,6 +132,11 @@ interface SessionState {
 let refetchTimer: ReturnType<typeof setTimeout> | null = null;
 // 「加载更早」补回帧 id 集（模块级不参与渲染）：capEvents 裁剪豁免名单。
 const earlierLoadedIds = new Set<number>();
+// 中断回填已处理终态帧 id 集（批E2，模块级不参与渲染）：同一 session_finished 只进
+// 一次回填流程（含 skip 分支）——applyEvent 的 id 去重挡住窗内重放，但切会话重开
+// 事件窗重建后同帧可再入 switch，此集是幂等的第二道锁（防重复回填/重复提示）。
+// 只增不减：session_finished 每 case 生命周期至多一条，量级可忽略。
+const interruptBackfillIds = new Set<number>();
 
 export const useSessionStore = create<SessionState>((set, get) => {
   // 详情落库 + 报告联动：succeeded 且有 case_id 时拉渲染版 Markdown。
@@ -251,6 +266,47 @@ export const useSessionStore = create<SessionState>((set, get) => {
     queueItems: [],
     queueLoading: false,
     queueError: false,
+    inputKeptTick: 0,
+
+    // ── 中断回填（批E2，MCode「Esc 中断时消息回填输入框」范式）──
+    // 取消/失败终态后把当前轮末条 user 消息经 composerDraftStore 预填通道送回输入框
+    //（seq+1 驱动既有 Composer effect 并入，确认权在用户——只预填不自动发送）。
+    // 宁窄勿吞守卫链（任何一关不过即让位，返回 false）：
+    // ① 会话守卫：只处理当前选中会话（applyEvent 全帧守卫之外的双保险，防串台）；
+    // ② 尾帧判定：终态帧须是事件窗最新知识——实况中断时 session_finished 恒为尾帧；
+    // ③ 幂等记录：同一终态帧只进一次回填流程（含 skip 分支，防重复提示）；
+    // ④ 实况在场：liveWatch=false（重开终态会话/历史回放，详情先到事件后补）不回填；
+    // ⑤ 末条 user 消息存在且非空（automation 系统直发轮无输入可回）；
+    // ⑥ 输入框已有非空草稿（批次254 持久化面镜像实时输入）不覆盖——bump
+    //   inputKeptTick 由 App 弹「已保留你的输入」，返回 false。
+    // 接管轮（steered）终局在 applyEvent 分支先行短路：onTakeover 已把文本带走。
+    backfillOnInterrupt: (sid) => {
+      if (sid !== get().selectedId) return false;
+      const win = get().events;
+      const tail = win[win.length - 1];
+      if (!tail || tail.type !== 'session_finished') return false;
+      if (interruptBackfillIds.has(tail.id)) return false;
+      interruptBackfillIds.add(tail.id);
+      if (!get().liveWatch) return false;
+      let text = '';
+      for (let i = win.length - 1; i >= 0; i--) {
+        const e = win[i];
+        if (e.id >= tail.id) continue; // 终态帧及其后（若有乱序窗）不算当前轮输入
+        if (e.type !== 'user_input') continue;
+        const t = typeof e.payload?.text === 'string' ? e.payload.text : '';
+        if (t.trim() !== '') {
+          text = t;
+          break;
+        }
+      }
+      if (text === '') return false;
+      if (readDraft(sid).trim() !== '') {
+        set((s) => ({ inputKeptTick: s.inputKeptTick + 1 }));
+        return false;
+      }
+      useComposerDraftStore.getState().setDraft(text, 'interrupt');
+      return true;
+    },
 
     // ── 排队域动作（批E1）──
     // 接线既有 api/sessions 排队三端点（P2-3）；loadQueue 失败落 queueError 显式降级
@@ -609,8 +665,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
           if (ev.payload?.needs_review === true) {
             set({ needsReview: true });
           }
-          // 接管轮终局：即将回 created 开新一轮（session_created 到达时重拉），不闪 cancelled
+          // 接管轮终局：即将回 created 开新一轮（session_created 到达时重拉），不闪
+          // cancelled；也不做中断回填（批E2：onTakeover 已把文本带走，重填是重复打扰）
           if (ev.payload?.steered === true) break;
+          // 中断回填（批E2，MCode「Esc 中断时消息回填输入框」范式）：取消/失败终态把
+          // 当前轮末条 user 消息送回输入框——链路 Esc/停止 → onStop → cancelSession →
+          // 本终态事件 → backfillOnInterrupt → composerDraftStore 预填通道，各环节零新增
+          // API。succeeded 正常收尾不回填；timed_out 不在判据（宁窄勿吞，后续按需扩）。
+          // 守卫（liveWatch/尾帧/幂等/草稿让位）全在 backfillOnInterrupt 内。
+          if (ev.payload?.status === 'cancelled' || ev.payload?.status === 'failed') {
+            get().backfillOnInterrupt(ev.session_id);
+          }
           refetchDetail();
           break;
         case 'turn_ended':

@@ -6,6 +6,8 @@ import * as sessionsApi from '../api/sessions';
 import * as approvalsApi from '../api/approvals';
 import { ApiError } from '../api/client';
 import { liveReportText, useSessionStore } from './sessionStore';
+import { useComposerDraftStore } from './composerDraftStore';
+import { readDraft, writeDraft } from '../utils/composerDraft';
 import { displayUsage, sessionUsageTally } from '../utils/usage';
 import { emptyMetrics } from '../runtime/projections';
 import type { ApprovalView, QueueItemView, SessionDetailView, SessionSummaryView, SessionView } from '../types/api';
@@ -17,6 +19,8 @@ vi.mock('../api/sessions', () => ({
   listSessionQueue: vi.fn(),
   deleteQueueItem: vi.fn(),
   promoteQueueItem: vi.fn(),
+  // 终态详情回包触发已读打点（批六四八）：异步链断言面用不到，桩成静默成功防未处理拒绝
+  markSessionRead: vi.fn(async () => undefined),
 }));
 
 vi.mock('../api/reports', () => ({
@@ -665,5 +669,146 @@ describe('sessionStore 排队域（批E1）', () => {
     // store 不吞不改：queueItems 原地保留（不误删未消失的条目），不触发回刷
     expect(useSessionStore.getState().queueItems).toEqual([q1, q2]);
     expect(sessionsApi.listSessionQueue).not.toHaveBeenCalled();
+  });
+});
+
+// ── 中断回填（批E2）：取消/失败终态把当前轮末条 user 消息送回输入框 ──
+// 链路（MCode「Esc 中断时消息回填输入框」范式）：Esc/停止 → onStop → cancelSession
+// → SSE 终态事件 → applyEvent 终态分支 → backfillOnInterrupt → composerDraftStore
+// 预填通道（seq+1 驱动既有 Composer effect，确认权在用户）。守卫面：succeeded 正常
+// 终态不回填；输入框已有非空草稿不覆盖（只补「已保留你的输入」提示 tick）；同一终
+// 态帧幂等（重放不重复回填）；接管轮（steered）不回填（onTakeover 已把文本带走）；
+// 重开终态会话的回放路径（liveWatch=false）不回填。
+describe('sessionStore 中断回填（批E2）', () => {
+  // 各用例终态帧 id 错开：模块级幂等记录跨用例存活（同一文件进程内共享）
+  let finishId = 900;
+
+  // 本文件为 node 环境（无 localStorage）：中断回填的「已有草稿让位」判据走批次254
+  // 持久化面，挂最小内存桩（get/set/remove 三语义足够）——不为纯 store 断言整文件换 jsdom。
+  class MemStorage {
+    private m = new Map<string, string>();
+    getItem(k: string): string | null { return this.m.get(k) ?? null; }
+    setItem(k: string, v: string): void { this.m.set(k, v); }
+    removeItem(k: string): void { this.m.delete(k); }
+  }
+  if (typeof globalThis.localStorage === 'undefined') {
+    (globalThis as unknown as { localStorage: unknown }).localStorage = new MemStorage();
+  }
+
+  // 一轮实况：用户输入在窗 + liveWatch（实况在场）+ 终态详情回包 mock
+  function liveRound(status = 'cancelled'): void {
+    reset();
+    useSessionStore.setState({ liveWatch: true });
+    vi.mocked(sessionsApi.getSession).mockResolvedValue(detail({ status }));
+    vi.mocked(sessionsApi.listSessions).mockResolvedValue({ items: [], next_cursor: '' });
+    useSessionStore.getState().applyEvent(ev({ id: 1, type: 'user_input', payload: { text: '帮我查主机A的磁盘占用' } }));
+  }
+
+  const finishFrame = (status: string, extra: Record<string, unknown> = {}): WireEvent =>
+    ev({ id: ++finishId, type: 'session_finished', payload: { status, ...extra } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useComposerDraftStore.setState({ draft: '', seq: 0, source: null });
+    localStorage.removeItem('bq-composer-draft:s1');
+  });
+
+  it('cancelled 终态：当前轮末条 user 消息入预填通道（seq+1 驱动 Composer 预填，来源标注 interrupt）', () => {
+    liveRound();
+    const seqBefore = useComposerDraftStore.getState().seq;
+    useSessionStore.getState().applyEvent(finishFrame('cancelled'));
+    const d = useComposerDraftStore.getState();
+    expect(d.draft).toBe('帮我查主机A的磁盘占用');
+    expect(d.seq).toBe(seqBefore + 1); // seq+1：同文本连续两次也能触发 Composer 既有 effect
+    expect(d.source).toBe('interrupt');
+  });
+
+  it('failed 终态：同样回填末条 user 消息', () => {
+    liveRound('failed');
+    useSessionStore.getState().applyEvent(finishFrame('failed', { error: 'engine panic' }));
+    expect(useComposerDraftStore.getState().draft).toBe('帮我查主机A的磁盘占用');
+  });
+
+  it('backfillOnInterrupt 返回是否回填：实况中断 true；无末条 user 消息（系统直发轮）false；终态帧非窗口尾 false', () => {
+    liveRound();
+    // 终态帧手工入窗（不经 applyEvent 的幂等记录），显式调用断言布尔合同
+    useSessionStore.setState({
+      events: [...useSessionStore.getState().events, ev({ id: ++finishId, type: 'session_finished', payload: { status: 'cancelled' } })],
+    });
+    expect(useSessionStore.getState().backfillOnInterrupt('s1')).toBe(true);
+    // 空窗无 user 消息：automation 等系统直发轮不回填
+    useSessionStore.setState({
+      events: [ev({ id: ++finishId, type: 'session_finished', payload: { status: 'cancelled' } })],
+      liveWatch: true,
+    });
+    expect(useSessionStore.getState().backfillOnInterrupt('s1')).toBe(false);
+    // 终态帧不是窗口尾（后面还有新帧=历史轮次语义）：不回填
+    useSessionStore.setState({
+      events: [
+        ev({ id: 1, type: 'user_input', payload: { text: '旧输入' } }),
+        ev({ id: 2, type: 'session_finished', payload: { status: 'cancelled' } }),
+        ev({ id: 3, type: 'session_created', payload: {} }),
+      ],
+      liveWatch: true,
+    });
+    expect(useSessionStore.getState().backfillOnInterrupt('s1')).toBe(false);
+  });
+
+  it('succeeded 正常终态与轮收口 turn_ended 不回填', () => {
+    liveRound('succeeded');
+    const s = useSessionStore.getState();
+    s.applyEvent(ev({ id: 50, type: 'turn_ended', payload: { status: 'succeeded', closed_by: 'loop' } }));
+    s.applyEvent(finishFrame('succeeded'));
+    expect(useComposerDraftStore.getState().draft).toBe('');
+    expect(useComposerDraftStore.getState().seq).toBe(0);
+  });
+
+  it('输入框已有非空草稿：不覆盖（宁窄勿吞），inputKeptTick+1 驱动「已保留你的输入」提示', () => {
+    liveRound();
+    writeDraft('s1', '正在补充的故障描述');
+    const tickBefore = useSessionStore.getState().inputKeptTick;
+    useSessionStore.getState().applyEvent(finishFrame('cancelled'));
+    expect(useComposerDraftStore.getState().draft).toBe(''); // 预填通道未被占用=草稿未被覆盖
+    expect(readDraft('s1')).toBe('正在补充的故障描述'); // 持久化草稿原样保留
+    expect(useSessionStore.getState().inputKeptTick).toBe(tickBefore + 1);
+  });
+
+  it('同一终态帧幂等：applyEvent 重放同帧与直接重调 backfillOnInterrupt 均不重复回填', () => {
+    liveRound();
+    const frame = finishFrame('cancelled');
+    const s = useSessionStore.getState();
+    s.applyEvent(frame);
+    s.applyEvent(frame); // SSE 重连重放同帧（事件 id 去重挡在 switch 之前）
+    expect(useComposerDraftStore.getState().seq).toBe(1);
+    // 直接重调（模拟切会话回来后窗内终态帧仍在）：幂等记录挡重复
+    expect(useSessionStore.getState().backfillOnInterrupt('s1')).toBe(false);
+    expect(useComposerDraftStore.getState().seq).toBe(1);
+  });
+
+  it('接管轮终局（steered）不回填：onTakeover 已把文本带走', () => {
+    liveRound();
+    useSessionStore.getState().applyEvent(finishFrame('cancelled', { steered: true, continued: true }));
+    expect(useComposerDraftStore.getState().draft).toBe('');
+    expect(useComposerDraftStore.getState().seq).toBe(0);
+  });
+
+  it('重开已取消会话的回放路径不回填（liveWatch=false：终态详情先到、事件后补）', () => {
+    liveRound();
+    useSessionStore.setState({ liveWatch: false }); // hydrateSnapshot/applyDetail 终态回包即翻 false
+    useSessionStore.getState().applyEvent(finishFrame('cancelled'));
+    expect(useComposerDraftStore.getState().draft).toBe('');
+    expect(useComposerDraftStore.getState().seq).toBe(0);
+  });
+
+  it('空文本 user 消息（trim 后空）不回填；会话守卫：非选中会话不回填', () => {
+    reset();
+    useSessionStore.setState({ liveWatch: true });
+    useSessionStore.getState().applyEvent(ev({ id: 1, type: 'user_input', payload: { text: '   ' } }));
+    useSessionStore.setState({
+      events: [...useSessionStore.getState().events, ev({ id: ++finishId, type: 'session_finished', payload: { status: 'cancelled' } })],
+    });
+    expect(useSessionStore.getState().backfillOnInterrupt('s1')).toBe(false);
+    // 非选中会话（applyEvent 全帧守卫之外的双保险）
+    expect(useSessionStore.getState().backfillOnInterrupt('OTHER')).toBe(false);
   });
 });
