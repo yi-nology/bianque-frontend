@@ -6,17 +6,24 @@
 // （窗口占比）⇒ 两个面各答一问，不互相替代。octop 把二者合成一处，扁鹊保留双面
 // （运维台需要段位构成诊断），但**环的形态按 octop 逐项对齐**。
 import { Popover } from 'antd';
-import { useContextReading, ContextUsagePanel, type PressureReading } from './contextComposition';
+import {
+  useContextReading,
+  ContextUsagePanel,
+  pressureTone,
+  CONTEXT_PRESSURE_HIGH,
+  COMPACT_HINT,
+  type PressureReading,
+} from './contextComposition';
 
 const R = 13; // 环半径（octop ContextWindowRing.tsx:313）
 const C = 2 * Math.PI * R; // 周长
 const SIZE = 32; // viewBox 边长
 
-// 窗口占比三档色：与头部压力芯片同源（pressureTone 的同一判据——不允许两处各判一次）。
+// 窗口占比三档色（批F3）：档位判据与 high/warn 色值**同源自** contextComposition 的
+// pressureTone（阈值单处声明——不允许两处各判）；色值 token 化（G1 预演）。
+// 仅 calm 档与面板不同（环用品牌色，面板用次级文本色）。
 function ringTone(pct: number): string {
-  if (pct >= 0.85) return '#ff4d4f';
-  if (pct >= 0.7) return '#faad14';
-  return 'var(--fn-color-brand)';
+  return pressureTone(pct, 'var(--fn-color-brand)');
 }
 
 export function ContextWindowRing() {
@@ -28,6 +35,10 @@ export function ContextWindowRing() {
   const pct = Math.max(0, Math.min(1, pressure.pct));
   const label = `${Math.round(pct * 100)}`;
   const dashOffset = C * (1 - pct);
+  // ≥85%（阈值与面板同源单处声明）：title 主动提示 /compact——环是用户「下一步要发
+  // 消息」的位置，提示放这里语境最对（面板里同句文案见 ContextUsagePanel）。
+  const high = pct >= CONTEXT_PRESSURE_HIGH;
+  const titleTail = high ? `${COMPACT_HINT}；点击看构成` : '点击看构成';
 
   return (
     <Popover
@@ -43,7 +54,7 @@ export function ContextWindowRing() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`上下文窗口占用 ${label}%`}
-        title={`上下文窗口占用 ${label}%（点击看构成）`}
+        title={`上下文窗口占用 ${label}%（${titleTail}）`}
       >
         <svg className="context-ring-svg" viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
           <circle className="context-ring-track" cx="16" cy="16" r={R} fill="none" strokeWidth="3" />

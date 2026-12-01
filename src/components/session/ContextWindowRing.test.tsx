@@ -67,3 +67,54 @@ describe('ContextWindowRing', () => {
     expect(container.querySelector('.context-ring-label')?.textContent).toBe('100');
   });
 });
+
+// 批F3：/compact 阈值提示收口——环 title 在 ≥85%（后端高水位同源）时主动提示
+// 「接近窗口上限，建议 /compact」；环三档色全部走 --fn-* 主题变量（G1 预演），
+// 硬编码 antd hex（#ff4d4f/#faad14）不许再出现。
+describe('ContextWindowRing 阈值提示与指示色 token 化（批F3）', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ events: [] });
+  });
+  afterEach(() => cleanup());
+
+  function mountRing(pct: number) {
+    useSessionStore.setState({
+      events: [ev(1, { soul: 100, prompt: 500, tools: 3000 }, { ...PRESSURE, window_pct: pct })],
+    });
+    return render(<ContextWindowRing />);
+  }
+
+  it('≥85% 高水位：环 title 出现「接近窗口上限，建议 /compact」提示', () => {
+    const { container } = mountRing(0.9);
+    const title = container.querySelector('.context-ring')?.getAttribute('title') ?? '';
+    expect(title).toContain('接近窗口上限，建议 /compact');
+  });
+
+  it('恰好 85%（≥ 语义边界）同样提示', () => {
+    const { container } = mountRing(0.85);
+    const title = container.querySelector('.context-ring')?.getAttribute('title') ?? '';
+    expect(title).toContain('接近窗口上限，建议 /compact');
+  });
+
+  it('<85% 无提示（60% 常态不惊扰）', () => {
+    const { container } = mountRing(0.6);
+    const title = container.querySelector('.context-ring')?.getAttribute('title') ?? '';
+    expect(title).not.toContain('/compact');
+  });
+
+  it('环三档色全走 --fn-* 主题变量：≥85 红 / ≥70 橙 / 其余品牌，无硬编码 hex', () => {
+    const strokes = [0.9, 0.75, 0.6].map((pct) => {
+      const r = mountRing(pct);
+      const stroke = r.container.querySelector('.context-ring-progress')?.getAttribute('stroke') ?? '';
+      r.unmount();
+      return stroke;
+    });
+    expect(strokes[0]).toBe('var(--fn-color-danger)');
+    expect(strokes[1]).toBe('var(--fn-color-warning)');
+    expect(strokes[2]).toBe('var(--fn-color-brand)');
+    for (const s of strokes) {
+      expect(s.startsWith('var(--fn-')).toBe(true);
+      expect(s.startsWith('#')).toBe(false);
+    }
+  });
+});

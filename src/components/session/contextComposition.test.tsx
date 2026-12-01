@@ -12,7 +12,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, beforeEach } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { ContextUsagePanel, useContextReading } from './contextComposition';
+import { ContextUsagePanel, useContextReading, pressureTone, CONTEXT_PRESSURE_HIGH } from './contextComposition';
 import { useSessionStore } from '../../store/sessionStore';
 import type { WireEvent } from '../../types/domain';
 
@@ -111,5 +111,56 @@ describe('contextComposition 共享读数与面板', () => {
     );
     const text = document.body.textContent ?? '';
     expect(text).toContain('高水位');
+  });
+});
+
+// 批F3：/compact 阈值提示收口——面板在 ≥85% 时主动提示「接近窗口上限，建议 /compact」
+//（与环 title 同一句文案、同一份阈值判据，单源声明防两处各判）；
+// 压力三档色 token 化（G1 预演）——返回 var(--fn-*) 引用而非硬编码 hex。
+describe('contextComposition 阈值 compact 提示与 tone token 化（批F3）', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ events: [] });
+  });
+  afterEach(() => cleanup());
+
+  it('≥85% 面板出现「接近窗口上限，建议 /compact」提示', () => {
+    render(
+      <ContextUsagePanel
+        segs={{ prompt: 1000 }}
+        pressure={{ tokens: 120000, window: 128000, pct: 0.9, baseline: 'usage' }}
+      />,
+    );
+    expect(document.body.textContent).toContain('接近窗口上限，建议 /compact');
+  });
+
+  it('<85% 面板无 compact 提示（40% 常态不惊扰）', () => {
+    render(
+      <ContextUsagePanel
+        segs={{ prompt: 1000 }}
+        pressure={{ tokens: 4838, window: 128000, pct: 0.4, baseline: 'estimated' }}
+      />,
+    );
+    expect(document.body.textContent).not.toContain('/compact');
+  });
+
+  it('压力色 token 化：三档全返回 var(--fn-*) 主题变量引用，无硬编码 hex（G1 预演）', () => {
+    expect(pressureTone(0.9)).toBe('var(--fn-color-danger)');
+    expect(pressureTone(0.75)).toBe('var(--fn-color-warning)');
+    expect(pressureTone(0.6)).toMatch(/^var\(--/);
+    expect(pressureTone(0.6)).not.toMatch(/^#/);
+  });
+
+  it('阈值判据单源：high 档常量与后端高水位同源（0.85），面板压力色随档取 var 引用', () => {
+    expect(CONTEXT_PRESSURE_HIGH).toBe(0.85);
+    render(
+      <ContextUsagePanel
+        segs={{ prompt: 1000 }}
+        pressure={{ tokens: 120000, window: 128000, pct: 0.94, baseline: 'usage' }}
+      />,
+    );
+    const tone = Array.from(document.querySelectorAll('.context-usage-pressure span')).map(
+      (s) => (s as HTMLElement).style.color,
+    );
+    expect(tone.some((c) => c.startsWith('var(--fn-'))).toBe(true);
   });
 });

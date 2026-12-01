@@ -3143,6 +3143,14 @@ details[open] .round-report-preview {
   margin-top: 2px;
 }
 
+/* 批F3：≥85% 高水位的 /compact 主动提示（环 title 同一句文案，措辞单源
+   contextComposition COMPACT_HINT）；色随 danger token（明暗各一套）。 */
+.context-usage-compact-hint {
+  color: var(--fn-color-danger);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
 /* ── 会话历史栏（octop chat history rail：主侧栏右侧的第二竖栏）──
    octop 宽 248px（chatSidebar.partial.less:11-13），挂在 MainLayout 主侧栏右侧；
    扁鹊把它从主侧栏「搬」到会话视图旁边 ⇒ 会话页是「导航栏 | 历史栏 | 对话区」三列，

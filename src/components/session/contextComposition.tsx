@@ -109,11 +109,24 @@ export function useContextReading(): { segs: Record<string, number>; pressure: P
   return latestComposition(events);
 }
 
-// pressureTone 窗口占比三档色：≥85%（后端高水位同源）红、≥70% 橙、其余次级文本色。
-function pressureTone(pct: number): string {
-  if (pct >= 0.85) return '#ff4d4f';
-  if (pct >= 0.7) return '#faad14';
-  return 'var(--text-secondary)';
+// ── 窗口压力阈值与三档色（批F3 单源声明）────────────────────────────────
+// 阈值判据**只此一处**：环 stroke、环 title 提示、面板「高水位」标签、面板 compact
+// 提示四处共用同一判据——此前 ringTone 与 pressureTone 各判一次、面板内联再判一次
+//（三处各判 = 漂移温床）。85% 与后端高水位同源；70% 为预告档。
+export const CONTEXT_PRESSURE_HIGH = 0.85;
+export const CONTEXT_PRESSURE_WARN = 0.7;
+
+// ≥85% 的主动提示文案：环 title 与面板共用同一句（措辞也单源，防两处各写）。
+export const COMPACT_HINT = '接近窗口上限，建议 /compact';
+
+// pressureTone 窗口占比三档色（批F3 token 化，G1 预演）：≥85% danger 红、≥70%
+// warning 橙、其余 calm 档（面板=次级文本色；环传品牌色）。色值下沉 --fn-* 主题
+// 变量（octop-tokens.css 明暗各一套），与段位色 --ctx-c* 同一纪律——此前是硬编码
+// antd 亮色 hex（#ff4d4f/#faad14），暗色界面刺眼且换肤不随。
+export function pressureTone(pct: number, calm = 'var(--text-secondary)'): string {
+  if (pct >= CONTEXT_PRESSURE_HIGH) return 'var(--fn-color-danger)';
+  if (pct >= CONTEXT_PRESSURE_WARN) return 'var(--fn-color-warning)';
+  return calm;
 }
 
 // 上下文构成明细面板（输入台窗口环**唯一**的面板——同源渲染，避免两处措辞漂移）。
@@ -151,8 +164,11 @@ export function ContextUsagePanel(props: {
             请求压力 ≈{pressure.tokens.toLocaleString()} tokens / 窗口 {pressure.window.toLocaleString()}
           </span>
           <span style={{ color: pressureTone(pressure.pct), marginLeft: 8 }}>
-            （{(pressure.pct * 100).toFixed(0)}%{pressure.pct >= 0.85 ? ' · 高水位' : ''}）
+            （{(pressure.pct * 100).toFixed(0)}%{pressure.pct >= CONTEXT_PRESSURE_HIGH ? ' · 高水位' : ''}）
           </span>
+          {pressure.pct >= CONTEXT_PRESSURE_HIGH && (
+            <div className="context-usage-compact-hint">{COMPACT_HINT}</div>
+          )}
           <div className="context-usage-baseline">
             基线：{pressure.baseline === 'usage' ? 'provider 真值锚定（上次调用实际用量）' : '启发式估算（装配段字符折算）'}
           </div>
