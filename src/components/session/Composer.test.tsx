@@ -44,6 +44,28 @@ vi.mock('../../api/experts', () => ({
   ], groups: [], all_skills: [] })),
 }));
 
+// 批D2：@ 面板扩五类资源——四源 mock（专家已在上面）。jsdom 无 fetch，不 mock 会
+// 打真网络；这里给最小种子让 chip 注入链路有实弹可打。
+vi.mock('../../api/hosts', () => ({
+  suggestHosts: vi.fn(() => Promise.resolve({
+    hosts: [{ host: 'node-1', source: 'session', last_used: 0 }],
+    clusters: ['prod-cluster'],
+  })),
+}));
+vi.mock('../../api/chains', () => ({
+  listChains: vi.fn(() => Promise.resolve({ chains: [
+    { id: 'c1', slug: 'disk-full', name: '磁盘满排查', description: '', spec_yaml: '', enabled: true, node_count: 0, created_by: '', created_at: '', updated_at: '', team_id: '' },
+  ] })),
+}));
+vi.mock('../../api/knowledge', () => ({
+  listKnowledgeDocs: vi.fn(() => Promise.resolve({ total: 1, docs: [
+    { name: 'runbook-disk.md', path: 'runbook-disk.md', source: 'manual', title: '磁盘处置手册', group: '', size_bytes: 0, updated_at: 0, team_slug: '', pack: '' },
+  ] })),
+}));
+vi.mock('../../api/automations', () => ({
+  listAutomations: vi.fn(() => Promise.resolve({ automations: [] })),
+}));
+
 vi.mock('../../api/files', () => ({
   uploadFile: vi.fn(),
   downloadFile: vi.fn(),
@@ -173,7 +195,7 @@ describe('Composer @专家提及（批次二百五十五）', () => {
     const { r } = mount();
     fireEvent.change(box(r), { target: { value: '@io' } });
     await waitFor(() => expect(useAssetScopeStore.getState().surface).not.toBeNull());
-    expect(screen.queryByRole('listbox', { name: '钉扎专家候选' })).toBeNull();
+    expect(screen.queryByRole('listbox', { name: '资源候选' })).toBeNull();
   });
 
   it('可用专家仍出现在 @ 候选', async () => {
@@ -193,6 +215,27 @@ describe('Composer @专家提及（批次二百五十五）', () => {
     const { r } = mount();
     fireEvent.change(box(r), { target: { value: '@io' } });
     expect(await screen.findByRole('option', { name: /io-analysis/ })).toBeTruthy();
+  });
+});
+
+describe('Composer @ 资源 chip 注入（批D2）', () => {
+  it('@磁盘 点故障链候选：剥 @query 插 [@chain:slug] 纯文本，不发消息', async () => {
+    const { r, onSubmit } = mount();
+    fireEvent.change(box(r), { target: { value: '排查 @磁盘' } });
+    const opt = await screen.findByRole('option', { name: /disk-full/ });
+    fireEvent.click(opt);
+    expect(box(r).value).toBe('排查 [@chain:disk-full]');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(sessionsApi.setSessionPinned).not.toHaveBeenCalled(); // 资源组不触发钉扎
+  });
+
+  it('键盘 Enter 注入当前资源候选（@nod 首中主机 node-1）', async () => {
+    const { r, onSubmit } = mount();
+    fireEvent.change(box(r), { target: { value: '@nod' } });
+    expect(await screen.findByRole('listbox', { name: '资源候选' })).toBeTruthy();
+    fireEvent.keyDown(box(r), { key: 'Enter' });
+    await waitFor(() => expect(box(r).value).toBe('[@host:node-1]'));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
@@ -224,7 +267,7 @@ describe('Composer 候选键盘导航（批次623）', () => {
   it('@ 面板：Enter 选中当前候选=钉扎并剥 token，不发消息', async () => {
     const { r, onSubmit } = mount();
     fireEvent.change(box(r), { target: { value: '@io' } });
-    expect(await screen.findByRole('listbox', { name: '钉扎专家候选' })).toBeTruthy();
+    expect(await screen.findByRole('listbox', { name: '资源候选' })).toBeTruthy();
     fireEvent.keyDown(box(r), { key: 'Enter' });
     await waitFor(() => expect(sessionsApi.setSessionPinned).toHaveBeenCalledWith('s1', 'specialists/io-analysis'));
     expect(onSubmit).not.toHaveBeenCalled();

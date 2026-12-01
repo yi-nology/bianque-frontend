@@ -18,6 +18,10 @@
 // （/compact /model /expert /policy /share /fork /rename /export，全部走既有封装零新增
 // 端点），/帮助 与 /help 别名并轨；面板按 kind 分组渲染（模式与策略在上、会话动作居中、
 // 帮助收尾），运行中 /compact 灰显拦截（后端 running 拒绝是既有闸，前端只做提示前置）。
+// 批D2：@ 弹层从单组专家升级为六组资源 listbox（专家=钉扎语义原样 + 主机/集群/故障链/
+// 知识/自动化=插入 [@type:name] 纯文本标记，spec §3.2 明文形态，发送面零转换、不校验
+// 资源存在性）；数据组装/分组过滤/标记注入在 ./atResources 单源（惰性加载+缓存+失败
+// 静默降级），chip 视觉走 .composer-at-chip token 样式（禁硬编码色，对齐 G1 纪律）。
 import {
   ApartmentOutlined, BranchesOutlined, CompressOutlined, DeleteOutlined, DownloadOutlined, EditOutlined,
   ForkOutlined, PauseCircleOutlined, PaperClipOutlined, RobotOutlined, SafetyCertificateOutlined, ShareAltOutlined,
@@ -35,6 +39,7 @@ import { uploadFile, type UploadFileView } from '../../api/files';
 import { getCaseReport } from '../../api/reports';
 import { copyText } from '../../utils/clipboard';
 import { errMsg } from '../../api/client';
+import { buildAtGroups, ensureAtResources, injectAtToken, type AtRef } from './atResources';
 import {
   SLASH_COMMANDS, matchSlash, resolveExact, slashArg, slashGroupLabel, sortForPanel,
   type SlashAction, type SlashCmdDef,
@@ -255,41 +260,38 @@ export function Composer(props: {
     writeDraft(sessionID, text);
   };
 
-  // @专家提及（批次二百五十五，spec dialog-zcode-alignment §5 拆批——ZCode @ 文件
-  // 隐喻换成专家隐喻）：词首 @ 触发候选弹层（名册过滤 ≤8），选中=运行中钉扎
-  // （SetSessionPinned 服务端复用创建面校验缝），并从输入剥掉 @token——钉扎是会话
-  // 属性不是消息内容；解钉走 /解钉 命令或再 @ 选他队专家。
-  const [experts, setExperts] = useState<ExpertView[] | null>(null);
+  // @ 资源引用（批次二百五十五专家钉扎 + 批D2 扩五类资源分组）：词首 @ 触发分组
+  // 候选弹层——专家=钉扎语义原样（SetSessionPinned 服务端复用创建面校验缝，输入剥掉
+  // @token：钉扎是会话属性不是消息内容，解钉走 /解钉 或再 @ 选他队专家）；其余五组
+  // （主机/集群/故障链/知识/自动化）=剥 @query 插入 [@type:name] 纯文本标记（spec
+  // §3.2 明文形态，发送面零转换、发送前不校验资源存在性——后端注入语义挂账）。
+  // 候选数据/分组过滤/标记注入在 ./atResources 单源（惰性加载+缓存+失败静默降级）；
+  // 这里只补面板 UI（分组 listbox + 键盘导航 + 分派）。
+  const [experts, setExperts] = useState<ExpertView[] | null>(null); // /expert 动作弹层数据源（openExpertPicker 惰性取，与 @ 面板无关）
   const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(value);
   const atActive = !!atMatch;
   const atQuery = atMatch ? atMatch[1] : '';
-  const atCandidates = useMemo(() => {
-    if (!atMatch || !experts) return [];
-    const q = atMatch[1].toLowerCase();
-    return experts
-      .filter((e) => e.enabled)
-      // 可用面过滤（批 680）：只展示 effective_enabled；可用面未加载（null）不拦，
-      // 服务端绑定校验仍是最终闸（避免拖慢输入台）。
-      .filter((e) => {
-        const it = itemOfScope('experts', e.slug);
-        return !it || it.effective_enabled;
-      })
-      .filter((e) => !q || e.slug.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))
-      .slice(0, 8);
-  }, [atMatch, experts, itemOfScope]);
-  const atOpen = !!atMatch && atCandidates.length > 0 && !atSuppressed;
-  const atCur = Math.min(atIdx, Math.max(atCandidates.length - 1, 0));
+  // 数据惰性加载（批D2）：首次 @ 五源并行取一次进模块缓存；atLoaded 计数把「加载
+  // 完成」折进渲染依赖（模块缓存非响应式），scopeSurface 同理（专家可用面过滤在
+  // atResources 内读 store 快照）。
+  const [atLoaded, setAtLoaded] = useState(0);
+  useEffect(() => {
+    if (!atActive) return;
+    void ensureAtResources()
+      .catch(() => undefined) // 降级在模块内收口（失败源=空清单）：这里只兜 promise
+      .then(() => setAtLoaded((n) => n + 1));
+  }, [atActive]);
+  const atGroups = useMemo(
+    () => (atActive ? buildAtGroups(atQuery) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [atActive, atQuery, atLoaded, scopeSurface],
+  );
+  const atFlat = useMemo(() => atGroups.flatMap((g) => g.items), [atGroups]);
+  const atOpen = atActive && atFlat.length > 0 && !atSuppressed;
+  const atCur = Math.min(atIdx, Math.max(atFlat.length - 1, 0));
   useEffect(() => {
     setAtIdx(0);
   }, [atQuery]);
-  useEffect(() => {
-    if (atMatch && experts === null) {
-      listExperts()
-        .then((r) => setExperts(r.experts ?? []))
-        .catch(() => setExperts([])); // 名册不可得=功能静默降级（不炸输入台）
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!atMatch, experts === null]);
   // 可用面懒加载（批 680）：首次 @ 时取一次，之后 store 缓存；失败静默（过滤降级）。
   useEffect(() => {
     if (atActive && scopeSurface === null) void loadScope();
@@ -304,6 +306,17 @@ export function Composer(props: {
     } catch (e) {
       message.error(errMsg(e, '钉扎失败'));
     }
+  };
+  // 面板分派（批D2）：专家=钉扎原样（批次255）；其余=injectAtToken 剥 @query 插
+  // [@type:name] 纯文本标记（不安全名/非弹层态原文返回，宁窄勿吞）。
+  const pickAtRef = (ref: AtRef) => {
+    if (ref.type === 'expert') {
+      void pickExpert(ref.name);
+      return;
+    }
+    const next = injectAtToken(valueRef.current, ref);
+    setValue(next);
+    writeDraft(sessionID, next);
   };
   const doUnpin = () => {
     if (!sessionID) return;
@@ -714,13 +727,14 @@ export function Composer(props: {
           if (atOpen) {
             if (key === 'ArrowDown' || key === 'ArrowUp') {
               stop();
-              setAtIdx((i) => (key === 'ArrowDown' ? Math.min(i + 1, atCandidates.length - 1) : Math.max(i - 1, 0)));
+              setAtIdx((i) => (key === 'ArrowDown' ? Math.min(i + 1, atFlat.length - 1) : Math.max(i - 1, 0)));
               return;
             }
             if (key === 'Enter') {
               stop();
               guardSubmit();
-              void pickExpert(atCandidates[atCur].slug);
+              const picked = atFlat[atCur];
+              if (picked) pickAtRef(picked);
               return;
             }
             if (key === 'Escape') {
@@ -845,31 +859,40 @@ export function Composer(props: {
             )}
             {atOpen && (
               <div
+                className="composer-at-menu"
                 role="listbox"
-                aria-label="钉扎专家候选"
-                aria-activedescendant={atOpen ? `composer-at-opt-${atCur}` : undefined}
-                style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 2 }}
+                aria-label="资源候选"
+                aria-activedescendant={`composer-at-opt-${atCur}`}
               >
-                {atCandidates.map((e, i) => (
-                  <div
-                    key={e.slug}
-                    id={`composer-at-opt-${i}`}
-                    role="option"
-                    aria-selected={i === atCur}
-                    onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => void pickExpert(e.slug)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12,
-                      background: i === atCur ? 'rgba(22,119,255,0.10)' : undefined,
-                    }}
-                  >
-                    <Tag className="mono" color="geekblue" style={{ marginInlineEnd: 0 }}>{e.slug}</Tag>
-                    <span>{e.name}</span>
-                    {e.pack && e.pack !== '_shared' && (
-                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>{e.pack}</Typography.Text>
-                    )}
-                  </div>
-                ))}
+                {/* 分组渲染（批D2，批D1 slash 面板同配方）：组头不占 option 位，
+                    option 下标对齐 atFlat（键盘导航序=视觉分组序，组序在 atResources）。 */}
+                {atGroups.map((g, gi) => {
+                  const offset = atGroups.slice(0, gi).reduce((n, x) => n + x.items.length, 0);
+                  return (
+                    <Fragment key={g.type}>
+                      <div className="composer-at-group" role="presentation">{g.label}</div>
+                      {g.items.map((r, i) => {
+                        const idx = offset + i;
+                        return (
+                          <div
+                            key={`${g.type}:${r.name}`}
+                            id={`composer-at-opt-${idx}`}
+                            role="option"
+                            aria-selected={idx === atCur}
+                            className={`composer-at-opt${idx === atCur ? ' active' : ''}`}
+                            onMouseDown={(ev) => ev.preventDefault()}
+                            onClick={() => pickAtRef(r)}
+                          >
+                            <span className="composer-at-chip mono">@{g.type}</span>
+                            <span className="composer-at-opt-name">{r.name}</span>
+                            <span className="composer-at-opt-label">{r.label}</span>
+                            {r.hint && <span className="composer-at-opt-hint">{r.hint}</span>}
+                          </div>
+                        );
+                      })}
+                    </Fragment>
+                  );
+                })}
               </div>
             )}
             {slashOpen && (

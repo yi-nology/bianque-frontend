@@ -1492,6 +1492,80 @@ html[data-theme='dark'] .chat-assistant-text {
   font-size: 11px;
   color: var(--fn-text-tertiary);
 }
+
+/* @ 资源引用面板（批D2）：六组资源候选（专家/主机/集群/故障链/知识/自动化）。
+   高度封顶内部滚动——六组各 ≤8 项直铺会把输入卡撑爆；颜色全部走 token（G1 纪律，
+   禁硬编码色）。 */
+.composer-at-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px 6px;
+}
+
+.composer-at-group {
+  padding: 4px 8px 1px;
+  font-size: 11px;
+  color: var(--fn-text-tertiary);
+  user-select: none;
+}
+
+.composer-at-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--fn-radius-md);
+  cursor: pointer;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.composer-at-opt.active {
+  background: var(--fn-color-brand-bg);
+}
+
+.composer-at-opt-name {
+  color: var(--fn-text-primary);
+  font-family: var(--fn-font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-at-opt-label {
+  color: var(--fn-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-at-opt-hint {
+  margin-left: auto;
+  color: var(--fn-text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 类型 chip（批D2）：面板行首的类型徽标（@host/@chain/…），即 [@type:name] 标记的
+   视觉预演——标记本体以纯文本进输入框（spec §3.2），chip 只负责候选面的可扫读性。 */
+.composer-at-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--fn-radius-sm);
+  background: var(--fn-color-brand-bg);
+  color: var(--fn-color-brand);
+  border: 1px solid color-mix(in srgb, var(--fn-color-brand) 25%, transparent);
+  font-size: 11px;
+  font-family: var(--fn-font-mono);
+  line-height: 18px;
+  white-space: nowrap;
+}
 /* 发送钮：38px/12 圆角/纯品牌色平涂（去渐变去放大：AI 产品的招牌动效，工具台不需要） */
 .ant-sender-actions-btn.ant-btn {
   width: 38px;
