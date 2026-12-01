@@ -173,8 +173,21 @@ export interface PendingTargetOption {
   hint?: string;
 }
 
+// ListSessionsReq 会话列表 keyset 分页请求（批B1；响应形状破坏性变更
+// {sessions}→{items, next_cursor}，前端 B3 同窗适配）。
+export interface ListSessionsReq {
+  // keyset 游标 base64url(rfc3339nano|id)；空=首页
+  cursor?: string;
+  // 缺省 50，上限 200
+  limit?: number;
+  // 团队切片（下沉 SQL，见 B2）
+  team?: string;
+}
+
 export interface ListSessionsView {
-  sessions: SessionSummaryView[];
+  items: SessionSummaryView[];
+  // 空串=已尽
+  next_cursor: string;
 }
 
 // ── 会话 ──
