@@ -45,6 +45,14 @@ const TODOS = [
   { content: '给出结论', status: 'pending' },
 ];
 
+// 部分放行 fixture（批F2 fix I-2）：plan_report 带 ≥2 步（looksLikeReport 需
+// conclusion/summary/agent_name 之一）；步骤带模型自带序号前缀，Picker 内剥显。
+const PLAN_REPORT = JSON.stringify({
+  agent_name: 'change-control',
+  conclusion: '需要滚动重启 api 服务修复内存泄漏',
+  recommendation: { action: '执行处置', steps: ['1. 采集内存证据', '2. 滚动重启 api 服务'], requires_execution: true },
+});
+
 function todoEv(id: number, todos: unknown[]): WireEvent {
   return { id, type: 'todo_updated', payload: { agent: 'a', todos, done: 0, total: todos.length } } as unknown as WireEvent;
 }
@@ -64,7 +72,8 @@ function pickOption(label: string) {
 }
 
 beforeEach(() => {
-  useSessionStore.setState({ events: [], session: null });
+  // 缺省宿主=同会话（session_id 对齐 base）：清单投影归属闸（fix I-1）放行
+  useSessionStore.setState({ events: [], session: { session_id: 's1' } as never });
 });
 
 afterEach(() => {
@@ -105,6 +114,85 @@ describe('PlanApprovalCard 清单投影（批F2）', () => {
     );
     expect(screen.queryByText('执行清单')).toBeNull();
     expect(screen.getByRole('button', { name: '批准并执行' })).toBeTruthy();
+  });
+});
+
+describe('PlanApprovalCard 会话归属闸（批F2 fix I-1）', () => {
+  it('他会话 plan 单不投影本会话 todo 窗口（审批中心同 SPA 路由不误标他会话进度）', () => {
+    // store 事件窗/会话=当前打开的 s-other；审批单属 s1 ⇒ 清单不渲染、决策面不受影响
+    useSessionStore.setState({ events: [todoEv(1, TODOS)], session: { session_id: 's-other' } as never });
+    render(
+      <AntApp>
+        <PlanApprovalCard approval={base as ApprovalView} />
+      </AntApp>,
+    );
+    expect(screen.queryByText('执行清单')).toBeNull();
+    expect(screen.queryByText('采集内存证据')).toBeNull();
+    expect(screen.getByRole('button', { name: '批准并执行' })).toBeTruthy();
+  });
+});
+
+describe('PlanApprovalCard 部分放行子集（批F2 fix I-2）', () => {
+  it('≥2 步渲染子集勾选；勾第 1 步点「批准并执行」⇒ approved_steps=[1] + execute=true', async () => {
+    vi.mocked(approvalsApi.decide).mockResolvedValueOnce({ status: 'approved' });
+    vi.mocked(approvalsApi.getApproval).mockResolvedValueOnce({ ...base, plan_report: PLAN_REPORT, status: 'approved', decided_by: 'zhang', decided_at: new Date().toISOString() } as never);
+    const { container } = render(
+      <AntApp>
+        <PlanApprovalCard approval={{ ...base, plan_report: PLAN_REPORT } as ApprovalView} />
+      </AntApp>,
+    );
+    // 子集区在场（PartialStepsPicker 单源：全选/清空钮 + 2 勾选框，序号前缀剥显）
+    expect(screen.getByText(/部分放行（可选）/)).toBeTruthy();
+    expect(container.querySelectorAll('input[type=checkbox]')).toHaveLength(2);
+    expect(container.textContent).toContain('滚动重启 api 服务');
+    fireEvent.click(container.querySelectorAll('input[type=checkbox]')[0]);
+    expect(screen.getByText(/部分放行模式：将只执行第 1 步/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '批准并执行' }));
+    await waitFor(() =>
+      expect(approvalsApi.decide).toHaveBeenCalledWith('ap-f2-1', 'approved', '', '', '', [1], undefined, true),
+    );
+  });
+
+  it('全选=全量放行归一：approved_steps 不上报（undefined）', async () => {
+    vi.mocked(approvalsApi.decide).mockResolvedValueOnce({ status: 'approved' });
+    vi.mocked(approvalsApi.getApproval).mockResolvedValueOnce({ ...base, plan_report: PLAN_REPORT, status: 'approved', decided_by: 'zhang', decided_at: new Date().toISOString() } as never);
+    render(
+      <AntApp>
+        <PlanApprovalCard approval={{ ...base, plan_report: PLAN_REPORT } as ApprovalView} />
+      </AntApp>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '全选' }));
+    expect(screen.getByText(/已全选：等同批准全部步骤（全量放行，不按子集上报）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '批准并执行' }));
+    await waitFor(() =>
+      expect(approvalsApi.decide).toHaveBeenCalledWith('ap-f2-1', 'approved', '', '', '', undefined, undefined, true),
+    );
+  });
+
+  it('L4 两击子集门控（C5 单源语义）：首击不带子集防旧子集永驻，二击子集随单落库；两击均带 execute=true', async () => {
+    const l4Plan = { ...base, risk_level: 4, plan_report: PLAN_REPORT };
+    vi.mocked(approvalsApi.decide).mockResolvedValue({ status: 'pending' });
+    vi.mocked(approvalsApi.getApproval)
+      .mockResolvedValueOnce({ ...l4Plan, l4_first_at: new Date().toISOString() } as never)
+      .mockResolvedValueOnce({ ...l4Plan, status: 'approved', l4_first_at: new Date().toISOString(), decided_by: 'zhang', decided_at: new Date().toISOString() } as never);
+    const { container } = render(
+      <AntApp>
+        <HostReplay initial={l4Plan as ApprovalView} />
+      </AntApp>,
+    );
+    fireEvent.change(screen.getByPlaceholderText('确认执行 plan'), { target: { value: '确认执行 plan' } });
+    fireEvent.click(container.querySelectorAll('input[type=checkbox]')[0]);
+    fireEvent.click(screen.getByRole('button', { name: '批准并执行（第一次）' }));
+    // 首击：execute 带而子集不带（stepsToSubmit L4 门控，首击落库会被二击全选改选覆盖出缝隙）
+    await waitFor(() =>
+      expect(approvalsApi.decide).toHaveBeenNthCalledWith(1, 'ap-f2-1', 'approved', '确认执行 plan', '', '', undefined, undefined, true),
+    );
+    await waitFor(() => expect(document.querySelector('.ant-btn-loading')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /批准并执行（第二次·需短语）$/ }));
+    // 二击：子集随单落库 + execute（引擎按子集执行、其余 SKIPPED）
+    await waitFor(() =>
+      expect(approvalsApi.decide).toHaveBeenNthCalledWith(2, 'ap-f2-1', 'approved', '确认执行 plan', '', '', [1], undefined, true),
+    );
   });
 });
 

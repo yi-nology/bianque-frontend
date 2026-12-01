@@ -1,44 +1,60 @@
 // 计划卡（批F2）：request_type=plan 审批单分族卡面（QuestionCard 同款分族纪律）。
-// 清单=事件窗最新 todo_updated 投影（TodoProgressPanel latestTodos/TodoRows 单源
-// 复用，三态同词表：done 划线/in_progress 高亮/pending 空心；无清单——跨会话审批
-// 中心/事件窗无帧——诚实不渲染，不造假清单）。三钮决策替代操作类双钮：
-// 「批准并执行」approved+execute=true（引擎 ExecuteAndVerify）、「仅认可方案」
-// approved+execute=false（FinalizePlanOnly）、「拒绝修订」rejected 不带 execute
-// （备注随决策记录，后端作为修订指令回专家一轮）。F1 评审 I-1 两击合同（后端
-// TestPlanDecideExecuteL4TwoStrikeContract 成对钉死）：L4 plan 单两个批准向按钮
-// 两击均携带各自 execute 值——第二击不带=意图丢弃、引擎回落 plan-only；首击受理
-// 后短语保留供二击。403 委派通道走 isErrorCode 机器码分派（批A4/批C6 同口径，
+// 清单=同会话事件窗最新 todo_updated 投影（fix I-1 会话归属闸：跨会话单不误标他会话
+// 进度；TodoProgressPanel latestTodos/TodoRows 单源复用，三态同词表；无清单诚实不
+// 渲染）。三钮决策替代操作类双钮：「批准并执行」approved+execute=true（引擎
+// ExecuteAndVerify）、「仅认可方案」approved+execute=false（FinalizePlanOnly）、
+// 「拒绝修订」rejected 不带 execute（备注随决策记录，后端作为修订指令回专家一轮）。
+// 部分放行子集（fix I-2）：plan 档引擎读审批行 approved_steps 跳过未选步骤，子集
+// 交互与操作卡同源（PartialStepsPicker + stepsToSubmit 归一）。F1 评审 I-1 两击合同
+//（后端 TestPlanDecideExecuteL4TwoStrikeContract 成对钉死）：L4 plan 单两个批准向
+// 按钮两击均携带各自 execute 值——第二击不带=意图丢弃、引擎回落 plan-only；首击
+// 受理后短语保留供二击。403 委派通道走 isErrorCode 机器码分派（批A4/批C6 同口径，
 // L4 永不展开）；决策成功回读 getApproval 回写 store（刷新失败不误报，批C6 P2 纪律）。
 import { App as AntApp, Badge, Button, Card, Collapse, Input, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { CheckCircleFilled, CaretRightFilled, DesktopOutlined } from '@ant-design/icons';
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import * as approvalsApi from '../../api/approvals';
 import { errMsg, isErrorCode } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
 import type { ApprovalView } from '../../types/api';
 import { latestTodos, TodoRows } from '../session/TodoProgressPanel';
 import { PlanReportView } from './PlanReportView';
+import { PartialStepsPicker } from './PartialStepsPicker';
 import { RiskTag } from '../shared/RiskTag';
 import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
 import { requestTypePlain } from '../../utils/vocab';
 import { fmtDateTime } from '../../utils/datetime';
 import { useNow } from '../../hooks/useNow';
+import { parsePlanReport } from '../../utils/planReport';
+import { parseApprovedSteps, stepsToSubmit } from '../../utils/approvedSteps';
 
 export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, onDecided, readonly = false }: { approval: ApprovalView; onDecided?: (fresh: ApprovalView) => void; readonly?: boolean }) {
   const { message } = AntApp.useApp();
   const upsertApproval = useSessionStore((s) => s.upsertApproval);
   const events = useSessionStore((s) => s.events);
-  const sessionHost = useSessionStore((s) => s.session?.host || '');
-  const todos = latestTodos(events);
+  const session = useSessionStore((s) => s.session);
+  const sessionHost = session?.host || '';
   const [phrase, setPhrase] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const l4 = a.risk_level >= 4;
   const pending = a.status === 'pending';
+  // 部分放行（批736，批F2 fix I-2 加回）：plan 档引擎 ExecuteAndVerify 照常读审批行
+  // approved_steps（plan.go Skip=approvedStepFilter）——勾选子集=按子集执行+其余 SKIPPED。
+  // ≥2 步才显示（单步勾选无意义）；解析失败/无步骤=区域隐藏。
+  const planSteps = useMemo(() => parsePlanReport(a.plan_report)?.recommendation?.steps ?? [], [a.plan_report]);
+  const [selectedSteps, setSelectedSteps] = useState<number[]>([]);
   // 委派（批C6 同口径）：无权决策（APPROVAL_FORBIDDEN）且服务端判定可委派时展开的
   // 内联转交区；L4 永不展开（与 ApprovalCard 同域收紧，误发也不渲染）。
   const [delegateCandidates, setDelegateCandidates] = useState<string[] | null>(null);
   const [delegateTo, setDelegateTo] = useState('');
+  // 执行清单投影（批F2 fix I-1 会话归属闸）：事件窗是「当前打开会话」的窗口——审批
+  // 中心同 SPA 路由下展开他会话 plan 单时，本会话 todo 不是本单清单，误标即造假。
+  // 仅同会话单投影；他会话单诚实不渲染（方案本体在「方案详情」折叠，不缺决策依据）。
+  const todos = a.session_id && a.session_id === session?.session_id ? latestTodos(events) : null;
+  // 已决回显（批C5）：approved_steps 非空=当时按部分放行决策 ⇒ 青色 Tag 明示实际放行范围
+  //（空=全量放行，不渲染；pending 单后端恒空）
+  const decidedSteps = parseApprovedSteps(a.approved_steps);
   const now = useNow(pending && !!a.expires_at);
   const remainSec = pending && a.expires_at
     ? Math.max(0, Math.floor((new Date(a.expires_at).getTime() - now) / 1000))
@@ -48,10 +64,20 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
   //（后端 deny 方向恒受理、静默忽略，不落意图帧）。scope 恒空——计划卡不授会话
   // 免确认档（计划档存在的意义就是逐单人工闸，且系统代批路径 DecideSystem 不落
   // execute 意图帧，授予会静默退化 plan-only，见 F1 报告 Concern 1）。
+  // 步骤子集走 C5 单源归一（stepsToSubmit，批F2 fix I-2）：全选/全不勾=undefined
+  //（全量放行）；L4 首击不带子集（防旧子集永驻缝隙，util 注释为单源依据）、二击
+  // 改选才落库——与非 L4 单击即终局同源同语义，plan 档无需专用门控变体。
   const act = async (decision: 'approved' | 'rejected', execute?: boolean) => {
     setBusy(true);
     try {
-      await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), '', undefined, undefined, execute);
+      const steps = stepsToSubmit({
+        decision,
+        l4,
+        l4FirstAt: a.l4_first_at,
+        selected: selectedSteps,
+        total: planSteps.length,
+      });
+      await approvalsApi.decide(a.approval_id, decision, phrase, note.trim(), '', steps, undefined, execute);
       let fresh: ApprovalView;
       try {
         fresh = await approvalsApi.getApproval(a.approval_id);
@@ -68,6 +94,7 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
       } else {
         setPhrase('');
         setNote('');
+        setSelectedSteps([]);
         message.success(
           decision === 'rejected' ? '已驳回' : execute ? '已批准并请求执行' : '已认可方案（不执行）',
         );
@@ -155,6 +182,11 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
               已转交 {a.delegated_to} 待其决策
             </Tag>
           )}
+          {!pending && decidedSteps.length > 0 && (
+            <Tag color="cyan" style={{ marginRight: 0 }}>
+              部分放行：第 {decidedSteps.join('、')} 步
+            </Tag>
+          )}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             <Typography.Text copyable={{ tooltips: ['复制审批单号', '已复制'] }} className="mono">
               {a.approval_id}
@@ -169,8 +201,8 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
             )}
           </Typography.Text>
         </Space>
-        {/* 执行清单投影：事件窗最新 todo_updated（latestTodos/TodoRows 单源）。审批中心的
-            跨会话单无事件窗在场时诚实隐藏，不渲染空壳。 */}
+        {/* 执行清单投影：同会话单取事件窗最新 todo_updated（latestTodos/TodoRows 单源，
+            归属闸见上）；跨会话单/无帧时诚实隐藏，不渲染空壳不误标他会话进度。 */}
         {todos && todos.length > 0 && (
           <div
             style={{
@@ -205,6 +237,11 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
               onChange={(e) => setNote(e.target.value)}
               autoSize={{ minRows: 1, maxRows: 3 }}
             />
+            {planSteps.length >= 2 && (
+              // 批F2 fix I-2：部分放行子集与操作卡同交互（PartialStepsPicker 单源）——
+              // plan 档引擎按审批行 approved_steps 跳过未选步骤（plan.go Skip 过滤）
+              <PartialStepsPicker steps={planSteps} selected={selectedSteps} onChange={setSelectedSteps} />
+            )}
             {l4 && (
               <Input
                 placeholder={`确认执行 ${a.request_type}`}

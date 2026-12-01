@@ -5,7 +5,7 @@
 // 决策成功后拉全量视图回写 store；L4 首次批准仍 pending 时提示二次确认。
 // 批C6：403 APPROVAL_FORBIDDEN 且服务端判定可委派 ⇒ 内联展开转交区（isErrorCode
 // 机器码分派，批A4），提交 decision='delegate' 后回读 getApproval 刷新 + delegated_to 徽标。
-import { App as AntApp, Badge, Button, Card, Checkbox, Collapse, Input, Radio, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Badge, Button, Card, Collapse, Input, Radio, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { DesktopOutlined } from '@ant-design/icons';
 import { memo, useMemo, useState } from 'react';
@@ -19,7 +19,8 @@ import { RiskTag } from '../shared/RiskTag';
 import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
 import { requestTypePlain } from '../../utils/vocab';
 import { FeedbackBlock } from '../shared/FeedbackBlock';
-import { parsePlanReport, stripStepOrdinal } from '../../utils/planReport';
+import { parsePlanReport } from '../../utils/planReport';
+import { PartialStepsPicker } from './PartialStepsPicker';
 import { parseApprovedSteps, stepsToSubmit } from '../../utils/approvedSteps';
 import { useNow } from '../../hooks/useNow';
 
@@ -54,7 +55,6 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
   // 现状语义零破坏）。≥2 步才显示（单步勾选无意义）；解析失败/无步骤=区域隐藏。
   const planSteps = useMemo(() => parsePlanReport(a.plan_report)?.recommendation?.steps ?? [], [a.plan_report]);
   const [selectedSteps, setSelectedSteps] = useState<number[]>([]);
-  const partialMode = pending && planSteps.length >= 2 && selectedSteps.length > 0;
   // 已决回显（批C5）：approved_steps 非空=当时按部分放行决策 ⇒ 青色 Tag 明示实际放行范围
   // （空=全量放行，不渲染；pending 单后端恒空）
   const decidedSteps = parseApprovedSteps(a.approved_steps);
@@ -233,43 +233,8 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
               </Radio.Group>
             )}
             {planSteps.length >= 2 && (
-              <div style={{ marginBottom: 8 }}>
-                <div style={{ marginBottom: 4 }}>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    部分放行（可选）：勾选=仅放行所选步骤（其余确定性跳过并在报告如实标注）；全不勾=批准全部步骤。
-                  </Typography.Text>
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => setSelectedSteps(selectedSteps.length === planSteps.length ? [] : planSteps.map((_, i) => i + 1))}
-                    style={{ padding: '0 4px', fontSize: 12 }}
-                  >
-                    {selectedSteps.length === planSteps.length ? '清空' : '全选'}
-                  </Button>
-                </div>
-                <Checkbox.Group
-                  value={selectedSteps}
-                  onChange={(vs) => setSelectedSteps(vs.map((v) => Number(v)).sort((x, y) => x - y))}
-                  style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 2 }}
-                >
-                  {planSteps.map((stepText, i) => (
-                    <Checkbox key={i} value={i + 1} style={{ fontSize: 12, marginLeft: 0 }}>
-                      <span style={{ color: '#888' }}>{i + 1}.</span> {stripStepOrdinal(stepText)}
-                    </Checkbox>
-                  ))}
-                </Checkbox.Group>
-                {/* 批C5 fix（M-1）：全选经归一回落 undefined=全量放行，文案不得再称「部分放行」 */}
-                {partialMode &&
-                  (selectedSteps.length === planSteps.length ? (
-                    <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
-                      已全选：等同批准全部步骤（全量放行，不按子集上报）。
-                    </Typography.Text>
-                  ) : (
-                    <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
-                      部分放行模式：将只执行第 {selectedSteps.join('、')} 步。
-                    </Typography.Text>
-                  ))}
-              </div>
+              // 批F2 fix I-2：子集交互单源提取 PartialStepsPicker（计划卡同款同文案）
+              <PartialStepsPicker steps={planSteps} selected={selectedSteps} onChange={setSelectedSteps} />
             )}
             <Space.Compact style={{ width: '100%' }}>
               {l4 && (
