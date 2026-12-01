@@ -25,6 +25,8 @@ export interface ApprovalView {
   created_at: string;
   // 批736：部分放行步骤集 JSON 串（空=全量放行）
   approved_steps: string;
+  // 批C3：pending 单当前被委派决策人（bq_event approval_delegated 帧投影，零 DDL；未委派为空）
+  delegated_to?: string;
 }
 
 export interface DecideReq {
@@ -36,10 +38,14 @@ export interface DecideReq {
   scope: string;
   // 批736：部分放行步骤集（1-based 与 plan steps 对齐）；空/缺省=全量放行
   approved_steps?: number[];
+  // 批C3：decision="delegate" 时的受委派人（校验链见 ApprovalSvc.Delegate：非空/≠委派人/单 pending/非 L4/目标持 PermApprovalDecide 且未停用）
+  delegate_to?: string;
 }
 
 export interface DecideView {
   status: string;
+  // 批C3：decision="delegate" 时回显受委派人（status 恒 pending）；常规决策为空
+  delegated_to?: string;
 }
 
 export interface GetApprovalReq {
