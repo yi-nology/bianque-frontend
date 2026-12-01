@@ -1,4 +1,7 @@
-// 审批卡：批准/驳回 + L4 双确认短语 + 截止倒计时 + 方案详情结构化渲染。
+// 审批卡入口（批F2 起 request_type 分族分派）：plan 走计划卡三钮（PlanApprovalCard，
+// 批准并执行/仅认可方案/拒绝修订），其余操作类审批由 OperationApprovalCard 承载
+//（批准/驳回 + L4 双确认短语 + 截止倒计时 + 方案详情结构化渲染）。分派在卡内而非
+// timelineItems，审批中心（ApprovalsView）与时间线两宿主免费同享。
 // 决策成功后拉全量视图回写 store；L4 首次批准仍 pending 时提示二次确认。
 // 批C6：403 APPROVAL_FORBIDDEN 且服务端判定可委派 ⇒ 内联展开转交区（isErrorCode
 // 机器码分派，批A4），提交 decision='delegate' 后回读 getApproval 刷新 + delegated_to 徽标。
@@ -10,6 +13,7 @@ import * as approvalsApi from '../../api/approvals';
 import { errMsg, isErrorCode } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
 import type { ApprovalView } from '../../types/api';
+import { PlanApprovalCard } from './PlanApprovalCard';
 import { PlanReportView } from './PlanReportView';
 import { RiskTag } from '../shared/RiskTag';
 import { APPROVAL_STATUS_VIEW } from '../shared/StatusTag';
@@ -19,6 +23,12 @@ import { parsePlanReport, stripStepOrdinal } from '../../utils/planReport';
 import { parseApprovedSteps, stepsToSubmit } from '../../utils/approvedSteps';
 import { useNow } from '../../hooks/useNow';
 
+interface ApprovalCardProps {
+  approval: ApprovalView;
+  onDecided?: (fresh: ApprovalView) => void;
+  readonly?: boolean;
+}
+
 function useCountdown(expiresAt: string, active: boolean): number | null {
   const now = useNow(active && !!expiresAt);
   if (!expiresAt) return null;
@@ -26,7 +36,9 @@ function useCountdown(expiresAt: string, active: boolean): number | null {
   return Number.isFinite(remain) ? Math.max(0, Math.floor(remain)) : null;
 }
 
-export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided, readonly = false }: { approval: ApprovalView; onDecided?: (fresh: ApprovalView) => void; readonly?: boolean }) {
+// 操作类审批卡本体（批F2 前的 ApprovalCard 全量管线，零行为改动）：部分放行、
+// 会话授权三档、L4 双确认、委派转交全留此处；plan 单已分派 PlanApprovalCard。
+const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a, onDecided, readonly = false }: ApprovalCardProps) {
   const { message } = AntApp.useApp();
   const upsertApproval = useSessionStore((s) => s.upsertApproval);
   const sessionHost = useSessionStore((s) => s.session?.host || '');
@@ -328,4 +340,13 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
       </Space>
     </Card>
   );
+});
+
+// 审批卡入口（批F2）：request_type=plan 分派计划卡（三钮：批准并执行/仅认可方案/
+// 拒绝修订 + 事件窗清单投影）；其余类型落操作类本体，既有行为零回归。
+export const ApprovalCard = memo(function ApprovalCard(props: ApprovalCardProps) {
+  if (props.approval.request_type === 'plan') {
+    return <PlanApprovalCard {...props} />;
+  }
+  return <OperationApprovalCard {...props} />;
 });

@@ -8,13 +8,15 @@ import { CheckCircleFilled, CaretRightFilled, DownOutlined } from '@ant-design/i
 import { useSessionStore } from '../../store/sessionStore';
 import type { WireEvent } from '../../types/domain';
 
-interface TodoItem {
+export interface TodoItem {
   content: string;
   status: string; // pending|in_progress|done（与 runner.Todo 同词表）
 }
 
 // latestTodos 最新清单（倒扫事件窗取最新一条 todo_updated；载荷非法视同无清单）。
-function latestTodos(events: WireEvent[]): TodoItem[] | null {
+// 导出（批F2）：计划审批卡（PlanApprovalCard）的执行清单投影单源复用本提取器，
+// 不复制倒扫逻辑；三态渲染词表同源走下方 TodoRows。
+export function latestTodos(events: WireEvent[]): TodoItem[] | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i];
     if (ev.type !== 'todo_updated') continue;
@@ -47,6 +49,47 @@ function staleRound(events: WireEvent[]): boolean {
     }
   }
   return false;
+}
+
+// TodoRows 三态步骤行（批F2 导出单源）：完成=绿勾+划线降透明 / 进行中=箭头+加粗高亮 /
+// 待办=空心圆弱化。执行进程面板与计划审批卡（PlanApprovalCard）共用——两处各写一份
+// 会在改词表时漂移（单源纪律同 latestTodos）。
+export function TodoRows({ todos }: { todos: TodoItem[] }) {
+  return (
+    <>
+      {todos.map((t, i) => {
+        const isDone = t.status === 'done';
+        const isActive = t.status === 'in_progress';
+        return (
+          <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '3px 0', lineHeight: '18px' }}>
+            {isDone ? (
+              <CheckCircleFilled style={{ color: '#52c41a', fontSize: 12, marginTop: 3, flex: 'none' }} />
+            ) : isActive ? (
+              <CaretRightFilled style={{ color: 'var(--fn-color-brand)', fontSize: 12, marginTop: 3, flex: 'none' }} />
+            ) : (
+              <span
+                style={{
+                  width: 10, height: 10, margin: '4px 1px 0', flex: 'none', boxSizing: 'border-box',
+                  border: '1.5px solid var(--text-secondary)', borderRadius: '50%', opacity: 0.55,
+                }}
+              />
+            )}
+            <span
+              style={{
+                flex: 1, wordBreak: 'break-word',
+                color: isActive ? 'var(--text-strong)' : 'var(--text-secondary)',
+                fontWeight: isActive ? 600 : 400,
+                textDecoration: isDone ? 'line-through' : 'none',
+                opacity: isDone ? 0.75 : 1,
+              }}
+            >
+              {t.content}
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export function TodoProgressPanel() {
@@ -127,37 +170,7 @@ export function TodoProgressPanel() {
             boxShadow: '0 4px 12px rgba(0,0,0,0.12)', zIndex: 6,
           }}
         >
-          {todos.map((t, i) => {
-            const isDone = t.status === 'done';
-            const isActive = t.status === 'in_progress';
-            return (
-              <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '3px 0', lineHeight: '18px' }}>
-                {isDone ? (
-                  <CheckCircleFilled style={{ color: '#52c41a', fontSize: 12, marginTop: 3, flex: 'none' }} />
-                ) : isActive ? (
-                  <CaretRightFilled style={{ color: 'var(--fn-color-brand)', fontSize: 12, marginTop: 3, flex: 'none' }} />
-                ) : (
-                  <span
-                    style={{
-                      width: 10, height: 10, margin: '4px 1px 0', flex: 'none', boxSizing: 'border-box',
-                      border: '1.5px solid var(--text-secondary)', borderRadius: '50%', opacity: 0.55,
-                    }}
-                  />
-                )}
-                <span
-                  style={{
-                    flex: 1, wordBreak: 'break-word',
-                    color: isActive ? 'var(--text-strong)' : 'var(--text-secondary)',
-                    fontWeight: isActive ? 600 : 400,
-                    textDecoration: isDone ? 'line-through' : 'none',
-                    opacity: isDone ? 0.75 : 1,
-                  }}
-                >
-                  {t.content}
-                </span>
-              </div>
-            );
-          })}
+          <TodoRows todos={todos} />
         </div>
       )}
     </div>

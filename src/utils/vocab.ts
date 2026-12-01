@@ -82,6 +82,7 @@ export const REQUEST_TYPE_PLAIN: Record<string, string> = {
   fsck: '磁盘修复',
   mcp_tool: 'Agent 工具调用', // P2：包声明写工具经审批代执行
   ask_user: '向你提问', // 批次二百五十一：审批中心列表等非卡面人话化（QuestionCard 自带标签）
+  plan: '计划方案', // 批F2：plan 档方案审批单（ApprovalSvc 空 request_type 兜底缺省同值）
 };
 
 export function requestTypePlain(t?: string | null, fallback = ''): string {
