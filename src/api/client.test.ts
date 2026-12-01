@@ -4,7 +4,16 @@
 // 2) /api/v1/auth/* 自身的 401 → 原样信封（用户名或密码错误），不触发全局回调
 //    ——登录框里输错密码必须看到表单内联的真实原因，而不是被劫持的 dev 话术。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, post, setToken, TOKEN_CHANGED_EVENT, setUnauthorizedHandler } from './client';
+import {
+  ApiError,
+  errMsgUser,
+  isErrorCode,
+  post,
+  postForm,
+  setToken,
+  TOKEN_CHANGED_EVENT,
+  setUnauthorizedHandler,
+} from './client';
 
 function mockFetchOnce(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue(
@@ -167,5 +176,97 @@ describe('post 自定义超时', () => {
 describe('ApiError', () => {
   it('status 字段保留 HTTP 码', () => {
     expect(new ApiError(401, 'x').status).toBe(401);
+  });
+});
+
+// ── 批A4 契约现代化（后端 a33ffa63）：错误信封 {code, error_code, data, message, trace_id}
+//    ——error_code 机器可读业务码 + data 结构化负载透传到 ApiError；CANCEL_ACCEPTED
+//    是 code=0 成功信封（HTTP 200 非错误），request() 直接解包 data。──
+describe('ApiError errorCode/data 解析（批A4）', () => {
+  beforeEach(() => {
+    localStorage.removeItem('bianque_token');
+    localStorage.setItem('bianque_client_id', 'test-cid');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('request: 错误信封 error_code/data 透传到 ApiError', async () => {
+    mockFetchOnce(409, {
+      code: 409,
+      error_code: 'APPROVAL_ALREADY_DECIDED',
+      message: '审批已被裁决',
+      data: { decided_by: 'op2' },
+      trace_id: 't-1',
+    });
+    const e: unknown = await post('/api/v1/approvals/ap1/decide', {}).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).errorCode).toBe('APPROVAL_ALREADY_DECIDED');
+    expect((e as ApiError).data).toMatchObject({ decided_by: 'op2' });
+    expect((e as ApiError).status).toBe(409);
+  });
+
+  it('postForm: 错误信封 error_code/data 同口径透传', async () => {
+    mockFetchOnce(422, {
+      code: 422,
+      error_code: 'REQ_INVALID',
+      message: 'invalid field: goal',
+      data: { field: 'goal' },
+    });
+    const e: unknown = await postForm('/api/v1/files', new FormData()).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).errorCode).toBe('REQ_INVALID');
+    expect((e as ApiError).data).toMatchObject({ field: 'goal' });
+  });
+
+  it('CANCEL_ACCEPTED 是 code=0 成功信封：直接解包 data（受理分支不再是错误）', async () => {
+    mockFetchOnce(200, {
+      code: 0,
+      error_code: 'CANCEL_ACCEPTED',
+      message: 'accepted',
+      data: { accepted: true },
+    });
+    await expect(post('/api/v1/sessions/s1/cancel', {})).resolves.toMatchObject({ accepted: true });
+  });
+
+  it('isErrorCode: 机器码相等判定为真，异码/非 ApiError/裸值为假', () => {
+    const e = new ApiError(200, 'accepted', 'CANCEL_ACCEPTED', { accepted: true });
+    expect(isErrorCode(e, 'CANCEL_ACCEPTED')).toBe(true);
+    expect(isErrorCode(e, 'SESSION_NOT_FOUND')).toBe(false);
+    expect(isErrorCode(new ApiError(409, 'x'), 'CANCEL_ACCEPTED')).toBe(false); // 未带机器码
+    expect(isErrorCode(new Error('x'), 'CANCEL_ACCEPTED')).toBe(false);
+    expect(isErrorCode(null, 'CANCEL_ACCEPTED')).toBe(false);
+    expect(isErrorCode('CANCEL_ACCEPTED', 'CANCEL_ACCEPTED')).toBe(false);
+  });
+});
+
+// ── 批A4：errMsgUser 按机器码映射——已知 error_code 在服务端 message 为英文黑话/空时
+//    接管翻译；服务端已给可读中文时不覆盖（沿用批次四百七十哲学）。──
+describe('errMsgUser 按码映射（批A4）', () => {
+  it('已知机器码命中映射：中文提示打头，英文原文降级为括注（同 STATUS_HINTS 口径）', () => {
+    const msg = errMsgUser(new ApiError(429, 'stream quota exceeded', 'STREAM_QUOTA_EXCEEDED'), 'x');
+    expect(msg.startsWith('并发执行流已达配额上限')).toBe(true);
+    expect(msg).toContain('（stream quota exceeded）'); // 原文保留作诊断（批四百七十惯例）
+  });
+
+  it('message 为空时机器码映射兜底（先于 fallback）', () => {
+    expect(errMsgUser(new ApiError(403, '', 'APPROVAL_FORBIDDEN'), '操作失败')).toContain('无权');
+  });
+
+  it('服务端可读中文优先：机器码不覆盖具体原因', () => {
+    expect(errMsgUser(new ApiError(409, '审批已被裁决', 'APPROVAL_ALREADY_DECIDED'), 'x')).toBe(
+      '审批已被裁决',
+    );
+  });
+
+  it('未知机器码不劫持：回退原 STATUS_HINTS/fallback 口径', () => {
+    expect(errMsgUser(new ApiError(500, 'internal server error', 'SOMETHING_NEW'), '兜底')).toContain(
+      '服务端内部错误',
+    );
+    expect(errMsgUser(new ApiError(400, '会话不存在', 'SESSION_NOT_FOUND'), 'x')).toBe('会话不存在');
   });
 });

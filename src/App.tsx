@@ -4,7 +4,7 @@ import { App as AntApp, Button, Layout, Skeleton, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getApproval } from './api/approvals';
-import { setUnauthorizedHandler, errMsg } from './api/client';
+import { setUnauthorizedHandler, errMsg, isErrorCode } from './api/client';
 import { handleUnauthorized } from './api/unauthorized';
 import { cancelSession } from './api/sessions';
 import { useInjectInput } from './hooks/useInjectInput';
@@ -194,9 +194,17 @@ export default function App() {
     try {
       const r = await cancelSession(selectedId);
       // accepted=true = 他副本编排中，取消控制事件已受理异步生效（P2-1）——终态由
-      // 执行副本收尾迁移，SSE/轮询自然收敛。
+      // 执行副本收尾迁移，SSE/轮询自然收敛。批A4：后端 CANCEL_ACCEPTED 是 code=0
+      // 成功信封（data.accepted=true，message 已改 "accepted"）——按 data 字段分派，
+      // 不依赖 message 文案。
       message.success(r.accepted ? '停止已受理（他副本编排中，正在转发取消）' : '已停止当前编排');
     } catch (e) {
+      // 批A4 防御面：受理分支若以错误信封形态到达（error_code=CANCEL_ACCEPTED，
+      // 如旧后端版本），同样是受理而非失败——按机器码分派走 info，不弹错误 toast。
+      if (isErrorCode(e, 'CANCEL_ACCEPTED')) {
+        message.info('停止已受理（他副本编排中，正在转发取消）');
+        return;
+      }
       message.error(errMsg(e, '停止失败'));
     }
   };

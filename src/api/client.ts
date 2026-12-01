@@ -9,10 +9,24 @@ export { BASE };
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // 批A4 契约现代化（后端 a33ffa63）：error_code 机器可读业务码（SESSION_NOT_FOUND/
+  // APPROVAL_ALREADY_DECIDED/CANCEL_ACCEPTED 等）+ data 结构化负载，随信封透传——
+  // 调用方按机器码分派（isErrorCode），不再解析人类文案。
+  errorCode?: string;
+  data?: unknown;
+  constructor(status: number, message: string, errorCode?: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.errorCode = errorCode;
+    this.data = data;
   }
+}
+
+// isErrorCode：异常是否携带指定机器业务码——错误分派唯一判据（批A4）。
+// 机器码是契约面（后端 IDL/error_code 常量），message 是给人看的文案（会改版），
+// 按 message 判定必然漂移。
+export function isErrorCode(e: unknown, code: string): e is ApiError {
+  return e instanceof ApiError && e.errorCode === code;
 }
 
 // errMsg 组件面错误兜底单源（批次三十一收敛 27 处样板）：Error 取 message，
@@ -39,6 +53,17 @@ const STATUS_HINTS: Record<number, string> = {
   504: '请求超时：上游服务响应过慢',
 };
 
+// 机器可读业务码 → 可行动中文（批A4 契约现代化）：error_code 面的已知码映射。
+// 接管次序沿用 STATUS_HINTS 同一哲学——**只在服务端 message 无信息量（英文黑话/
+// 空）时接管**，可读中文原文优先，不抹掉服务端已说清的具体原因；未知机器码不劫持。
+const ERROR_CODE_HINTS: Record<string, string> = {
+  SESSION_NOT_FOUND: '会话不存在或已结束',
+  APPROVAL_ALREADY_DECIDED: '该审批已被处理，请刷新查看最新状态',
+  APPROVAL_FORBIDDEN: '你无权处理该审批',
+  STREAM_QUOTA_EXCEEDED: '并发执行流已达配额上限，请稍后再试',
+  REQ_INVALID: '请求参数不合法，请检查后重试',
+};
+
 /**
  * 把异常转成**面向用户的中文提示**。
  *
@@ -50,6 +75,9 @@ export function errMsgUser(e: unknown, fallback: string): string {
     const raw = (e.message ?? '').trim();
     // 服务端已给出可读中文（非英文黑话）⇒ 原样透传。
     if (raw && !/^[a-z\s]+$/i.test(raw)) return raw;
+    // 批A4：已知机器码接管——比 HTTP 状态笼统话术更具体。
+    const codeHint = e.errorCode ? ERROR_CODE_HINTS[e.errorCode] : undefined;
+    if (codeHint) return raw ? `${codeHint}（${raw}）` : codeHint;
     const hint = STATUS_HINTS[e.status];
     return hint ? `${hint}（${raw || fallback}）` : raw || fallback;
   }
@@ -152,7 +180,8 @@ async function request<T>(url: string, init?: RequestInit, timeoutMs: number = T
   });
   throwIfUnauthorized(r, url, hadToken);
   const body = (await r.json().catch(() => ({ code: r.status, message: r.statusText }))) as Partial<Envelope<T>>;
-  if (body.code !== 0) throw new ApiError(body.code ?? r.status, body.message ?? '请求失败');
+  // 批A4：error_code/data 随信封透传到 ApiError（isErrorCode 分派判据的数据源）。
+  if (body.code !== 0) throw new ApiError(body.code ?? r.status, body.message ?? '请求失败', body.error_code, body.data);
   return body.data as T;
 }
 
@@ -218,7 +247,8 @@ export async function postForm<T>(url: string, form: FormData, timeoutMs = 60_00
   });
   throwIfUnauthorized(r, url, hadToken);
   const body = (await r.json().catch(() => ({ code: r.status, message: r.statusText }))) as Partial<Envelope<T>>;
-  if (body.code !== 0) throw new ApiError(body.code ?? r.status, body.message ?? '上传失败');
+  // 批A4：与 request() 同口径——error_code/data 透传。
+  if (body.code !== 0) throw new ApiError(body.code ?? r.status, body.message ?? '上传失败', body.error_code, body.data);
   return body.data as T;
 }
 
