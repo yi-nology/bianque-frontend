@@ -1,11 +1,13 @@
 // 审批卡：批准/驳回 + L4 双确认短语 + 截止倒计时 + 方案详情结构化渲染。
 // 决策成功后拉全量视图回写 store；L4 首次批准仍 pending 时提示二次确认。
-import { App as AntApp, Badge, Button, Card, Checkbox, Collapse, Input, Radio, Space, Tag, Tooltip, Typography } from 'antd';
+// 批C6：403 APPROVAL_FORBIDDEN 且服务端判定可委派 ⇒ 内联展开转交区（isErrorCode
+// 机器码分派，批A4），提交 decision='delegate' 后回读 getApproval 刷新 + delegated_to 徽标。
+import { App as AntApp, Badge, Button, Card, Checkbox, Collapse, Input, Radio, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { DesktopOutlined } from '@ant-design/icons';
 import { memo, useMemo, useState } from 'react';
 import * as approvalsApi from '../../api/approvals';
-import { errMsg } from '../../api/client';
+import { errMsg, isErrorCode } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
 import type { ApprovalView } from '../../types/api';
 import { PlanReportView } from './PlanReportView';
@@ -45,6 +47,11 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
   // （空=全量放行，不渲染；pending 单后端恒空）
   const decidedSteps = parseApprovedSteps(a.approved_steps);
   const remainSec = useCountdown(a.expires_at, pending);
+  // 委派（批C6）：无权决策（APPROVAL_FORBIDDEN）且服务端判定可委派时展开的内联转交区。
+  // candidates 来自 403 响应 data（后端按 PermApprovalDecide 持有者筛出）；L4 永不展开
+  //（委派校验链「非 L4」的后端域钳制在前端同域收紧，误发也不渲染）。
+  const [delegateCandidates, setDelegateCandidates] = useState<string[] | null>(null);
+  const [delegateTo, setDelegateTo] = useState('');
 
   const act = async (decision: 'approved' | 'rejected') => {
     setBusy(true);
@@ -80,7 +87,45 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
         message.success(decision === 'approved' ? '已批准' : '已驳回');
       }
     } catch (e) {
+      // 委派分派（批C6）：按机器码分派（批A4 isErrorCode），不解析人类文案。
+      // data.can_delegate=true ⇒ 内联展开转交区而非只抛错误（可行动错误面）；
+      // 不可委派（can_delegate=false/candidates 空/L4）维持原错误提示。
+      if (isErrorCode(e, 'APPROVAL_FORBIDDEN') && !l4) {
+        const d = (e.data ?? null) as { can_delegate?: boolean; candidates?: string[] } | null;
+        if (d?.can_delegate && Array.isArray(d.candidates) && d.candidates.length > 0) {
+          setDelegateCandidates(d.candidates);
+          setDelegateTo('');
+          // 不再叠加 toast：内联转交区自带警示文案（可行动面即展开区，重复弹窗是噪音）
+          return;
+        }
+      }
       message.error(errMsg(e, '决策失败'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 转交提交（批C6）：decision='delegate' + delegate_to；confirm_phrase 仅 L4 面
+  //（转交仅非 L4）恒空串；成功后回读全量视图回写 store（与 act 同口径，刷新失败
+  // 不得误报「转交失败」诱发重复转交）。
+  const delegate = async () => {
+    if (!delegateCandidates || !delegateTo) return;
+    setBusy(true);
+    try {
+      await approvalsApi.decide(a.approval_id, 'delegate', '', note.trim(), '', undefined, delegateTo);
+      try {
+        const fresh = await approvalsApi.getApproval(a.approval_id);
+        upsertApproval(fresh);
+        onDecided?.(fresh);
+      } catch {
+        message.success('已转交（视图刷新失败，稍后自动对齐）');
+      }
+      setDelegateCandidates(null);
+      setDelegateTo('');
+      setNote('');
+      message.success(`已转交 ${delegateTo} 处理`);
+    } catch (e) {
+      message.error(errMsg(e, '转交失败'));
     } finally {
       setBusy(false);
     }
@@ -118,6 +163,12 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
           {!pending && decidedSteps.length > 0 && (
             <Tag color="cyan" style={{ marginRight: 0 }}>
               部分放行：第 {decidedSteps.join('、')} 步
+            </Tag>
+          )}
+          {/* 批C3/C6：pending 单被委派投影（approval_delegated 帧投影），未委派为空不渲染 */}
+          {a.delegated_to && (
+            <Tag color="purple" style={{ marginRight: 0 }}>
+              已转交 {a.delegated_to} 待其决策
             </Tag>
           )}
           {sessionHost && (
@@ -226,6 +277,27 @@ export const ApprovalCard = memo(function ApprovalCard({ approval: a, onDecided,
                 驳回
               </Button>
             </Space.Compact>
+            {/* 内联转交区（批C6）：仅 403 APPROVAL_FORBIDDEN 且 data.can_delegate 展开已由
+                catch 侧保证；此处 l4 守卫为渲染面兜底（委派校验链「非 L4」前端同域收紧） */}
+            {!l4 && delegateCandidates && (
+              <div style={{ marginBottom: 8 }}>
+                <Typography.Text type="warning" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                  你无权处理该审批，可转交给下列有权限成员代为批准/驳回：
+                </Typography.Text>
+                <Space.Compact style={{ width: '100%' }}>
+                  <Select
+                    placeholder="选择受委派人"
+                    value={delegateTo || undefined}
+                    onChange={(v) => setDelegateTo(v)}
+                    options={delegateCandidates.map((c) => ({ value: c, label: c }))}
+                    style={{ minWidth: 160 }}
+                  />
+                  <Button type="primary" disabled={!delegateTo} loading={busy} onClick={() => void delegate()}>
+                    转交审批
+                  </Button>
+                </Space.Compact>
+              </div>
+            )}
           </>
         )}
         {!pending && a.decided_by && (
