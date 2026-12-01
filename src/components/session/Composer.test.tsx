@@ -9,6 +9,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { RenderResult } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import { Composer } from './Composer';
+import { resetAtResourcesForTest } from './atResources';
+import { listChains } from '../../api/chains';
+import { suggestHosts } from '../../api/hosts';
+import { listKnowledgeDocs } from '../../api/knowledge';
 import * as sessionsApi from '../../api/sessions';
 import { uploadFile } from '../../api/files';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
@@ -235,6 +239,40 @@ describe('Composer @ 资源 chip 注入（批D2）', () => {
     expect(await screen.findByRole('listbox', { name: '资源候选' })).toBeTruthy();
     fireEvent.keyDown(box(r), { key: 'Enter' });
     await waitFor(() => expect(box(r).value).toBe('[@host:node-1]'));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('未加载窗口 Enter 不直发字面 @query，加载完成后恢复注入（批D2 fix M-1）', async () => {
+    // 挂起三个有数据的源首载，制造 ensure 在途窗口（automations 空、专家即时回但
+    // '@disk' 不命中，均不破窗口）；三源共用同一闸门，放行值按各自字段各取所需。
+    resetAtResourcesForTest();
+    let release!: (v: unknown) => void;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(suggestHosts).mockImplementationOnce(() => gate as never);
+    vi.mocked(listChains).mockImplementationOnce(() => gate as never);
+    vi.mocked(listKnowledgeDocs).mockImplementationOnce(() => gate as never);
+    const { r, onSubmit } = mount();
+    fireEvent.change(box(r), { target: { value: '@disk' } });
+    // 窗口内：面板未开，Enter 被吞——字面 @query 不当消息发
+    fireEvent.keyDown(box(r), { key: 'Enter' });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box(r).value).toBe('@disk');
+    // 加载完成：面板开出，Enter 恢复注入语义
+    release({
+      hosts: [{ host: 'node-1', source: 'session', last_used: 0 }],
+      clusters: ['prod-cluster'],
+      chains: [
+        { id: 'c1', slug: 'disk-full', name: '磁盘满排查', description: '', spec_yaml: '', enabled: true, node_count: 0, created_by: '', created_at: '', updated_at: '', team_id: '' },
+      ],
+      docs: [
+        { name: 'runbook-disk.md', path: 'runbook-disk.md', source: 'manual', title: '磁盘处置手册', group: '', size_bytes: 0, updated_at: 0, team_slug: '', pack: '' },
+      ],
+    });
+    expect(await screen.findByRole('option', { name: /disk-full/ })).toBeTruthy();
+    fireEvent.keyDown(box(r), { key: 'Enter' });
+    await waitFor(() => expect(box(r).value).toBe('[@chain:disk-full]'));
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });

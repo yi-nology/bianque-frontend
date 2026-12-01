@@ -273,13 +273,19 @@ export function Composer(props: {
   const atQuery = atMatch ? atMatch[1] : '';
   // 数据惰性加载（批D2）：首次 @ 五源并行取一次进模块缓存；atLoaded 计数把「加载
   // 完成」折进渲染依赖（模块缓存非响应式），scopeSurface 同理（专家可用面过滤在
-  // atResources 内读 store 快照）。
+  // atResources 内读 store 快照）。atLoading 记「本轮 ensure 在途」——未加载窗口
+  // 的 Enter 守卫（批D2 fix M-1）靠它圈界。
   const [atLoaded, setAtLoaded] = useState(0);
+  const [atLoading, setAtLoading] = useState(false);
   useEffect(() => {
     if (!atActive) return;
+    setAtLoading(true);
     void ensureAtResources()
-      .catch(() => undefined) // 降级在模块内收口（失败源=空清单）：这里只兜 promise
-      .then(() => setAtLoaded((n) => n + 1));
+      .catch(() => undefined) // 降级在模块内收口（失败源不落缓存，下次 @ 重试）：这里只兜 promise
+      .then(() => {
+        setAtLoading(false);
+        setAtLoaded((n) => n + 1);
+      });
   }, [atActive]);
   const atGroups = useMemo(
     () => (atActive ? buildAtGroups(atQuery) : []),
@@ -724,6 +730,15 @@ export function Composer(props: {
               suppressSubmit.current = false;
             }, 200);
           };
+          // 未加载窗口守卫（批D2 fix M-1）：@ 活跃但数据仍在路上（ensure 未结算、
+          // 候选未出）时 Enter 不把字面 @query 当消息直发——批255 的窗口只有单个轻
+          // 名册端点，批D2 拉进五端点（知识走分页）后窗口变宽才暴露；加载完成（面板
+          // 开出或确认无候选）即恢复既有语义。Esc 不拦（窗口内无面板可收）。
+          if (atActive && !atOpen && atLoading && key === 'Enter') {
+            stop();
+            guardSubmit();
+            return;
+          }
           if (atOpen) {
             if (key === 'ArrowDown' || key === 'ArrowUp') {
               stop();

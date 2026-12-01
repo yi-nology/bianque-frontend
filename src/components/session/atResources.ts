@@ -4,7 +4,9 @@
 //
 // 数据纪律（沿用现名册底账）：
 // · 惰性加载——首次 @ 才取数（ensureAtResources），五端点并行打一次进模块缓存；
-// · 失败静默降级——任一非专家源挂掉只少一组候选（专家名册照常），不炸输入台；
+// · 失败静默降级——任一源挂掉只少一组候选（专家名册照常），不炸输入台；失败源
+//   不落缓存，下次 ensure（用户再 @ 即触发）只重试失败部分，成功源不重复拉取
+//   （批D2 fix I-1：首载撞瞬时抖动不许把空清单永久化）；
 // · 每组封顶 8（沿用现名册 ≤8 纪律）；知识文档走服务端分页取最近 200 条（生产语料
 //   已到 5998 篇，全量直返实测 5.5s/1.4MB，见 api/knowledge.ts 批次四百四十九注记）。
 //
@@ -67,57 +69,89 @@ export const AT_TOKEN_RE = /\[@([a-z]+):([^\s[\]@]+)\]/g;
 // 5998 篇全量直返会把输入台拖死（批次四百四十九实测），页宽即上限。
 const KNOWLEDGE_PAGE_SIZE = 200;
 
-// 模块缓存：null=未加载。加载中复用同一 inflight（并发 @ 不重复打点）。
+// 模块缓存：只落**成功源**——失败源不落缓存，下次 ensure 自动重试（批D2 fix I-1：
+// 首载撞瞬时抖动不许把「空清单」永久化成整页缺席；成功源保持缓存不重复拉取）。
 interface AtResourceIndex {
-  experts: ExpertView[];
-  hosts: { host: string; source: string }[];
-  clusters: string[];
-  chains: { slug: string; name: string; description: string; enabled: boolean }[];
-  knowledge: { path: string; name: string; title: string; source: string }[];
-  automations: { id: string; title: string; host: string; cluster: string }[];
+  hosts?: { host: string; source: string }[];
+  clusters?: string[];
+  chains?: { slug: string; name: string; description: string; enabled: boolean }[];
+  knowledge?: { path: string; name: string; title: string; source: string }[];
+  automations?: { id: string; title: string; host: string; cluster: string }[];
+  experts?: ExpertView[];
 }
-let index: AtResourceIndex | null = null;
+let index: AtResourceIndex = {};
 let inflight: Promise<void> | null = null;
 
-// 首次 @ 取一次并缓存；五源并行、各自吞错（失败源=空清单 → 该组不出，专家照常）。
+// 首次 @ 取数；此后只补缺失/失败源（成功源缓存命中零请求）。失败吞错且不落缓存
+// ——静默降级（该组本轮不出，专家照常）+ 下次 ensure（用户再 @ 即触发）重试。
 export function ensureAtResources(): Promise<void> {
   if (!inflight) {
-    inflight = Promise.all([
-      suggestHosts().catch(() => null),
-      listChains().catch(() => null),
-      listKnowledgeDocs(1, KNOWLEDGE_PAGE_SIZE).catch(() => null),
-      listAutomations().catch(() => null),
-      listExperts().catch(() => null),
-    ]).then(([hosts, chains, docs, autos, experts]) => {
-      index = {
-        experts: experts?.experts ?? [],
-        hosts: hosts?.hosts ?? [],
-        clusters: hosts?.clusters ?? [],
-        chains: chains?.chains ?? [],
-        knowledge: docs?.docs ?? [],
-        automations: autos?.automations ?? [],
-      };
+    const cycle = Promise.all([
+      index.hosts
+        ? Promise.resolve()
+        : suggestHosts()
+            .then((v) => {
+              index.hosts = v?.hosts ?? [];
+              index.clusters = v?.clusters ?? [];
+            })
+            .catch(() => undefined),
+      index.chains
+        ? Promise.resolve()
+        : listChains()
+            .then((v) => {
+              index.chains = (v?.chains ?? []).map((c) => ({
+                slug: c.slug, name: c.name, description: c.description, enabled: c.enabled,
+              }));
+            })
+            .catch(() => undefined),
+      index.knowledge
+        ? Promise.resolve()
+        : listKnowledgeDocs(1, KNOWLEDGE_PAGE_SIZE)
+            .then((v) => {
+              index.knowledge = (v?.docs ?? []).map((d) => ({
+                path: d.path, name: d.name, title: d.title, source: d.source,
+              }));
+            })
+            .catch(() => undefined),
+      index.automations
+        ? Promise.resolve()
+        : listAutomations()
+            .then((v) => {
+              index.automations = (v?.automations ?? []).map((a) => ({
+                id: a.id, title: a.title, host: a.host, cluster: a.cluster,
+              }));
+            })
+            .catch(() => undefined),
+      index.experts
+        ? Promise.resolve()
+        : listExperts()
+            .then((v) => {
+              index.experts = v?.experts ?? [];
+            })
+            .catch(() => undefined),
+    ]).then(() => {
+      inflight = null; // 结算即解锁：下次 ensure 只重试缺失/失败源
     });
+    inflight = cycle;
   }
   return inflight;
 }
 
 // 测试复位（生产路径不调用）：清模块缓存与 inflight，用例间互不串缓存。
 export function resetAtResourcesForTest(): void {
-  index = null;
+  index = {};
   inflight = null;
 }
 
-// 单类型候选装配（原始数据 → AtRef；enabled/可用面过滤在此收口）。
+// 单类型候选装配（原始数据 → AtRef；enabled/可用面过滤在此收口）。源未取到
+// （未加载或上次失败待重试）=空清单 → 该组不出。
 function refsOfType(type: AtRefType): AtRef[] {
-  const ix = index;
-  if (!ix) return [];
   switch (type) {
     case 'expert': {
       // 批次255 底账原样：enabled 过滤 + 可用面 effective_enabled（批 680；可用面
       // 未加载（surface=null）不拦——服务端绑定校验仍是最终闸，避免拖慢输入台）。
       const itemOf = useAssetScopeStore.getState().itemOf;
-      return ix.experts
+      return (index.experts ?? [])
         .filter((e) => e.enabled)
         .filter((e) => {
           const it = itemOf('experts', e.slug);
@@ -126,17 +160,17 @@ function refsOfType(type: AtRefType): AtRef[] {
         .map((e) => ({ type, name: e.slug, label: e.name, hint: e.pack !== '_shared' ? e.pack : undefined }));
     }
     case 'host':
-      return ix.hosts.map((h) => ({ type, name: h.host, label: h.host, hint: h.source }));
+      return (index.hosts ?? []).map((h) => ({ type, name: h.host, label: h.host, hint: h.source }));
     case 'cluster':
-      return ix.clusters.map((c) => ({ type, name: c, label: c }));
+      return (index.clusters ?? []).map((c) => ({ type, name: c, label: c }));
     case 'chain':
-      return ix.chains
+      return (index.chains ?? [])
         .filter((c) => c.enabled)
         .map((c) => ({ type, name: c.slug, label: c.name, hint: c.description || undefined }));
     case 'knowledge':
-      return ix.knowledge.map((d) => ({ type, name: d.path, label: d.title, hint: d.source }));
+      return (index.knowledge ?? []).map((d) => ({ type, name: d.path, label: d.title, hint: d.source }));
     case 'automation':
-      return ix.automations.map((a) => ({
+      return (index.automations ?? []).map((a) => ({
         type,
         name: a.id,
         label: a.title,
@@ -146,9 +180,8 @@ function refsOfType(type: AtRefType): AtRef[] {
 }
 
 // 分组候选：按 query 过滤（name/label 包含，大小写不敏感）+ 每组封顶 8 + 空组不出现。
-// 未加载（尚未 ensure）返回空数组——面板不闪错，等 Composer 的加载回调再渲染。
+// 未加载/全源未取到时自然返回空数组——面板不闪错，等 Composer 的加载回调再渲染。
 export function buildAtGroups(query: string): AtGroup[] {
-  if (!index) return [];
   const q = query.trim().toLowerCase();
   return AT_GROUP_ORDER.map(({ type, label }) => ({
     type,

@@ -249,6 +249,32 @@ describe('数据源纪律：缓存 + 失败静默降级', () => {
     expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert']);
   });
 
+  it('首载失败源下次 ensure 重试，成功源保持缓存不重复拉取（批D2 fix I-1）', async () => {
+    resetAtResourcesForTest();
+    mockListChains.mockRejectedValueOnce(new Error('boom')); // 只挂链源（瞬时抖动形状）
+    await ensureAtResources();
+    expect(mockListChains).toHaveBeenCalledTimes(1);
+    expect(mockSuggestHosts).toHaveBeenCalledTimes(1);
+    expect(buildAtGroups('').map((g) => g.type)).not.toContain('chain'); // 降级面：链组缺席
+    // 二次 @（再触发 ensure）：只补失败源——重试成功候选恢复，成功源零重复打点
+    await ensureAtResources();
+    expect(mockListChains).toHaveBeenCalledTimes(2);
+    expect(mockSuggestHosts).toHaveBeenCalledTimes(1);
+    expect(buildAtGroups('').map((g) => g.type)).toContain('chain');
+  });
+
+  it('首载全挂后重试全补（批D2 fix I-1）：四源重试成功 → 六组恢复', async () => {
+    resetAtResourcesForTest();
+    mockSuggestHosts.mockRejectedValueOnce(new Error('boom'));
+    mockListChains.mockRejectedValueOnce(new Error('boom'));
+    mockListKnowledge.mockRejectedValueOnce(new Error('boom'));
+    mockListAutomations.mockRejectedValueOnce(new Error('boom'));
+    await expect(ensureAtResources()).resolves.toBeUndefined();
+    expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert']);
+    await expect(ensureAtResources()).resolves.toBeUndefined();
+    expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert', 'host', 'cluster', 'chain', 'knowledge', 'automation']);
+  });
+
   it('未加载（尚未 ensure）时 buildAtGroups 返回空——面板不闪错', () => {
     expect(buildAtGroups('')).toEqual([]);
   });
