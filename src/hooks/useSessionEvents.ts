@@ -213,6 +213,11 @@ export function useSessionEvents(sessionID: string | null): void {
             return;
           }
           if (resp.status === 404) {
+            // 批A5：可见终结态——后端 404 站点已收口 SESSION_NOT_FOUND（a33ffa63），
+            // 事件流在此落 detailError 错误态（App 详情层「会话详情加载失败」面板），
+            // 停止退避重试死会话。注：detailError 契约是 boolean（App 按 truthy 渲染
+            // 固定文案），brief 中的字符串文案无处落，按现场类型收敛为 true。
+            useSessionStore.setState({ detailError: true });
             console.warn(`[sse] 会话 ${sessionID} 不存在，停止事件流重连`);
             return;
           }

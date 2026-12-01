@@ -11,6 +11,7 @@ import { App as AntApp } from 'antd';
 import { XProvider } from '@ant-design/x';
 import zhCN from 'antd/locale/zh_CN';
 import App from './App';
+import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { buildTheme } from './theme';
 import {
   applyCustomPaletteVars,
@@ -49,7 +50,11 @@ function ThemedApp() {
   return (
     <XProvider locale={zhCN} theme={themeConfig}>
       <AntApp>
-        <App />
+        {/* 批A5：App 级兜底边界——任意未接错的渲染异常降级为「重试/回总览」双出口， */}
+        {/* 不再白屏整控制台（时间线单卡级兜底是同组件 timeline scope，缺省档）。 */}
+        <ErrorBoundary scope="app">
+          <App />
+        </ErrorBoundary>
       </AntApp>
     </XProvider>
   );
