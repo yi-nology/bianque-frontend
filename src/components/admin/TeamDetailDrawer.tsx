@@ -23,6 +23,11 @@ interface TeamAssets {
 
 const LIST_N = 8; // 每类资产抽屉内最多平铺条数（超出看「共 N 条」口径）
 
+// 会话拉取上限（终审 I-1）：listSessions 缺省 limit=50，>50 会话的团队「共 N 条」失真；
+// 显式传 200=旧端点上限（后端钳制口径缺省 50 上限 200），与迁移前计数面完全等价。
+// 达上限时 Tab/统计位挂「仅统计前 200」提示（见下方 sessionsTab / Statistic），不再静默封顶。
+const SESSIONS_LIMIT = 200;
+
 export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | null; open: boolean; onClose: () => void }) {
   const [assets, setAssets] = useState<TeamAssets | null>(null);
   const [loading, setLoading] = useState(false);
@@ -34,7 +39,7 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
     setAssets(null);
     const slug = team.slug;
     const fail = (k: keyof TeamAssets) => setAssets((s) => ({ ...(s ?? {}), [k]: [] }));
-    void listSessions({ team: slug })
+    void listSessions({ team: slug, limit: SESSIONS_LIMIT })
       .then((r) => setAssets((s) => ({ ...(s ?? {}), sessions: r.items ?? [] })))
       .catch(() => fail('sessions'));
     void listCredentials()
@@ -135,20 +140,27 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
                   key: 'sessions',
                   label: `会话 ${sessions.length > 0 ? `(${sessions.length})` : ''}`,
                   children: (
-                    <AssetList
-                      empty="还没有挂团会话——会话头部「+ 团队」挂团后本队共享只读"
-                      total={sessions.length}
-                      rows={sessions.slice(0, LIST_N).map((s) => ({
-                        key: s.session_id,
-                        primary: s.title || s.case_id,
-                        tag: <SessionStatusTag status={s.status} />,
-                        extra: s.updated_at ? fmtDateTime(s.updated_at) : '',
-                        onClick: () => {
-                          onClose();
-                          openSession(s.session_id);
-                        },
-                      }))}
-                    />
+                    <>
+                      <AssetList
+                        empty="还没有挂团会话——会话头部「+ 团队」挂团后本队共享只读"
+                        total={sessions.length}
+                        rows={sessions.slice(0, LIST_N).map((s) => ({
+                          key: s.session_id,
+                          primary: s.title || s.case_id,
+                          tag: <SessionStatusTag status={s.status} />,
+                          extra: s.updated_at ? fmtDateTime(s.updated_at) : '',
+                          onClick: () => {
+                            onClose();
+                            openSession(s.session_id);
+                          },
+                        }))}
+                      />
+                      {sessions.length >= SESSIONS_LIMIT && (
+                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                          会话较多：本抽屉仅统计最近 {SESSIONS_LIMIT} 条，全量请到会话页按团队过滤查看
+                        </Typography.Text>
+                      )}
+                    </>
                   ),
                 },
                 {
@@ -211,7 +223,7 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
             />
           </Spin>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 8 }}>
-            <Statistic title="会话" value={sessions.length} />
+            <Statistic title={sessions.length >= SESSIONS_LIMIT ? `会话（前 ${SESSIONS_LIMIT}）` : '会话'} value={sessions.length} />
             <Statistic title="凭证" value={credentials.length} />
             <Statistic title="知识文档" value={docs.length} />
             <Statistic title="自动化" value={automations.length} />
