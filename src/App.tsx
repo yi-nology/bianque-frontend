@@ -1,7 +1,7 @@
 // 扁鹊控制台布局壳（ChatGPT 式）：常驻可折叠左侧栏（导航+会话历史）/ 细顶栏 / 居中内容列。
 // 业务状态全部在 store，本文件只做组装与全局副作用（深链、401 回调）。
 import { App as AntApp, Button, Layout, Skeleton, Typography } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getApproval } from './api/approvals';
 import { setUnauthorizedHandler, errMsg, isErrorCode } from './api/client';
@@ -22,34 +22,12 @@ import { SessionHeader } from './components/session/SessionHeader';
 import { WorkbenchDock } from './components/workbench/WorkbenchDock';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { TableScrollHint } from './components/shared/TableScrollHint';
+import { PaneSuspense } from './components/shared/PaneSuspense';
 import { ErrorPanel, ErrorPanelActions } from './components/shared/ErrorPanel';
 import { BianqueMark } from './components/shared/BianqueMark';
 import { isTerminalStatus } from './utils/sessionStatus';
-import { McpView } from './components/mcp/McpView';
-import { CredentialsView } from './components/credentials/CredentialsView';
-import { PluginsView } from './components/plugins/PluginsView';
-import { MyAssetScopeView } from './components/assetscope/MyAssetScopeView';
-import { SkillsView } from './components/skills/SkillsView';
-import { ExpertsView } from './components/experts/ExpertsView';
-import { WorkflowsView } from './components/workflows/WorkflowsView';
-import { MemoryView } from './components/memory/MemoryView';
-import { ExtApiView } from './components/admin/ExtApiView';
-import { ImView } from './components/im/ImView';
-import { KnowledgeView } from './components/knowledge/KnowledgeView';
-import { SettingsView } from './components/settings/SettingsView';
-import { AccessLogsView } from './components/admin/AccessLogsView';
-import { AuditLogsView } from './components/admin/AuditLogsView';
-import { DiagnosticsView } from './components/admin/DiagnosticsView';
-import { UsersView } from './components/admin/UsersView';
-import { InvitesView } from './components/admin/InvitesView';
-import { TeamsView } from './components/admin/TeamsView';
-import { EvalsView } from './components/admin/EvalsView';
-import { WebhooksView } from './components/admin/WebhooksView';
-import { FeedbackView } from './components/admin/FeedbackView';
-import { TicketsView } from './components/admin/TicketsView';
 import { LoginDialog } from './components/auth/LoginDialog';
 import { OverviewView } from './components/overview/OverviewView';
-import { ApprovalsView } from './components/approvals/ApprovalsView';
 import { useCreateSessionStore } from './store/createSessionStore';
 import { EventTimeline } from './components/timeline/EventTimeline';
 import { ShareView } from './components/session/ShareView';
@@ -65,36 +43,70 @@ const { Content } = Layout;
 // 会话历史栏开合偏好（octop chat history rail 的折叠态存 localStorage）。
 const RAIL_KEY = 'bq.console.chatRailOpen';
 
+// ── 页面视图懒加载（批 H1 路由级分包）──
+// 23 个页面视图改 React.lazy 动态 import：vite 对每个动态入口自动拆独立 chunk，
+// 首屏 index chunk 不再背全站页面代码，页面 JS 随首次导航按需拉取（等待窗口由
+// PaneSuspense 骨架态兜住，见 VIEW_PANES）。OverviewView 是首屏路径（侧栏「总览」
+// 直达，brief 口径）保持静态；会话主面（EventTimeline/Composer/Welcome/SessionHeader）、
+// LoginDialog 与 ShareView 同理不拆。视图全是具名导出 ⇒ 逐项 .then 包一层 default
+// （React.lazy 的 import() 契约）；显式逐项写而不做通用包装器——保住具名绑定的
+// 类型检查与 tree-shaking 语义，漏写/写错导出名直接编译失败。
+const ApprovalsView = lazy(() => import('./components/approvals/ApprovalsView').then((m) => ({ default: m.ApprovalsView })));
+const ExpertsView = lazy(() => import('./components/experts/ExpertsView').then((m) => ({ default: m.ExpertsView })));
+const SkillsView = lazy(() => import('./components/skills/SkillsView').then((m) => ({ default: m.SkillsView })));
+const McpView = lazy(() => import('./components/mcp/McpView').then((m) => ({ default: m.McpView })));
+const CredentialsView = lazy(() => import('./components/credentials/CredentialsView').then((m) => ({ default: m.CredentialsView })));
+const PluginsView = lazy(() => import('./components/plugins/PluginsView').then((m) => ({ default: m.PluginsView })));
+const MyAssetScopeView = lazy(() => import('./components/assetscope/MyAssetScopeView').then((m) => ({ default: m.MyAssetScopeView })));
+const WorkflowsView = lazy(() => import('./components/workflows/WorkflowsView').then((m) => ({ default: m.WorkflowsView })));
+const MemoryView = lazy(() => import('./components/memory/MemoryView').then((m) => ({ default: m.MemoryView })));
+const ExtApiView = lazy(() => import('./components/admin/ExtApiView').then((m) => ({ default: m.ExtApiView })));
+const ImView = lazy(() => import('./components/im/ImView').then((m) => ({ default: m.ImView })));
+const WebhooksView = lazy(() => import('./components/admin/WebhooksView').then((m) => ({ default: m.WebhooksView })));
+const TicketsView = lazy(() => import('./components/admin/TicketsView').then((m) => ({ default: m.TicketsView })));
+const KnowledgeView = lazy(() => import('./components/knowledge/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const AccessLogsView = lazy(() => import('./components/admin/AccessLogsView').then((m) => ({ default: m.AccessLogsView })));
+const AuditLogsView = lazy(() => import('./components/admin/AuditLogsView').then((m) => ({ default: m.AuditLogsView })));
+const DiagnosticsView = lazy(() => import('./components/admin/DiagnosticsView').then((m) => ({ default: m.DiagnosticsView })));
+const UsersView = lazy(() => import('./components/admin/UsersView').then((m) => ({ default: m.UsersView })));
+const InvitesView = lazy(() => import('./components/admin/InvitesView').then((m) => ({ default: m.InvitesView })));
+const TeamsView = lazy(() => import('./components/admin/TeamsView').then((m) => ({ default: m.TeamsView })));
+const EvalsView = lazy(() => import('./components/admin/EvalsView').then((m) => ({ default: m.EvalsView })));
+const FeedbackView = lazy(() => import('./components/admin/FeedbackView').then((m) => ({ default: m.FeedbackView })));
+
 // 页面映射表：key 来自 routes.ts 注册表，Record 穷尽性由编译器保证——
-// ROUTES 新增页面而此处漏配会直接编译失败。
+// ROUTES 新增页面而此处漏配会直接编译失败。每项包 PaneSuspense（批 H1）：懒视图
+// chunk 抵达前的窗口出骨架态，静态视图（overview）直穿无副作用。
 // 批次一百二十五：设置组资产键（experts/credentials/…）在 assetNavStore 统一翻译为
 // #/settings?tab=<key> 后不再落进本表渲染（SettingsView 内嵌 ASSET_PANES 承接）；
-// 条目保留仅为 Record 穷尽性（React 元素描述符，不挂载零成本）。
+// 条目保留仅为 Record 穷尽性（React 元素描述符，不挂载零成本；批 H1 起懒条目连
+// 对应 chunk 都不进首屏、不渲染不下载）。
 const VIEW_PANES: Record<Exclude<AssetView, 'sessions'>, ReactNode> = {
-  overview: <OverviewView />,
-  approvals: <ApprovalsView />,
-  experts: <ExpertsView />,
-  skills: <SkillsView />,
-  mcp: <McpView />,
-  credentials: <CredentialsView />,
-  plugins: <PluginsView />,
-  myplugins: <MyAssetScopeView />,
-  workflows: <WorkflowsView />,
-  memory: <MemoryView />,
-  extapi: <ExtApiView />,
-  im: <ImView />,
-  webhooks: <WebhooksView />,
-  tickets: <TicketsView />,
-  knowledge: <KnowledgeView />,
-  settings: <SettingsView />,
-  accesslogs: <AccessLogsView />,
-  auditlogs: <AuditLogsView />,
-  diagnostics: <DiagnosticsView />,
-  users: <UsersView />,
-  invites: <InvitesView />,
-  teams: <TeamsView />,
-  evals: <EvalsView />,
-  feedback: <FeedbackView />,
+  overview: <PaneSuspense><OverviewView /></PaneSuspense>,
+  approvals: <PaneSuspense><ApprovalsView /></PaneSuspense>,
+  experts: <PaneSuspense><ExpertsView /></PaneSuspense>,
+  skills: <PaneSuspense><SkillsView /></PaneSuspense>,
+  mcp: <PaneSuspense><McpView /></PaneSuspense>,
+  credentials: <PaneSuspense><CredentialsView /></PaneSuspense>,
+  plugins: <PaneSuspense><PluginsView /></PaneSuspense>,
+  myplugins: <PaneSuspense><MyAssetScopeView /></PaneSuspense>,
+  workflows: <PaneSuspense><WorkflowsView /></PaneSuspense>,
+  memory: <PaneSuspense><MemoryView /></PaneSuspense>,
+  extapi: <PaneSuspense><ExtApiView /></PaneSuspense>,
+  im: <PaneSuspense><ImView /></PaneSuspense>,
+  webhooks: <PaneSuspense><WebhooksView /></PaneSuspense>,
+  tickets: <PaneSuspense><TicketsView /></PaneSuspense>,
+  knowledge: <PaneSuspense><KnowledgeView /></PaneSuspense>,
+  settings: <PaneSuspense><SettingsView /></PaneSuspense>,
+  accesslogs: <PaneSuspense><AccessLogsView /></PaneSuspense>,
+  auditlogs: <PaneSuspense><AuditLogsView /></PaneSuspense>,
+  diagnostics: <PaneSuspense><DiagnosticsView /></PaneSuspense>,
+  users: <PaneSuspense><UsersView /></PaneSuspense>,
+  invites: <PaneSuspense><InvitesView /></PaneSuspense>,
+  teams: <PaneSuspense><TeamsView /></PaneSuspense>,
+  evals: <PaneSuspense><EvalsView /></PaneSuspense>,
+  feedback: <PaneSuspense><FeedbackView /></PaneSuspense>,
 };
 
 export default function App() {
