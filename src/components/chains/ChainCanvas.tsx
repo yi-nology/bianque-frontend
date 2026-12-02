@@ -61,27 +61,30 @@ export function nodeAtPoint(nodes: DagNodeVM[], p: { x: number; y: number }): st
 }
 
 // 边类着色（与 chainGraph CHAIN_TYPE_META 同源语义；join 中性色固定，与箭头 marker 一致）。
+// 批G1：色值收编 octop-tokens --fn-edge-*（明暗双套单源）。
 const DAG_EDGE_COLORS: Record<string, string> = {
   flow: 'var(--fn-color-brand)',
-  then: '#3fb950',
-  else: '#faad14',
-  bypass: '#faad14',
-  branch: '#f759ab',
-  join: '#8c8c8c',
+  then: 'var(--fn-edge-then)',
+  else: 'var(--fn-edge-else)',
+  bypass: 'var(--fn-edge-else)',
+  branch: 'var(--fn-edge-branch)',
+  join: 'var(--fn-edge-join)',
 };
 
 // 运行态视觉：右上角状态点（颜色）+ 节点类名（边框/脉动/降透明）。
 // 导出供拓扑抽屉迷你轨道灯同源取色。
+// 批G1：成功/被拦与 chartShared STATUS_COLOR 同族单源（--fn-chart-ok/warn），终态红复用
+// --fn-color-error，等待用 --fn-color-purple，未执行中性灰走 --fn-text-tertiary。
 export const RUN_STATE_VISUAL: Record<string, { color: string; label: string }> = {
   running: { color: 'var(--fn-color-brand)', label: '执行中' },
-  succeeded: { color: '#3fb950', label: '成功' },
-  approved: { color: '#3fb950', label: '已批准' },
-  failed: { color: '#ff4d4f', label: '失败' },
-  rejected: { color: '#ff4d4f', label: '已驳回' },
-  expired: { color: '#ff4d4f', label: '已超时' },
-  blocked: { color: '#faad14', label: '被拦降级' },
-  waiting: { color: '#9254de', label: '等待审批' },
-  skipped: { color: '#8c8c8c', label: '未执行' },
+  succeeded: { color: 'var(--fn-chart-ok)', label: '成功' },
+  approved: { color: 'var(--fn-chart-ok)', label: '已批准' },
+  failed: { color: 'var(--fn-color-error)', label: '失败' },
+  rejected: { color: 'var(--fn-color-error)', label: '已驳回' },
+  expired: { color: 'var(--fn-color-error)', label: '已超时' },
+  blocked: { color: 'var(--fn-chart-warn)', label: '被拦降级' },
+  waiting: { color: 'var(--fn-color-purple)', label: '等待审批' },
+  skipped: { color: 'var(--fn-text-tertiary)', label: '未执行' },
 };
 
 function zoomAt(v: View, mx: number, my: number, factor: number): View {
@@ -290,8 +293,14 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
                 )
               : false;
             // 边状态用内联样式覆盖（CSS 类定常态色）：校验命中=红、选中=紫、**运行命中=绿**。
-            // 不改 styles.css——那是并发会话的在途文件。
-            const stroke = e.invalid ? '#ff4d4f' : isSel ? '#9254de' : isHit ? '#52c41a' : undefined;
+            // 不改 styles.css——那是并发会话的在途文件。批G1：色值 token 化。
+            const stroke = e.invalid
+              ? 'var(--fn-color-error)'
+              : isSel
+                ? 'var(--fn-color-purple)'
+                : isHit
+                  ? 'var(--fn-chart-ok)'
+                  : undefined;
             return (
               <g
                 key={i}
@@ -321,7 +330,7 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
               y1={dragConnect.y1}
               x2={dragConnect.x2}
               y2={dragConnect.y2}
-              stroke="#9254de"
+              stroke="var(--fn-color-purple)"
               strokeWidth={1.6}
               strokeDasharray="4 4"
             />
@@ -395,8 +404,8 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
                     height: 10,
                     marginLeft: -5,
                     borderRadius: '50%',
-                    background: 'var(--fn-color-brand, #e85d75)',
-                    border: '2px solid var(--fn-bg-primary, #fff)',
+                    background: 'var(--fn-color-brand)',
+                    border: '2px solid var(--fn-bg-primary)',
                     cursor: 'crosshair',
                   }}
                   onMouseDown={(e) => {

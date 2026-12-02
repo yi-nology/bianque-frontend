@@ -130,6 +130,32 @@ html[data-theme="light"] {
   --fn-color-file-ppt: #ef4444;
   --fn-color-file-image: #ec4899;
 
+  /* ---- Accent (cyan/purple/magenta, 批G1 补族：装配图分类/头像瓦片/DAG 等待态共用) ---- */
+  --fn-color-cyan: #13c2c2;
+  --fn-color-purple: #722ed1;
+  --fn-color-magenta: #eb2f96;
+
+  /* ---- Chart status & DAG edges (批G1 单源：拓扑/时间线 STATUS_COLOR 与 ChainCanvas
+     状态表/边表共用；取值沿用收编前硬编码，明暗一致——原值本为暗底可读而选) ---- */
+  --fn-chart-ok: #3fb950;
+  --fn-chart-warn: #fadb14;
+  --fn-chart-down: #ff7a45;
+  --fn-edge-then: #3fb950;
+  --fn-edge-else: #faad14;
+  --fn-edge-branch: #f759ab;
+  --fn-edge-join: #8c8c8c;
+
+  /* ---- Avatar tile palette (批G1 8 槽：Tile 按名称哈希取槽；1=品牌跟随调色板,
+     2-4 复用 accent 族, 5-8 独立中饱和度——瓦片做底色故暗色不另行提亮) ---- */
+  --fn-avatar-palette-1: var(--fn-color-brand);
+  --fn-avatar-palette-2: var(--fn-color-cyan);
+  --fn-avatar-palette-3: var(--fn-color-purple);
+  --fn-avatar-palette-4: var(--fn-color-magenta);
+  --fn-avatar-palette-5: #fa8c16;
+  --fn-avatar-palette-6: #52c41a;
+  --fn-avatar-palette-7: #2f54eb;
+  --fn-avatar-palette-8: #faad14;
+
   /* ---- Tags ---- */
   --fn-tag-local-bg: #eff6ff;
   --fn-tag-local-text: #3b82f6;
@@ -313,6 +339,31 @@ html[data-theme="dark"] {
   --fn-color-file-word: #60a5fa;
   --fn-color-file-ppt: #f87171;
   --fn-color-file-image: #f472b6;
+
+  /* ---- Accent (cyan/purple/magenta, 批G1 补族：暗色按 octop 同族语义色提亮) ---- */
+  --fn-color-cyan: #36cfc9;
+  --fn-color-purple: #9254de;
+  --fn-color-magenta: #f759ab;
+
+  /* ---- Chart status & DAG edges (批G1 单源：原值即暗底可读选型，明暗同值) ---- */
+  --fn-chart-ok: #3fb950;
+  --fn-chart-warn: #fadb14;
+  --fn-chart-down: #ff7a45;
+  --fn-edge-then: #3fb950;
+  --fn-edge-else: #faad14;
+  --fn-edge-branch: #f759ab;
+  --fn-edge-join: #8c8c8c;
+
+  /* ---- Avatar tile palette (批G1 8 槽：1-4 经品牌/accent 自动随主题提亮,
+     5-8 瓦片做底色保持中饱和) ---- */
+  --fn-avatar-palette-1: var(--fn-color-brand);
+  --fn-avatar-palette-2: var(--fn-color-cyan);
+  --fn-avatar-palette-3: var(--fn-color-purple);
+  --fn-avatar-palette-4: var(--fn-color-magenta);
+  --fn-avatar-palette-5: #fa8c16;
+  --fn-avatar-palette-6: #52c41a;
+  --fn-avatar-palette-7: #2f54eb;
+  --fn-avatar-palette-8: #faad14;
 
   /* ---- Tags ---- */
   --fn-tag-local-bg: rgba(59, 130, 246, 0.1);

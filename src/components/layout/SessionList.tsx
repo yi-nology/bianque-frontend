@@ -462,7 +462,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                                 </Tag>
                               ) : s.target_pending && !isTerminalStatus(s.status) ? (
                                 // 终端态隐徽标（批次二百六十一显示契约，同 SessionHeader 口径）。
-                                <Typography.Text style={{ fontSize: 11, color: '#d48806', whiteSpace: 'nowrap' }}>
+                                <Typography.Text style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap' }}>
                                   目标待确认
                                 </Typography.Text>
                               ) : s.expert_slug ? (
@@ -471,7 +471,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                                 // 同源 fallback）；远程目标主机收进 tooltip 不丢事实。
                                 <Tooltip title={`处理本会话的专家 · 目标主机 ${s.host || '本机'}`}>
                                   <Typography.Text
-                                    style={{ fontSize: 11, color: '#d48806', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                    style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                                   >
                                     {nameOf(s.expert_slug)}
                                   </Typography.Text>
@@ -479,7 +479,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                               ) : s.host && s.host !== 'localhost' ? (
                                 <Typography.Text
                                   className="mono"
-                                  style={{ fontSize: 11, color: '#d48806', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                  style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                                 >
                                   {s.host}
                                 </Typography.Text>

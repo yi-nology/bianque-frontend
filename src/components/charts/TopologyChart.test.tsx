@@ -48,7 +48,8 @@ describe('TopologyChart', () => {
   it('warn/down 节点状态描边高亮，未知态用次级色', () => {
     const { container } = render(<TopologyChart spec={spec} />);
     const rects = [...container.querySelectorAll('rect')];
-    const app = rects.find((r) => r.getAttribute('stroke') === '#ff7a45');
+    // 批G1：状态色收编 --fn-chart-* token（不再断言 hex 字面量）
+    const app = rects.find((r) => r.getAttribute('stroke') === 'var(--fn-chart-down)');
     const db = rects.find((r) => r.getAttribute('stroke') === 'var(--border)');
     expect(app).toBeTruthy();
     expect(db).toBeTruthy();

@@ -34,7 +34,12 @@ export function TimelineChart({ spec }: { spec: TimelineSpec }) {
                   marginTop: 4,
                   flexShrink: 0,
                   background: statusColor(ev.status),
-                  boxShadow: ev.status && ev.status !== 'ok' ? `0 0 0 2px ${STATUS_COLOR[ev.status]}30` : undefined,
+                  // 批G1：STATUS_COLOR 已 token 化（var 引用），hex alpha 后缀拼法失效——
+                  // 改 color-mix（≈原 #RRGGBB30 的 19% 透明晕圈，octop-tokens 已有 color-mix 先例）。
+                  boxShadow:
+                    ev.status && ev.status !== 'ok'
+                      ? `0 0 0 2px color-mix(in srgb, ${STATUS_COLOR[ev.status]} 19%, transparent)`
+                      : undefined,
                 }}
               />
               {!last && <span style={{ flex: 1, width: 1, minHeight: 8, background: 'var(--border)', marginTop: 2 }} />}

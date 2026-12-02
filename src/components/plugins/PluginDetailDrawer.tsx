@@ -126,9 +126,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const CAT_NODES: Array<{ key: 'experts' | 'skills' | 'mcp_manifests' | 'credential_types'; label: string; color: string }> = [
   { key: 'experts', label: '专家', color: 'var(--fn-color-brand)' },
-  { key: 'skills', label: '技能', color: '#13c2c2' },
-  { key: 'mcp_manifests', label: 'MCP 契约', color: '#722ed1' },
-  { key: 'credential_types', label: '凭证类型', color: '#eb2f96' },
+  { key: 'skills', label: '技能', color: 'var(--fn-color-cyan)' },
+  { key: 'mcp_manifests', label: 'MCP 契约', color: 'var(--fn-color-purple)' },
+  { key: 'credential_types', label: '凭证类型', color: 'var(--fn-color-magenta)' },
 ];
 
 function AssemblyGraph({ p }: { p: PluginView }) {
@@ -146,7 +146,7 @@ function AssemblyGraph({ p }: { p: PluginView }) {
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${externals.length > 0 ? 268 : 170}`} role="img" aria-label={`${p.name} 装配图`}>
       {catCenters.map((cx, i) => (
-        <line key={i} x1={W / 2} y1={rootY + 22} x2={cx} y2={catY} stroke="#d9d9d9" strokeWidth={1.2} />
+        <line key={i} x1={W / 2} y1={rootY + 22} x2={cx} y2={catY} stroke="var(--fn-border-strong)" strokeWidth={1.2} />
       ))}
       {externals.map((e, i) => (
         <line
@@ -155,14 +155,14 @@ function AssemblyGraph({ p }: { p: PluginView }) {
           y1={catY + 22}
           x2={extSlots[i]}
           y2={extY}
-          stroke={e.ok ? '#b7eb8f' : '#ffa39e'}
+          stroke={e.ok ? 'var(--fn-color-success)' : 'var(--fn-color-danger)'}
           strokeWidth={1.4}
           strokeDasharray={e.ok ? undefined : '4 3'}
         />
       ))}
       <g>
         <rect x={W / 2 - 70} y={rootY} width={140} height={30} rx={6} fill="var(--fn-color-brand)" />
-        <text x={W / 2} y={rootY + 20} textAnchor="middle" fill="#fff" fontSize={13} fontWeight={600}>
+        <text x={W / 2} y={rootY + 20} textAnchor="middle" fill="var(--fn-color-on-brand)" fontSize={13} fontWeight={600}>
           {p.name}{p.version ? ` v${p.version}` : ''}
         </text>
       </g>
@@ -170,8 +170,8 @@ function AssemblyGraph({ p }: { p: PluginView }) {
         const count = p[c.key].length;
         return (
           <g key={c.key}>
-            <rect x={catCenters[i] - 46} y={catY} width={92} height={26} rx={5} fill="#fff" stroke={c.color} strokeWidth={1.2} />
-            <text x={catCenters[i]} y={catY + 17} textAnchor="middle" fill={count > 0 ? c.color : '#bfbfbf'} fontSize={12}>
+            <rect x={catCenters[i] - 46} y={catY} width={92} height={26} rx={5} fill="var(--fn-bg-elevated)" stroke={c.color} strokeWidth={1.2} />
+            <text x={catCenters[i]} y={catY + 17} textAnchor="middle" fill={count > 0 ? c.color : 'var(--fn-text-tertiary)'} fontSize={12}>
               {c.label} {count}
             </text>
           </g>
@@ -179,8 +179,8 @@ function AssemblyGraph({ p }: { p: PluginView }) {
       })}
       {externals.map((e, i) => (
         <g key={`x${i}`}>
-          <rect x={extSlots[i] - 62} y={extY} width={124} height={26} rx={5} fill="#fff" stroke={e.ok ? '#95de64' : '#ff7875'} strokeWidth={1.2} strokeDasharray={e.ok ? undefined : '4 3'} />
-          <text x={extSlots[i]} y={extY + 17} textAnchor="middle" fill={e.ok ? '#389e0d' : '#cf1322'} fontSize={11}>
+          <rect x={extSlots[i] - 62} y={extY} width={124} height={26} rx={5} fill="var(--fn-bg-elevated)" stroke={e.ok ? 'var(--fn-color-success)' : 'var(--fn-color-danger)'} strokeWidth={1.2} strokeDasharray={e.ok ? undefined : '4 3'} />
+          <text x={extSlots[i]} y={extY + 17} textAnchor="middle" fill={e.ok ? 'var(--fn-color-success)' : 'var(--fn-color-danger)'} fontSize={11}>
             {e.label}{e.ok ? '' : '（缺失）'}
           </text>
         </g>

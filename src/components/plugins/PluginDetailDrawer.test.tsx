@@ -96,3 +96,36 @@ describe('PluginDetailDrawer × 配置分节接线', () => {
     expect(screen.queryByText('装配图')).toBeNull();
   });
 });
+
+// 批G1 暗色装配图修复闸：装配图 SVG 严禁再出现硬编码 hex（白底 #fff 即暗色 bug 本体），
+// 全部经 var(--fn-*) token 引用（明暗由 octop-tokens.css 单源切换）。
+describe('PluginDetailDrawer × 装配图色值 token 闸（批G1）', () => {
+  it('装配图 DOM 无 hex 字面量，节点底/描边/文字均 token 引用', () => {
+    mount(
+      comp({
+        experts: ['demo-expert'],
+        skills: ['skill-a', 'skill-b'],
+        mcp_manifests: ['mcp-x'],
+        credential_types: ['cred-y'],
+        requires_credentials: [{ type: 'cred-y', satisfied: false }],
+        depends_mcp: [{ name: 'mcp-x', min_version: '' }],
+      }),
+      admin({}),
+    );
+    const svg = document.querySelector('svg[role="img"][aria-label^="demo"]');
+    expect(svg).toBeTruthy();
+    const html = svg!.innerHTML;
+    // 无任何 hex 字面量（含 #fff 白底——暗色模式下白块 bug 本体）
+    expect(html).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+    // 白底 → elevated（暗色跟随）、品牌块文字 → on-brand、外链底 → elevated
+    expect(html).toContain('var(--fn-bg-elevated)');
+    expect(html).toContain('var(--fn-color-on-brand)');
+    // 分类描边 → accent 族（cyan/purple/magenta + 品牌）
+    expect(html).toContain('var(--fn-color-cyan)');
+    expect(html).toContain('var(--fn-color-purple)');
+    expect(html).toContain('var(--fn-color-magenta)');
+    // 凭证缺失侧 → danger 语义（红），满足侧 → success 语义（绿）
+    expect(html).toContain('var(--fn-color-danger)');
+    expect(html).toContain('var(--fn-color-success)');
+  });
+});

@@ -7,8 +7,13 @@ import { chartColor, fmtNum } from '../../utils/charts';
 import type { ChartNodeStatus } from '../../types/domain';
 
 // 状态色与文案（拓扑/时间线共用单源；与 charts.ts 调色板同族绿/黄/橙，
-// 未知态用次级文本色不臆断）。
-export const STATUS_COLOR: Record<ChartNodeStatus, string> = { ok: '#3fb950', warn: '#fadb14', down: '#ff7a45' };
+// 未知态用次级文本色不臆断）。批G1：色值收编 octop-tokens --fn-chart-*（明暗双套单源，
+// ChainCanvas 运行态表同族引用）。
+export const STATUS_COLOR: Record<ChartNodeStatus, string> = {
+  ok: 'var(--fn-chart-ok)',
+  warn: 'var(--fn-chart-warn)',
+  down: 'var(--fn-chart-down)',
+};
 export const STATUS_TEXT: Record<ChartNodeStatus, string> = { ok: '正常', warn: '警告', down: '异常' };
 export const statusColor = (s: ChartNodeStatus | undefined): string => (s ? STATUS_COLOR[s] : 'var(--text-secondary)');
 

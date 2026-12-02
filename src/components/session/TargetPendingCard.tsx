@@ -32,7 +32,7 @@ export function TargetPendingCard({ session, readonly = false }: { session: Card
       aria-label="目标待确认"
       style={{
         flex: 'none', margin: '8px 16px 0', padding: '10px 14px',
-        border: '1px solid var(--border)', borderLeft: '3px solid #722ed1', borderRadius: 8,
+        border: '1px solid var(--border)', borderLeft: '3px solid var(--fn-color-purple)', borderRadius: 8,
         background: 'var(--chart-bg)',
       }}
     >
