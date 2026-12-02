@@ -54,6 +54,39 @@ export function jumpKeyOf(it: TimelineItem): string | undefined {
   return undefined;
 }
 
+// ── 行稳定 key（批G3）：时间线行 key=底层身份，不再用数组序 key={i}──
+//
+// 「加载更早」在窗头上方补页时，行索引整体错位 ⇒ React 按 key={i} 复用旧 DOM 节点
+// 去装**新**内容：旧行的内容节点（fade-up 动画节点、已展开的原生 details）被销毁
+// 重建——入场动画整列重播、展开态丢失。改 key=事件 id 后行身份与底层内容绑定，
+// 补页只新增行、不动旧行（spec §4.3 验收判据：details 展开态保留、动画不重播）。
+// 键形与 jumpKeyOf/data-jump 同词表：事件行 ev-{id}、环节行 step-{id}；投影合成的
+// 行（轮摘要/收起）以 synthetic-{锚点事件id} 兜底——两套键空间互不重叠。
+export type BianqueTimelineProps = TimelineItemProps & { eventId?: string };
+
+// 条目行身份：带事件的事件 id；无事件的取其结构锚点（环节 id / 结论归属环节 id /
+// 审批 id）。同一 WireEvent 在 conversation 投影里至多产出一行，键即唯一。
+export function eventIdOf(it: TimelineItem): string {
+  if ('ev' in it && it.ev) return `ev-${it.ev.id}`;
+  if (it.kind === 'step') return `step-${it.node.step.id}`;
+  if (it.kind === 'step-group' && it.steps.length > 0) return `step-group-${it.steps[0].step.id}`;
+  if (it.kind === 'round-report') return `round-report-${it.stepId}`;
+  if (it.kind === 'approval') return `approval-${it.approval.approval_id}`;
+  return 'report'; // 终态报告卡单例（与实况报告卡互斥，见 EventTimeline 装配）
+}
+
+// 合成行（轮摘要/收起行）的锚点身份：组内首项底层 id（事件 id 优先，与 jumpKeyOf
+// 同源），无组内项兜底 seg.key（构建期即唯一）。摘要行与收起行不同屏（折叠态/
+// 展开态二选一），可共用同一键——切换时节点复用，不重播动画。
+function syntheticKeyOf(seg: RoundSegment): string {
+  const first = (seg.items ?? [])[0];
+  if (first) {
+    if ('ev' in first && first.ev) return `synthetic-ev-${first.ev.id}`;
+    if ('node' in first) return `synthetic-step-${first.node.step.id}`;
+  }
+  return `synthetic-${seg.key}`;
+}
+
 // ── octop 对标：消息行角色（chatMessages.partial.less:205-327 三栏栅格）──
 // user 行：气泡右对齐（justify-self:end）+ 用户头像在第 3 列；
 // engine 行：引擎内容占第 2 列 + 扁鹊头像在第 1 列。
@@ -91,10 +124,11 @@ function roundStatsLabel(seg: RoundSegment): string {
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
-export function roundSummaryItem(seg: RoundSegment, onExpand: () => void): TimelineItemProps {
+export function roundSummaryItem(seg: RoundSegment, onExpand: () => void): BianqueTimelineProps {
   const label =
     seg.status === 'needs_review' ? '已完成本轮（待人工复核）' : seg.status === 'succeeded' ? '已完成本轮' : '本轮已收起';
   return {
+    eventId: syntheticKeyOf(seg),
     color: seg.status === 'needs_review' ? 'gold' : 'gray',
     children: (
       <div className="round-fold-head" onClick={onExpand} role="button" tabIndex={0}
@@ -109,8 +143,9 @@ export function roundSummaryItem(seg: RoundSegment, onExpand: () => void): Timel
   };
 }
 
-export function roundCollapseItem(seg: RoundSegment, onCollapse: () => void): TimelineItemProps {
+export function roundCollapseItem(seg: RoundSegment, onCollapse: () => void): BianqueTimelineProps {
   return {
+    eventId: syntheticKeyOf(seg),
     color: 'gray',
     children: (
       <div
@@ -184,6 +219,17 @@ function RoundReportCard({ raw, superseded }: { raw: string; superseded: boolean
 }
 
 export function toTimelineItem(
+  item: TimelineItem,
+  verdicts?: { agent: string; stance: string; reason?: string }[],
+  charts?: ChartSpecVM[],
+  readonly = false,
+  opts?: TimelineItemOptions,
+): BianqueTimelineProps {
+  // 批G3：每行携带底层身份（eventIdOf），供 EventTimeline 流式视图行 key 使用。
+  return { eventId: eventIdOf(item), ...toTimelineItemBase(item, verdicts, charts, readonly, opts) };
+}
+
+function toTimelineItemBase(
   item: TimelineItem,
   verdicts?: { agent: string; stance: string; reason?: string }[],
   charts?: ChartSpecVM[],

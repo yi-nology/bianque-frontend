@@ -1,10 +1,19 @@
+// @vitest-environment jsdom
 // 「加载更早」补页（批二百九十三追一）单测：游标=最小非锚点事件（锚点豁免使窗头
 // 恒有会话起点锚点，拿它当游标永远空页）、补页合并去重升序、eventsDropped 回收递减、
 // 短页判尽/满页零新增不判尽、补回帧裁剪豁免（live 新帧不再裁掉用户补的历史）、
 // 切会话复位与回包迟到不串台。
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// 批G3 追加渲染面回归钉（jsdom）：补页前后已渲染行 DOM 节点身份稳定（行 key=事件 id
+// 的行为等价——React key 不落 DOM，节点同引用即 key 未错位）、fade-up 动画节点不重挂、
+// 已展开 details 展开态保留。
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { App as AntApp } from 'antd';
 import { useSessionStore } from './sessionStore';
 import { listEventsBefore } from '../api/sessions';
+import { EventTimeline } from '../components/timeline/EventTimeline';
+import type { SessionView, StepView } from '../types/api';
 import type { WireEvent } from '../types/domain';
 
 vi.mock('../api/sessions', async (importOriginal) => {
@@ -151,5 +160,98 @@ describe('sessionStore loadEarlierAll 终态自动补全（批647 F2）', () => 
     });
     await useSessionStore.getState().loadEarlierAll(10);
     expect(mockedBefore).toHaveBeenCalledTimes(1); // 第二轮检测 sid 不符即止
+  });
+});
+
+// ── 批G3：补页态行稳定 key（渲染面回归钉，spec §4.3 验收判据即断言本体）──
+//
+// 行 key 用 key={i}（数组序）时，「加载更早」在窗头上方补页会让全场行索引错位：
+// React 按 key 复用旧 DOM 节点去装**新**内容 ⇒ 旧行的内容节点（含 fade-up 动画节点、
+// 已展开的 <details>）被销毁重建——展开态丢失、入场动画整列重播。改用事件 id 做 key
+// 后行身份与底层内容绑定，补页只新增行、不动旧行。
+//
+// 判据=DOM 节点身份（isConnected / 同引用）：React key 不落 DOM，节点前后同引用
+// 即 key 前后相等的可观测等价。details 取「已废弃轮结论卡」——时间线上唯一用原生
+// details 保展开态的面（open 态在 DOM 内存里，重挂即丢）。
+describe('EventTimeline 补页态行稳定 key（批G3）', () => {
+  const T0 = '2026-10-01T10:00:00Z';
+  const T1 = '2026-10-01T10:05:00Z';
+  const T15 = '2026-10-01T10:06:00Z';
+  const T2 = '2026-10-01T10:08:00Z';
+  const T25 = '2026-10-01T10:09:00Z';
+  const T3 = '2026-10-01T10:10:00Z';
+
+  const evAt = (id: number, type: string, at: string, payload: Record<string, unknown> = {}): WireEvent =>
+    ({ id, type, level: 'info', session_id: 's1', occurred_at: at, payload }) as unknown as WireEvent;
+
+  const stepAt = (id: number, report: string, startedAt: string, finishedAt: string): StepView =>
+    ({
+      id,
+      agent_slug: 'specialists/diag',
+      step_type: 'diagnose',
+      status: 'succeeded',
+      error: '',
+      report,
+      parent_step_id: 0,
+      seq: id,
+      depth: 1,
+      started_at: startedAt,
+      finished_at: finishedAt,
+    }) as unknown as StepView;
+
+  beforeEach(() => {
+    useSessionStore.getState().clearSelected();
+    mockedBefore.mockReset();
+  });
+  afterEach(() => cleanup());
+
+  it('「加载更早」上方补页：已渲染行节点身份稳定、已展开 details 保留、fade-up 不重挂', async () => {
+    // 两轮对话 + 两个带报告的顶层环节：第一轮结论晚于它又有新提问 ⇒ 「已废弃」
+    // details 卡（tail 覆盖的是第二轮结论，第一轮以历史结论外露）；窗内尾条
+    // tool_result 作补页游标（窗头 user_input 锚点豁免）。
+    useSessionStore.setState({
+      selectedId: 's1',
+      session: { session_id: 's1', case_id: 'c1', status: 'succeeded', creator: 'tester' } as unknown as SessionView,
+      steps: [stepAt(1, '第一轮结论文本', T1, T15), stepAt(2, '第二轮结论文本', T2, T25)],
+      events: [
+        evAt(10, 'user_input', T1, { text: '第一问' }),
+        evAt(50, 'user_input', T2, { text: '第二问' }),
+        evAt(60, 'tool_result', T3, { output: 'ok' }),
+      ],
+      approvals: {},
+      report: null,
+      reportDeltas: null,
+      connected: true,
+      eventsDropped: 3,
+      earlierLoading: false,
+      earlierExhausted: false,
+      deltas: {},
+      thinkSpans: {},
+    });
+
+    // 本文件是 .ts（历史名），JSX 不可用 → createElement 装配（语义同 <AntApp><EventTimeline/></AntApp>）
+    render(createElement(AntApp, null, createElement(EventTimeline)));
+
+    const details = document.querySelector('details.round-report--superseded') as HTMLDetailsElement | null;
+    expect(details).not.toBeNull(); // 废弃结论卡在场（details 形态）
+    details!.open = true; // 用户已展开（DOM 态，无 React 状态——重挂即丢）
+    const fade = document.querySelector('[data-jump="ev-10"] .fade-up');
+    expect(fade).not.toBeNull(); // 第一问行的 fade-up 动画节点
+
+    // 补页：窗头 user_input(10) 之前插入更早一问 ⇒ key={i} 时全场行索引错位
+    mockedBefore.mockResolvedValue([evAt(5, 'user_input', T0, { text: '更早一问' })]);
+    await act(async () => {
+      await useSessionStore.getState().loadEarlier();
+    });
+    // 投影面经 100ms 节流采样（useThrottledValue），等新行真正渲染进 DOM
+    await waitFor(() => {
+      expect(document.querySelector('[data-jump="ev-5"]')).not.toBeNull();
+    }, { timeout: 3000 });
+
+    // 行身份判据：同一事件 id 的行前后是同一个 DOM 节点（key 相等的可观测等价）
+    expect(fade!.isConnected).toBe(true); // fade-up 未销毁重建 ⇒ 动画不重播
+    expect(fade!.closest('[data-jump="ev-10"]')).not.toBeNull(); // 行内容未错位
+    expect(document.querySelector('details.round-report--superseded')).toBe(details); // 同一节点
+    expect(details!.open).toBe(true); // 已展开态保留
   });
 });

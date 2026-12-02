@@ -49,6 +49,7 @@ import {
   roundCollapseItem,
   roundSummaryItem,
   toTimelineItem,
+  type BianqueTimelineProps,
   type RowRole,
 } from './timelineItems';
 import { diagnosingItem, LiveActivity, StaleNote, TimelineSkeleton } from './statusIndicators';
@@ -433,7 +434,7 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
   // 扁平渲染列表（批次四十二）：每项挂 data-find 锚点 + 平行查找文本，供 ⌘F 会话内查找；
   // 一百五十二起同 div 兼挂 data-jump 锚点（诊断大脑详情条目跳回定位）。
   const flat = useMemo(() => {
-    const props: TimelineItemProps[] = [];
+    const props: BianqueTimelineProps[] = [];
     const texts: string[] = [];
     const roles: RowRole[] = [];
     // 头像只在**一个助手回合的首行**出现（octop assistantTurn:223-232 + MessageBubble.tsx:103
@@ -446,7 +447,7 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
     const avatars: boolean[] = [];
     let turnAvatarUsed = false;
     const push = (
-      p: TimelineItemProps,
+      p: BianqueTimelineProps,
       text: string,
       jump?: string,
       role: RowRole = 'engine',
@@ -510,6 +511,7 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
     if (liveMarkdown) {
       push(
         {
+          eventId: 'synthetic-live-report', // 批G3：尾部合成行单例，稳定名与事件行键空间隔离
           color: 'green',
           children: fadeUp(
             <ReportCard markdown={liveMarkdown} sessionID={session?.session_id} verdicts={verdicts} charts={reportCharts} />,
@@ -521,10 +523,14 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
         engineRow(true),
       );
     }
-    if (awaitingTail) push(awaitingTail, '', undefined, 'engine', false);
-    if (pendingStartNode) push(pendingStartNode, '', undefined, 'engine', false);
-    if (diagnosingNode) push(diagnosingNode, '', undefined, 'engine', false);
-    if (pendingReport && !liveMarkdown) push(pendingReport, report ?? '', undefined, 'engine', engineRow(true));
+    // 尾部合成行（批G3）：单例槽位各持稳定名——它们随投影逐帧重建对象，但行身份
+    // 不变 ⇒ 补页/插入行时 React 按 key 复用节点，动画与展开态不重来。
+    if (awaitingTail) push({ ...awaitingTail, eventId: 'synthetic-awaiting-tail' }, '', undefined, 'engine', false);
+    if (pendingStartNode) push({ ...pendingStartNode, eventId: 'synthetic-pending-start' }, '', undefined, 'engine', false);
+    if (diagnosingNode) push({ ...diagnosingNode, eventId: 'synthetic-diagnosing' }, '', undefined, 'engine', false);
+    if (pendingReport && !liveMarkdown) {
+      push({ ...pendingReport, eventId: 'synthetic-pending-report' }, report ?? '', undefined, 'engine', engineRow(true));
+    }
     return { props, texts, roles, avatars };
   }, [rounds, verdicts, roundExpanded, awaitingTail, diagnosingNode, pendingStartNode, pendingReport, report, liveMarkdown, reportCharts, session?.session_id, readonly]);
 
@@ -640,7 +646,9 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
               {treeContext.length > 0 && (
                 <Timeline
                   items={treeContext.map((it, j) => {
-                    const p = toTimelineItem(it, verdicts, reportCharts, readonly);
+                    // eventId 只服务流式视图行 key（批G3）；树形走 antd Timeline，剥掉
+                    // 免得未知字段随 items 透传进 antd 内部渲染。
+                    const { eventId: _rowKey, ...p } = toTimelineItem(it, verdicts, reportCharts, readonly);
                     // 复用流式的条目包装：data-find=⌘F 锚点（序与 treeFind.texts 同步），
                     // data-jump=诊断大脑详情跳回定位；节点圆点与尾巴已被 .chat-wrap CSS
                     // 隐去，Timeline 只用来吃行间距
@@ -706,7 +714,10 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
               const role = flat.roles[i] ?? 'engine';
               const showAvatar = flat.avatars[i] !== false;
               return (
-                <div key={i} className={`chat-msg-row chat-msg-row--${role}`}>
+                /* 批G3：行 key=底层身份（事件 id / 环节 id / 合成锚点），不再用数组序——
+                   「加载更早」上方补页时行索引整体错位，key={i} 会让 React 复用旧 DOM 装
+                   新内容 ⇒ fade-up 动画整列重播、已展开 details 展开态丢失。 */
+                <div key={p.eventId ?? i} className={`chat-msg-row chat-msg-row--${role}`}>
                   {role === 'user' ? (
                     <>
                       <div className="chat-msg-body">{p.children}</div>
