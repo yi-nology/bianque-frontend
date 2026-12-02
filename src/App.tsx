@@ -3,13 +3,12 @@
 import { App as AntApp, Button, Layout, Skeleton, Typography } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApproval } from './api/approvals';
-import { setUnauthorizedHandler, errMsg, isErrorCode } from './api/client';
+import { setUnauthorizedHandler } from './api/client';
 import { handleUnauthorized } from './api/unauthorized';
-import { cancelSession } from './api/sessions';
-import { useInjectInput } from './hooks/useInjectInput';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SideNav } from './components/layout/SideNav';
 import { SessionHistory } from './components/layout/SessionList';
+import { SessionView } from './components/session/SessionView';
 import { TopBar } from './components/layout/TopBar';
 import { lsGetString, lsSetString } from './utils/localStorage';
 import { resolveChatRailDefaultOpen, CHAT_RAIL_WIDE_BREAKPOINT } from './utils/chatRail';
@@ -138,50 +137,6 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleDeepLink);
   }, [selectSession, navigate]);
 
-  // 返回 false = 注入失败（Composer 据此保留输入原文，长描述不丢）。注入+反馈
-  // 通道下沉 useInjectInput 单源（批三百：用户消息「重新生成」一键重问同用）。
-  // 批E1：注入受理成功即刷新排队面——运行中排队路径的气泡与位次当场可见，不等
-  // turn_ended 边沿才出现；终态重开路径队列恒空，刷新是无害对齐。
-  const inject = useInjectInput();
-  const loadQueue = useSessionStore((s) => s.loadQueue);
-  const submitInput = (text: string, takeover = false, fileIds: string[] = []): Promise<boolean> => {
-    if (!selectedId) return Promise.resolve(false);
-    return inject(selectedId, text, { takeover, fileIds }).then((ok) => {
-      if (ok) void loadQueue(selectedId);
-      return ok;
-    });
-  };
-
-  const stopSession = async (): Promise<void> => {
-    if (!selectedId) return;
-    try {
-      const r = await cancelSession(selectedId);
-      // accepted=true = 他副本编排中，取消控制事件已受理异步生效（P2-1）——终态由
-      // 执行副本收尾迁移，SSE/轮询自然收敛。批A4：后端 CANCEL_ACCEPTED 是 code=0
-      // 成功信封（data.accepted=true，message 已改 "accepted"）——按 data 字段分派，
-      // 不依赖 message 文案。
-      message.success(r.accepted ? '停止已受理（他副本编排中，正在转发取消）' : '已停止当前编排');
-    } catch (e) {
-      // 批A4 防御面：受理分支若以错误信封形态到达（error_code=CANCEL_ACCEPTED，
-      // 如旧后端版本），同样是受理而非失败——按机器码分派走 info，不弹错误 toast。
-      if (isErrorCode(e, 'CANCEL_ACCEPTED')) {
-        message.info('停止已受理（他副本编排中，正在转发取消）');
-        return;
-      }
-      message.error(errMsg(e, '停止失败'));
-    }
-  };
-
-  // 中断回填让位提示（批E2）：取消/失败终态回填时若输入框已有非空草稿，store 不覆盖
-  // 只 bump inputKeptTick——此处按值变化边沿弹「已保留你的输入」（store 不持 toast 纪律，
-  // reconnectTick 同款 tick 先例；tick 只增不减、不随会话切换重置，故用 ref 锁边沿）。
-  const inputKeptTick = useSessionStore((s) => s.inputKeptTick);
-  const keptTickRef = useRef(inputKeptTick);
-  useEffect(() => {
-    if (inputKeptTick === keptTickRef.current) return;
-    keptTickRef.current = inputKeptTick;
-    message.info('已保留你的输入');
-  }, [inputKeptTick, message]);
 
   // 会话历史栏开合（octop chat history rail：独立成第二竖栏，主侧栏「会话」项右侧的
   // ⇄ 开关控制）。初值按 octop resolveChatSidebarDefaultOpen 同款口径：显式偏好优先，
@@ -260,99 +215,9 @@ export default function App() {
                 <TopBar view={view} showDisconnect={!connected && !!selectedId} />
                 <PaneSuspense><Pane /></PaneSuspense>
               </>
-            ) : !selectedId ? (
-            /* octop 对标：空态欢迎页不挂标题行（octop WelcomeScreen 占满 chatMain，
-               标题/副标题在欢迎区自身）——旧形态是一条 57px 细顶栏 + 居中欢迎盒。 */
-            <Welcome
-              onCreated={(id) => {
-                refreshSessions();
-                selectSession(id);
-                message.success('已发起，正在分诊');
-              }}
-              onAdvanced={() => openCreate()}
-            />
-          ) : !session ? (
-            <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24 }}>
-              {detailError ? (
-                /* octop 对标：失败面独立成框（errorMessageBox 形态）——此前是裸 Empty，
-                   与会话内其它失败面形态不一致 ⇒ 运维看失败时没有统一心智模型。
-                   匿名态特判（批673）：钳制 401 是语义性失败（会话按 creator 过滤），
-                   「服务不可达」是误导——登录引导替代重试按钮。 */
-                <div style={{ width: 'min(560px, 100%)' }}>
-                  {anonymous ? (
-                    /* 批六七八：裸文本+按钮的匿名深链空态升级为品牌空态（徽章+标题+说明+登录钮），
-                       与登录弹窗同源——此前干巴巴两行字悬在页面中央像报错。 */
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 24 }}>
-                      <div
-                        style={{
-                          width: 64,
-                          height: 64,
-                          borderRadius: 18,
-                          display: 'grid',
-                          placeItems: 'center',
-                          background: 'color-mix(in srgb, var(--fn-color-brand) 10%, transparent)',
-                          border: '1px solid color-mix(in srgb, var(--fn-color-brand) 22%, transparent)',
-                        }}
-                      >
-                        <BianqueMark size={36} plain />
-                      </div>
-                      <Typography.Title level={4} style={{ margin: 0 }}>
-                        登录后可见
-                      </Typography.Title>
-                      <Typography.Text type="secondary" style={{ textAlign: 'center', maxWidth: 360 }}>
-                        会话内容按登录身份隔离，提问与管理功能需登录后使用
-                      </Typography.Text>
-                      <Button type="primary" onClick={() => setLoginOpen(true)} style={{ height: 38, borderRadius: 8, minWidth: 140 }}>
-                        登录扁鹊
-                      </Button>
-                    </div>
-                  ) : (
-                    <ErrorPanel
-                      title="会话详情加载失败"
-                      detail="服务不可达，或会话已被删除。"
-                      tags={[{ key: 'session_id', value: selectedId ?? '—' }]}
-                      actions={<ErrorPanelActions onRetry={() => retryDetail()} />}
-                    />
-                  )}
-                </div>
-              ) : (
-                // 加载骨架屏（批三百，octop 对标）：会话形状的占位（头行+对话行+输入条）
-                // 替代心电插画+单行「加载会话详情…」——等待期给「将要出现什么」而非空态插画。
-                <div
-                  aria-label="加载会话详情"
-                  style={{ width: 'min(760px, 92%)', paddingTop: 28, display: 'flex', flexDirection: 'column', gap: 14 }}
-                >
-                  <Skeleton.Avatar active size="small" />
-                  <Skeleton active title={false} paragraph={{ rows: 1, width: '46%' }} />
-                  <Skeleton active title={false} paragraph={{ rows: 2, width: ['72%', '56%'] }} />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <Skeleton.Input active style={{ width: '42%' }} />
-                  </div>
-                  <Skeleton.Input active block style={{ height: 44, borderRadius: 10 }} />
-                </div>
-              )}
-            </div>
-          ) : (
-            <WorkbenchDock sessionId={session.session_id}>
-              <SessionHeader session={session} />
-              <TargetPendingCard session={session} />
-              <ErrorBoundary>
-                <EventTimeline />
-              </ErrorBoundary>
-              <Composer
-                sessionID={session.session_id}
-                session={session}
-                convMode={(session.conv_mode ?? 'auto') as 'auto' | 'quick' | 'deep' | 'general' | 'explore'}
-                policyMode={session.policy_mode}
-                terminal={isTerminalStatus(session.status)}
-                running={session.status === 'running'}
-                targetPending={session.target_pending ?? false}
-                onSubmit={(t, fids) => void submitInput(t, false, fids)}
-                onTakeover={(t, fids) => void submitInput(t, true, fids)}
-                onStop={() => void stopSession()}
-              />
-            </WorkbenchDock>
-          )}
+            ) : (
+              <SessionView />
+            )}
           </TableScrollHint>
         </Content>
       </Layout>
