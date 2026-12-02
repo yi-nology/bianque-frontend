@@ -1,5 +1,6 @@
-// 懒视图的 Suspense 边界（批 H1 路由级分包）：VIEW_PANES 的 24 个页面视图经
-// React.lazy 拆独立 chunk（App.tsx），首帧挂载等待 chunk 抵达的窗口由骨架态兜住
+// 懒视图的 Suspense 边界（批 H1 路由级分包）：VIEW_PANES 的 23 个懒页面视图经
+// React.lazy 拆独立 chunk（App.tsx；overview 留静态），首帧挂载等待 chunk 抵达的
+// 窗口由骨架态兜住
 // ——octop 骨架纪律（批三百会话骨架同款）：给「将要出现什么」的占位而非白屏。
 //
 // 几何零跳变：骨架占位复用 `.page` 卡形（各视图根容器同款 margin/padding/圆角/
