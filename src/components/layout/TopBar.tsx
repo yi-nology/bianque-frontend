@@ -6,7 +6,7 @@
 import { Button, Tag, Tooltip } from 'antd';
 import { useEffect, useState } from 'react';
 import {
-  routeLabel, settingsTabLabel, settingsTabSubtitle, settingsTabVisible, SETTINGS_TAB_ALIAS, VIEW_SUBTITLES,
+  routeLabel, settingsTabLabel, settingsTabSubtitle, settingsTabVisible, SETTINGS_TAB_ALIAS, VIEW_SUBTITLES, ROUTES,
 } from '../../routes';
 import { useAuthStore } from '../../store/authStore';
 import { usePageHeaderStore } from '../../store/pageHeaderStore';
@@ -65,8 +65,14 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
     ? settingsTabSubtitle(settingsTab)
     : VIEW_SUBTITLES[view];
 
+  // 声明式 header 门（M2a，G37：spec section 8.6「顶栏隐藏用声明字段，不做 DOM 探测」）：
+  // ROUTES 项 header=false 的视图自带 H1，标题/副标题块隐藏（动作槽/断连/默认口令照挂）。
+  const routeMeta = ROUTES.find((r) => r.key === view);
+  const showTitleBlock = !routeMeta || !('header' in routeMeta) || (routeMeta.header as boolean);
+
   return (
     <div className="page-title-row">
+      {showTitleBlock && (
       <div className="page-title-block">
         <div className="page-title-head">
           <h1 className="page-title">{title}</h1>
@@ -74,6 +80,7 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
         </div>
         {subtitle && <div className="page-subtitle">{subtitle}</div>}
       </div>
+      )}
       <div className="page-title-actions">
         {/* 视图发布的标题行动作（octop PageShell 的 pathTabs/actions 槽）：工作流页的
             Tab 切换器等在这里渲染——octop 桌面端的页头就是「标题 + 右侧动作」一行。 */}

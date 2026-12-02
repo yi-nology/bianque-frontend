@@ -7,31 +7,31 @@
 // adminOnly（2026-09-29 权限面收口）：页面全部 API 均挂 requireAdmin，菜单对非 admin
 // 隐藏（后端 403 兜底仍在）；未登录（anonymous）只见个人段——必然 401/403 的入口不展示。
 export const ROUTES = [
-  { key: 'overview', label: '总览', group: 'workbench' },
-  { key: 'sessions', label: '会话', group: 'workbench' },
-  { key: 'approvals', label: '审批', group: 'workbench' },
-  { key: 'workflows', label: '工作流', group: 'workbench' },
-  { key: 'knowledge', label: '知识', group: 'workbench' },
-  { key: 'experts', label: '专家', group: 'settings', sub: '能力' },
-  { key: 'skills', label: '技能', group: 'settings', sub: '能力' },
-  { key: 'mcp', label: 'MCP', group: 'settings', sub: '能力' },
-  { key: 'plugins', label: '插件市场', group: 'settings', sub: '能力' },
-  { key: 'myplugins', label: '我的插件', group: 'settings', sub: '能力' },
-  { key: 'im', label: 'IM 通道', group: 'settings', sub: '集成', adminOnly: true },
-  { key: 'webhooks', label: '事件源', group: 'settings', sub: '集成', adminOnly: true },
-  { key: 'tickets', label: '工单源', group: 'settings', sub: '集成', adminOnly: true }, // 批次一百一十七补页（端点九十二起）
-  { key: 'memory', label: '记忆档案', group: 'settings', sub: '集成', adminOnly: true },
-  { key: 'extapi', label: '外部接入', group: 'settings', sub: '集成', adminOnly: true }, // 批次四百五十四：工作流 → 可嵌入小气泡（网关挂件 + REST + SSE）
-  { key: 'credentials', label: '凭证', group: 'settings', sub: '管理' },
-  { key: 'accesslogs', label: '访问日志', group: 'settings', sub: '管理', adminOnly: true },
-  { key: 'auditlogs', label: '审计日志', group: 'settings', sub: '管理', adminOnly: true }, // 批次二百七十一：管理动作哈希链面（批266 端点消费）
-  { key: 'users', label: '用户', group: 'settings', sub: '管理', adminOnly: true }, // 批次二百七十一：全局角色变更+GDPR 导出/删除（批267/268 端点消费）
-  { key: 'invites', label: '邀请码', group: 'settings', sub: '管理', adminOnly: true },
-  { key: 'teams', label: '团队', group: 'settings', sub: '管理' }, // 批次一百一十四：非 admin 可见（团队长自治视图；名册仍 admin）
-  { key: 'evals', label: '评测', group: 'settings', sub: '管理', adminOnly: true },
-  { key: 'feedback', label: '反馈', group: 'settings', sub: '管理', adminOnly: true }, // 批次五百五十六 C：后端 GET /api/v1/feedback 已有读面，此前界面零出口
-  { key: 'diagnostics', label: '诊断包', group: 'settings', sub: '管理', adminOnly: true }, // 批次四百四十七：早实现但零曝光的能力（台账 §1.5）
-  { key: 'settings', label: '设置', group: 'settings' },
+  { key: 'overview', label: '总览', group: 'workbench' , header: true },
+  { key: 'sessions', label: '会话', group: 'workbench' , header: true },
+  { key: 'approvals', label: '审批', group: 'workbench' , header: true },
+  { key: 'workflows', label: '工作流', group: 'workbench' , header: true },
+  { key: 'knowledge', label: '知识', group: 'workbench' , header: true },
+  { key: 'experts', label: '专家', group: 'settings', sub: '能力' , header: true },
+  { key: 'skills', label: '技能', group: 'settings', sub: '能力' , header: true },
+  { key: 'mcp', label: 'MCP', group: 'settings', sub: '能力' , header: true },
+  { key: 'plugins', label: '插件市场', group: 'settings', sub: '能力' , header: true },
+  { key: 'myplugins', label: '我的插件', group: 'settings', sub: '能力' , header: true },
+  { key: 'im', label: 'IM 通道', group: 'settings', sub: '集成', adminOnly: true , header: true },
+  { key: 'webhooks', label: '事件源', group: 'settings', sub: '集成', adminOnly: true , header: true },
+  { key: 'tickets', label: '工单源', group: 'settings', sub: '集成', adminOnly: true , header: true }, // 批次一百一十七补页（端点九十二起）
+  { key: 'memory', label: '记忆档案', group: 'settings', sub: '集成', adminOnly: true , header: true },
+  { key: 'extapi', label: '外部接入', group: 'settings', sub: '集成', adminOnly: true , header: true }, // 批次四百五十四：工作流 → 可嵌入小气泡（网关挂件 + REST + SSE）
+  { key: 'credentials', label: '凭证', group: 'settings', sub: '管理' , header: true },
+  { key: 'accesslogs', label: '访问日志', group: 'settings', sub: '管理', adminOnly: true , header: true },
+  { key: 'auditlogs', label: '审计日志', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次二百七十一：管理动作哈希链面（批266 端点消费）
+  { key: 'users', label: '用户', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次二百七十一：全局角色变更+GDPR 导出/删除（批267/268 端点消费）
+  { key: 'invites', label: '邀请码', group: 'settings', sub: '管理', adminOnly: true , header: true },
+  { key: 'teams', label: '团队', group: 'settings', sub: '管理' , header: true }, // 批次一百一十四：非 admin 可见（团队长自治视图；名册仍 admin）
+  { key: 'evals', label: '评测', group: 'settings', sub: '管理', adminOnly: true , header: true },
+  { key: 'feedback', label: '反馈', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次五百五十六 C：后端 GET /api/v1/feedback 已有读面，此前界面零出口
+  { key: 'diagnostics', label: '诊断包', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次四百四十七：早实现但零曝光的能力（台账 §1.5）
+  { key: 'settings', label: '设置', group: 'settings' , header: true },
 ] as const;
 
 export type AssetView = (typeof ROUTES)[number]['key'];

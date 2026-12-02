@@ -10,7 +10,6 @@ import { Badge, Button, Tooltip } from 'antd';
 import { MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Layout } from 'antd';
-import { listApprovals } from '../../api/approvals';
 import { HIDDEN_NAV, ROUTES } from '../../routes';
 import type { RouteGroup } from '../../routes';
 import type { AssetView } from '../../store/assetNavStore';
@@ -19,6 +18,7 @@ import { lsGetString, lsSetString } from '../../utils/localStorage';
 import { BianqueMark } from '../shared/BianqueMark';
 import { NAV_ICONS } from './navIcons';
 import { UserMenu } from './UserMenu';
+import { useApprovalBadge } from '../../hooks/useApprovalBadge';
 
 const BADGE_POLL_MS = 10_000;
 
@@ -31,7 +31,7 @@ const COLLAPSE_KEY = 'bq.console.siderCollapsed';
 // COLLAPSED_WIDTH）。octop 主侧栏**不可拖宽**，拖宽是扁鹊对标 ZCode 的既定决策，
 // 保留但把默认档位对齐 octop——保留项与偏离项在 AGENTS.md 有登记。
 const WIDTH_KEY = 'bq.console.siderWidth';
-const WIDTH_DEFAULT = 220;
+const WIDTH_DEFAULT = 304; // M2a 两级壳：spec section 8.2 二级侧栏 304px 口径（拖宽 200-420 记忆不变）
 const WIDTH_MIN = 200;
 const WIDTH_MAX = 420;
 const MAIN_MIN_WIDTH = 640;
@@ -124,23 +124,8 @@ export function SideNav(props: {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // 审批徽标：与审批中心同源轮询（原 AppHeader 逻辑整体迁入）
-  const [waitingCount, setWaitingCount] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    const poll = () => {
-      if (document.hidden) return;
-      void listApprovals('pending', 1, 0)
-        .then((r) => alive && setWaitingCount(r.total ?? 0))
-        .catch(() => {});
-    };
-    poll();
-    const timer = setInterval(poll, BADGE_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
+  // 审批徽标：useApprovalBadge 单源轮询（M2a 两级壳——与 IconRail 共用，防双打接口）
+  const waitingCount = useApprovalBadge();
 
   // 组渲染：批次一百二十五后侧栏仅工作台组——adminOnly/匿名隐藏的权限分层随平台/
   // 管理组收编进 SettingsView 菜单（visibleSettingsTabs 同源规则），此处不再判角色。
