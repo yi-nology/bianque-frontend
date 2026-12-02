@@ -6,14 +6,15 @@
 //   - run_state=后端从关联会话派生的运行态徽标——前端零聚合直接消费。
 //
 // 本页形态：顶部看板计数条（board 端点计数，点击切换过滤=看板聚合最小形态；
-// 列式 kanban 挂 M2c 后续）+ keyset 分页列表 + 详情抽屉（关联会话+四操作）。
+// 列式 kanban（拖动改状态，非法迁移由后端 legalTransition 判 409）+ keyset 分页列表
+// + 详情抽屉（关联会话+四操作）。
 import { App as AntApp, Button, Drawer, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg } from '../../api/client';
 import {
   createRequirement, deleteRequirement, deliverRequirement, getRequirement, getRequirementBoard,
-  linkRequirement, listRequirements, unlinkRequirement,
+  linkRequirement, listRequirements, unlinkRequirement, updateRequirement,
   type RequirementBoard, type RequirementView,
 } from '../../api/requirements';
 import { fmtDateTime } from '../../utils/datetime';
@@ -56,10 +57,20 @@ export function RequirementsView() {
   const [filters, setFilters] = useState<Filters>({});
   const [detail, setDetail] = useState<RequirementView | null>(null);
   const [linkSID, setLinkSID] = useState('');
-  // 视图切换（M2c 列式看板；拖动列挂账——列内卡片点击开详情抽屉）。
+  // 详情深链（M2c 挂账②清偿）：#/requirements/<id> 直达详情、刷新恢复、关闭回列表。
+  // 与 #/sessions/<id> 同款形态（App 层正则先于 view hash 处理该前缀……需求前缀由本组件
+  // 自行解释——assetNav 的 parseViewHash 只认 #/<key> 单段，三段式不冲突）。
+  const detailIDRef = useRef<number | null>(null);
+  // 视图切换（M2c 列式看板；拖动卡片跨列改状态，点击开详情抽屉）。
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [kanban, setKanban] = useState<Record<string, RequirementView[]>>({});
   const [kanbanLoading, setKanbanLoading] = useState(false);
+  // 看板拖动改状态（M2c 挂账）：HTML5 DnD 只做「挑卡片→落列」，合法性一律交后端
+  // legalTransition（409 原样 toast）——done 仅经交付、cancelled 终态不被前端绕开。
+  // 拖动源用 ref 而非 dataTransfer：拖拽语义不依赖序列化（也免 jsdom 无 DataTransfer）。
+  const dragRef = useRef<RequirementView | null>(null);
+  const [dragOver, setDragOver] = useState('');
+  const [moving, setMoving] = useState<number | null>(null);
   // 新建需求（手动通道入口——M2c 走查补：此前 create 端点无 UI 消费，手动通道断头）。
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -128,6 +139,56 @@ export function RequirementsView() {
     void loadFirst({});
     void loadBoard();
   }, [loadFirst, loadBoard]);
+
+  // 深链恢复/监听：挂载时 #/requirements/<id> 直接拉详情；页面内 hash 变化（他处跳链）
+  // 同样生效。id 非法/详情不存在=静默回列表（不打扰）。
+  useEffect(() => {
+    const read = () => {
+      const m = window.location.hash.match(/^#\/requirements\/(\d+)$/);
+      if (!m) return;
+      const id = Number(m[1]);
+      if (detailIDRef.current === id) return;
+      void getRequirement(id)
+        .then((r) => {
+          setDetail(r);
+          detailIDRef.current = r.requirement_id;
+        })
+        .catch(() => {
+          history.replaceState(null, '', '#/requirements');
+        });
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+
+  const openDetail = (r: RequirementView) => {
+    setDetail(r);
+    detailIDRef.current = r.requirement_id;
+    history.replaceState(null, '', `#/requirements/${r.requirement_id}`);
+  };
+  const closeDetail = () => {
+    setDetail(null);
+    detailIDRef.current = null;
+    history.replaceState(null, '', '#/requirements');
+  };
+
+  const onDropTo = async (st: string) => {
+    setDragOver('');
+    const r = dragRef.current;
+    dragRef.current = null;
+    if (!r || r.status === st || moving !== null) return;
+    setMoving(r.requirement_id);
+    try {
+      await updateRequirement({ requirement_id: r.requirement_id, status: st });
+      message.success(`已移动到「${STATUS_META[st]?.label ?? st}」`);
+      await refresh();
+    } catch (e) {
+      message.error(errMsg(e, '状态变更失败（done 仅经交付；cancelled 为终态）'));
+    } finally {
+      setMoving(null);
+    }
+  };
 
   const refresh = async () => {
     await Promise.all([
@@ -209,7 +270,7 @@ export function RequirementsView() {
   };
 
   const columns: ColumnsType<RequirementView> = [
-    { title: '标题', dataIndex: 'title', ellipsis: true, render: (v: string, r) => <a onClick={() => setDetail(r)}>{v}</a> },
+    { title: '标题', dataIndex: 'title', ellipsis: true, render: (v: string, r) => <a onClick={() => openDetail(r)}>{v}</a> },
     {
       title: '状态', dataIndex: 'status', width: 100,
       render: (v: string) => <Tag color={STATUS_META[v]?.color}>{STATUS_META[v]?.label ?? v}</Tag>,
@@ -326,13 +387,31 @@ export function RequirementsView() {
                   <Tag color={m.color}>{m.label}</Tag>
                   <span className="kanban-col-count">{count}</span>
                 </div>
-                <div className="kanban-col-body">
+                <div
+                  className={`kanban-col-body${dragOver === st ? ' kanban-drop' : ''}`}
+                  onDragOver={(e) => {
+                    if (!dragRef.current || dragRef.current.status === st) return;
+                    e.preventDefault();
+                    if (dragOver !== st) setDragOver(st);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver('');
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    void onDropTo(st);
+                  }}
+                >
                   {cards.map((r) => (
                     <button
                       key={r.requirement_id}
                       type="button"
                       className="kanban-card"
-                      onClick={() => setDetail(r)}
+                      draggable
+                      disabled={moving === r.requirement_id}
+                      onDragStart={() => { dragRef.current = r; }}
+                      onDragEnd={() => { dragRef.current = null; setDragOver(''); }}
+                      onClick={() => openDetail(r)}
                     >
                       <div className="kanban-card-title">{r.title}</div>
                       <div className="kanban-card-meta">
@@ -377,7 +456,7 @@ export function RequirementsView() {
           </Form.Item>
         </Form>
       </Modal>
-      <Drawer width={520} open={!!detail} onClose={() => setDetail(null)} title={detail ? `需求 #${detail.requirement_id}` : ''}>
+      <Drawer width={520} open={!!detail} onClose={closeDetail} title={detail ? `需求 #${detail.requirement_id}` : ''}>
         {detail ? (
           <Space direction="vertical" style={{ width: '100%' }} size={14}>
             <div>

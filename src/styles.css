@@ -4728,6 +4728,18 @@ details[open] .round-report-preview {
   border-color: var(--fn-color-brand);
 }
 
+/* 拖动落点高亮（仅改色，交互公约 §1） */
+.kanban-col-body.kanban-drop {
+  outline: 1px dashed var(--fn-color-brand);
+  outline-offset: -2px;
+  border-radius: var(--fn-radius-md);
+  background: var(--fn-color-bg-container-hover, rgba(0, 0, 0, 0.02));
+}
+
+.kanban-card[draggable='true'] {
+  cursor: grab;
+}
+
 .kanban-card-title {
   font-size: 13px;
   line-height: 1.4;

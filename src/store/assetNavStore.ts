@@ -34,6 +34,10 @@ interface AssetNavState {
 // 批次二百二十一：翻译时透传 tab 之外的 query 参数（如 #/memory?subject=host:x →
 // #/settings?tab=memory&subject=host:x）——资产页深链参数不再被翻译吞掉。
 function resolveHash(hash: string): { view: AssetView; hash: string } | null {
+  // 需求详情路径深链 #/requirements/<id>（M2c 挂账②清偿）：view 归需求页、hash 原样保留，
+  // id 由 RequirementsView 自行解析打开详情抽屉。形态与会话深链 #/sessions/<id> 同款；
+  // parseViewHash 只认单段 #/<key>，故三段式在此先判（其余多段形态仍返 null）。
+  if (/^#\/requirements\/\d+$/.test(hash)) return { view: 'requirements', hash };
   const v = parseViewHash(hash);
   if (!v) return null;
   const assetHash = settingsHashOf(v);

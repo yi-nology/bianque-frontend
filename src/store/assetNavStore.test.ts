@@ -28,6 +28,19 @@ describe('初始解析', () => {
     expect(window.location.hash).toBe('#/settings?tab=model');
   });
 
+  it('需求详情深链 #/requirements/7 归需求页且 hash 原样保留（M2c 挂账②）', async () => {
+    window.location.hash = '#/requirements/7';
+    const { useAssetNav } = await load();
+    expect(useAssetNav.getState().view).toBe('requirements');
+    expect(window.location.hash).toBe('#/requirements/7');
+  });
+
+  it('需求详情深链非数字 id 不认（回落会话页）', async () => {
+    window.location.hash = '#/requirements/abc';
+    const { useAssetNav } = await load();
+    expect(useAssetNav.getState().view).toBe('sessions');
+  });
+
   it('空 hash 回落会话页', async () => {
     const { useAssetNav } = await load();
     expect(useAssetNav.getState().view).toBe('sessions');

@@ -14,14 +14,17 @@ vi.mock('../../api/requirements', () => ({
   unlinkRequirement: vi.fn(),
   deleteRequirement: vi.fn(),
   createRequirement: vi.fn(),
+  updateRequirement: vi.fn(),
 }));
 
-import { listRequirements, getRequirementBoard, createRequirement } from '../../api/requirements';
+import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement } from '../../api/requirements';
 import { RequirementsView } from './RequirementsView';
 
 const mockList = vi.mocked(listRequirements);
 const mockBoard = vi.mocked(getRequirementBoard);
 const mockCreate = vi.mocked(createRequirement);
+const mockGetReq = vi.mocked(getRequirement);
+const mockUpdate = vi.mocked(updateRequirement);
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
   title: '磁盘告警复盘',
@@ -40,6 +43,9 @@ afterEach(() => cleanup());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.location.hash = '';
+  mockGetReq.mockResolvedValue(row() as never);
+  mockUpdate.mockResolvedValue({ requirement: row() } as never);
   mockBoard.mockResolvedValue({ counts: { open: 3, in_progress: 2, done: 1 }, run_states: {} });
   mockList.mockResolvedValue({ items: [row(), row({ requirement_id: 8, title: '已闭环需求', status: 'done', delivery_state: 'delivered', run_state: 'running' })], next_cursor: '' });
 });
@@ -91,6 +97,34 @@ describe('RequirementsView 看板视图（M2c-②）', () => {
     const statusCalls = mockList.mock.calls.filter((c) => c[0] && (c[0] as { status?: string }).status);
     expect(statusCalls.length).toBeGreaterThanOrEqual(5);
   });
+
+  it('拖动卡片落列调 update 端点（合法迁移交后端判定）', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    fireEvent.click(screen.getByText('看板'));
+    await waitFor(() => expect(screen.getByLabelText('需求看板')).toBeTruthy());
+    const card = document.querySelector('.kanban-col[data-status="open"] .kanban-card') as Element;
+    fireEvent.dragStart(card);
+    const target = document.querySelector('.kanban-col[data-status="cancelled"] .kanban-col-body') as Element;
+    fireEvent.dragOver(target);
+    fireEvent.drop(target);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({ requirement_id: 7, status: 'cancelled' }));
+  });
+
+  it('非法迁移：后端 409 文案 toast 透出（done 仅经交付）', async () => {
+    mockUpdate.mockRejectedValue(new Error('状态迁移非法: in_progress -> done（done 仅经交付判定；cancelled 终态）'));
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    fireEvent.click(screen.getByText('看板'));
+    await waitFor(() => expect(screen.getByLabelText('需求看板')).toBeTruthy());
+    const card = document.querySelector('.kanban-col[data-status="open"] .kanban-card') as Element;
+    fireEvent.dragStart(card);
+    const target = document.querySelector('.kanban-col[data-status="done"] .kanban-col-body') as Element;
+    fireEvent.dragOver(target);
+    fireEvent.drop(target);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({ requirement_id: 7, status: 'done' }));
+    await waitFor(() => expect(screen.getAllByText(/状态迁移非法/).length).toBeGreaterThan(0));
+  });
 });
 
 describe('RequirementsView 新建需求（M2c 走查修复）', () => {
@@ -105,5 +139,23 @@ describe('RequirementsView 新建需求（M2c 走查修复）', () => {
     fireEvent.click(ok);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][0]).toMatchObject({ title: '磁盘告警复盘', priority: 'medium' });
+  });
+
+  it('详情深链：挂载时 #/requirements/7 直开抽屉（刷新/分享恢复）', async () => {
+    mockGetReq.mockResolvedValue(row({ requirement_id: 7 }) as never);
+    window.location.hash = '#/requirements/7';
+    renderPage();
+    await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
+    expect(mockGetReq).toHaveBeenCalledWith(7);
+  });
+
+  it('点标题打开详情写 hash；关闭抽屉回列表 hash', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    fireEvent.click(screen.getByText('磁盘告警复盘'));
+    expect(window.location.hash).toBe('#/requirements/7');
+    await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
+    fireEvent.click(document.querySelector('.ant-drawer-close') as Element);
+    await waitFor(() => expect(window.location.hash).toBe('#/requirements'));
   });
 });
