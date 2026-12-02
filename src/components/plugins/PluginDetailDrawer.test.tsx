@@ -115,8 +115,9 @@ describe('PluginDetailDrawer × 装配图色值 token 闸（批G1）', () => {
     const svg = document.querySelector('svg[role="img"][aria-label^="demo"]');
     expect(svg).toBeTruthy();
     const html = svg!.innerHTML;
-    // 无任何 hex 字面量（含 #fff 白底——暗色模式下白块 bug 本体）
-    expect(html).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+    // 无任何 hex 字面量（含 #fff 白底——暗色模式下白块 bug 本体）；{3,8} 与 docs/DONE_CHECKLIST
+    // 色值闸同口径（3 位短写与 8 位 #RRGGBBAA 都拦）
+    expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     // 白底 → elevated（暗色跟随）、品牌块文字 → on-brand、外链底 → elevated
     expect(html).toContain('var(--fn-bg-elevated)');
     expect(html).toContain('var(--fn-color-on-brand)');
