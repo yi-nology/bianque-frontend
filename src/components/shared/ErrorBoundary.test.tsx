@@ -46,7 +46,7 @@ afterEach(() => {
   shouldThrow = true;
   chunkError = null;
   sessionStorage.removeItem('chunk-reload-flag');
-  reloadMock.mockClear();
+  reloadMock.mockReset();
   window.location.hash = '';
 });
 
@@ -106,6 +106,12 @@ describe('ErrorBoundary', () => {
   // ── 批 H1 fix：懒 chunk 加载失败识别与自动刷新守卫 ──
 
   it('app 级边界接住懒 chunk 失败（Chrome 文案）⇒ 自动 reload 一次并落防循环旗标', () => {
+    // 「旗标先于 reload」显式断言：mock 内读 sessionStorage，reload 被调用那一刻
+    // 旗标必须已在（跨刷新幸存才有防循环语义）。
+    let flagAtReload: string | null = null;
+    reloadMock.mockImplementation(() => {
+      flagAtReload = sessionStorage.getItem('chunk-reload-flag');
+    });
     shouldThrow = false;
     chunkError = chromeChunkError;
     render(
@@ -114,8 +120,30 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
     expect(reloadMock).toHaveBeenCalledTimes(1);
+    expect(flagAtReload).toBe('1');
     expect(sessionStorage.getItem('chunk-reload-flag')).toBe('1');
-    // 旗标先于 reload 落（reload 后幸存才有防循环语义）。
+  });
+
+  it('旗标写失败（隐私模式模拟）⇒ 不自动 reload，落既有错误面板（安全侧降级）', () => {
+    // setItem 抛错 ⇒ 旗标落不了盘 ⇒ 若照常 reload 即成死循环（fix2 修的正是这个）。
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('setItem 抛错（隐私模式模拟）', 'QuotaExceededError');
+    });
+    try {
+      shouldThrow = false;
+      chunkError = safariChunkError;
+      render(
+        <ErrorBoundary scope="app">
+          <Thrower />
+        </ErrorBoundary>,
+      );
+      expect(reloadMock).not.toHaveBeenCalled();
+      // 既有双出口面板兜底（旗标未落盘 ⇒ 无「刷新」提示语，双出口仍在）。
+      expect(retryBtn()).toBeTruthy();
+      expect(overviewBtn()).toBeTruthy();
+    } finally {
+      setSpy.mockRestore();
+    }
   });
 
   it('二次失败不再 reload：落既有错误面板并提示「网络恢复后请刷新页面」', () => {
