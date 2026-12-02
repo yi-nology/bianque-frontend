@@ -14,13 +14,15 @@ import type {
   UpdateChainReq,
 } from '../types/api';
 import type {
-  ChainAlertRoutesView, ChainDefGetView, ChainMigrateView, ChainNlDraftView, ChainNodeProbeView, ChainPromoteDraftView, ChainVarKeysView, ChainRunsView, ChainTemplateView, ChainValidateView, CreateChainView, ListChainsView, RunChainView, StaleChainImpactsView,
+  ChainAlertRoutesView, ChainDefGetView, ChainMigrateView, ChainNlDraftView, ChainNodeProbeView, ChainPromoteDraftView, ChainRevisionView, ChainVarKeysView, ChainRunsView, ChainTemplateView, ChainValidateView, ChainVersionsView, CreateChainView, ListChainsView, RunChainView, StaleChainImpactsView,
 } from '../types/api';
 import { BASE, get, post } from './client';
 
 export type {
   ChainAlertRoutesView,
   ChainDefGetView,
+  ChainRevisionView,
+  ChainVersionsView,
   ChainMigrateView,
   ChainNodeProbeView,
   ChainRunsView,
@@ -145,4 +147,23 @@ export function promoteDraftChain(sessionId: string): Promise<ChainPromoteDraftV
 export function probeChainNode(tool: string, argsJson: string, host?: string): Promise<ChainNodeProbeView> {
   const body: ChainNodeProbeReq = { tool, args_json: argsJson, host: host ?? '' };
   return post(`${BASE}/chains/node-probe`, body);
+}
+
+// ── 工作流版本（M4-B，spec §6.1）──
+// 草稿只写修订行；发布/回滚切换运行时读取面（template.Spec）；drifted=线上内容脱离版本面。
+
+export function getChainVersions(chainId: string): Promise<ChainVersionsView> {
+  return get(`${BASE}/chains/${encodeURIComponent(chainId)}/versions`);
+}
+
+export function saveChainDraft(chainId: string, specYaml: string, note?: string): Promise<ChainRevisionView> {
+  return post(`${BASE}/chains/${encodeURIComponent(chainId)}/draft`, { chain_id: chainId, spec_yaml: specYaml, note });
+}
+
+export function publishChain(chainId: string, rev?: number): Promise<ChainVersionsView> {
+  return post(`${BASE}/chains/${encodeURIComponent(chainId)}/publish`, { chain_id: chainId, rev });
+}
+
+export function rollbackChain(chainId: string, rev: number): Promise<ChainVersionsView> {
+  return post(`${BASE}/chains/${encodeURIComponent(chainId)}/rollback`, { chain_id: chainId, rev });
 }

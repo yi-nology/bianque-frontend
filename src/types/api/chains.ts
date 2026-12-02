@@ -240,3 +240,48 @@ export interface StaleChainImpactsView {
   impacts: StaleChainImpactView[];
 }
 
+// ── 工作流版本（M4-B，spec §6.1）──
+// 草稿保存只写修订行；发布/回滚把目标修订写回运行时读取面（template.Spec）。
+// drifted=liveHash(template.Spec) 与已发布修订哈希不等（legacy 直改/DB 手改显形）。
+export interface ChainRevisionView {
+  rev: number;
+  hash: string;
+  // draft|published|archived
+  state: string;
+  note?: string;
+  created_by?: string;
+  created_at: string;
+}
+
+export interface ChainVersionsView {
+  chain_id: string;
+  // 0=从未发布
+  published_rev: number;
+  live_hash: string;
+  published_hash?: string;
+  drifted: boolean;
+  revisions: ChainRevisionView[];
+}
+
+export interface ChainVersionsReq {
+  chain_id: string;
+}
+
+export interface ChainSaveDraftReq {
+  chain_id: string;
+  spec_yaml: string;
+  note?: string;
+}
+
+export interface ChainPublishReq {
+  chain_id: string;
+  // 缺省=最新修订
+  rev?: number;
+}
+
+export interface ChainRollbackReq {
+  chain_id: string;
+  // 必填（回滚目标）
+  rev: number;
+}
+

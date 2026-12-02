@@ -59,6 +59,7 @@ import { errMsg } from '../../api/client';
 import { fmtDateTime } from '../../utils/datetime';
 import { formatTokens } from '../../utils/usage';
 import { useListResource } from '../../hooks/useListResource';
+import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import { ChainDagEditor } from './ChainDagEditor';
 import { ChainTopologyDrawer } from './ChainTopologyDrawer';
 import { ChainTriggersDrawer } from './ChainTriggersDrawer';
@@ -116,6 +117,8 @@ export function ChainsView() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ChainTemplateView | null>(null);
   const [runFor, setRunFor] = useState<ChainTemplateView | null>(null);
+  // 版本抽屉（M4-B）：修订清单 + 发布/回滚/漂移。
+  const [versionFor, setVersionFor] = useState<ChainTemplateView | null>(null);
   const [runInput, setRunInput] = useState('');
   const [runHost, setRunHost] = useState('');
   // 运行抽屉主机建议（名册单源 useHostOptions；抽屉开着才拉）
@@ -448,6 +451,7 @@ export function ChainsView() {
                         ...(isPackChain(t)
                           ? []
                           : [
+                              { key: 'versions', icon: <HistoryOutlined />, label: '版本' },
                               { key: 'edit', icon: <EditOutlined />, label: '编辑' },
                               { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
                             ]),
@@ -456,6 +460,10 @@ export function ChainsView() {
                         // 删除走二次确认（Popconfirm）：菜单项点完不能立即删。
                         if (key === 'embed') {
                           setEmbedFor(t);
+                          return;
+                        }
+                        if (key === 'versions') {
+                          setVersionFor(t);
                           return;
                         }
                         if (key === 'edit') {
@@ -647,6 +655,7 @@ export function ChainsView() {
           </Button>
         </Space>
       </Drawer>
+      <ChainVersionsDrawer chainID={versionFor?.id ?? ''} open={!!versionFor} onClose={() => setVersionFor(null)} />
     </div>
   );
 }
