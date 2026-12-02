@@ -2,6 +2,7 @@
 // 免两处字面量副本漂移。key=routes.ts 的 AssetView。
 import {
   ApartmentOutlined,
+  ProfileOutlined,
   ApiOutlined,
   AppstoreOutlined,
   AuditOutlined,
@@ -35,6 +36,7 @@ import type { AssetView } from '../../routes';
 // sessions/settings 不是 AssetView 但 SideNav 也用——并集类型一并钉住。
 export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> = {
   overview: <AppstoreOutlined />,
+  requirements: <ProfileOutlined />, // M2c 需求台账（workbench 组第五项前插）
   sessions: <MessageOutlined />,
   // 审批项此前用 Filled（整枚实心圆）——侧栏九个图标里唯一的实心件，与其余
   // Outlined 线框图标并排时像素材库拼凑（批次五百零五视觉走查在案）；待审批

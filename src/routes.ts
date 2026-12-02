@@ -9,6 +9,7 @@
 export const ROUTES = [
   { key: 'overview', label: '总览', group: 'workbench' , header: true },
   { key: 'sessions', label: '会话', group: 'workbench' , header: true },
+  { key: 'requirements', label: '需求', group: 'workbench', header: true }, // M2c：需求实体（M1b 后端 + 本页列表/看板聚合）
   { key: 'approvals', label: '审批', group: 'workbench' , header: true },
   { key: 'workflows', label: '工作流', group: 'workbench' , header: true },
   { key: 'knowledge', label: '知识', group: 'workbench' , header: true },
@@ -97,6 +98,7 @@ export function visibleSettingsTabs(role: 'admin' | 'user' | 'anonymous'): reado
 // SETTINGS_BASE_META；两侧共用 settingsTabLabel/settingsTabSubtitle 读口。
 export const VIEW_SUBTITLES: Partial<Record<AssetView, string>> = {
   overview: '平台运行态与近期会话',
+  requirements: '需求台账与交付闭环（来源三通道自动建档）',
   approvals: '执行审批队列与决策留痕',
   workflows: '编排链路与执行记录',
   knowledge: '知识库与检索索引',

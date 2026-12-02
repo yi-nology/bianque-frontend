@@ -1,0 +1,74 @@
+// 需求端点封装（M2c，frontend issue #3）：八端点=列表/看板/详情/创建/更新/
+// 交付/关联/解除关联/删除。Req 类型=IDL 生成件（ts-gen），字段判据面在生产者
+//（与 sessions.ts 同款纪律：IDL 改字段 → 本文件编译红）。
+import type {
+  CreateRequirementReq,
+  DeleteRequirementReq,
+  GetRequirementReq,
+  LinkRequirementReq,
+  RequirementActionView,
+  RequirementBoard,
+  RequirementList,
+  RequirementView,
+  UpdateRequirementReq,
+  UnlinkRequirementReq,
+} from '../types/api';
+import { BASE, get, post } from './client';
+
+// 列表查询（keyset 分页；cursor 空=首页；status/team/priority 空=不过滤）。
+export interface ListRequirementsOpts {
+  cursor?: string;
+  limit?: number;
+  status?: string;
+  team?: string;
+  priority?: string;
+}
+
+export function listRequirements(opts: ListRequirementsOpts = {}): Promise<RequirementList> {
+  const q = new URLSearchParams();
+  if (opts.cursor) q.set('cursor', opts.cursor);
+  if (opts.limit) q.set('limit', String(opts.limit));
+  if (opts.status) q.set('status', opts.status);
+  if (opts.team) q.set('team', opts.team);
+  if (opts.priority) q.set('priority', opts.priority);
+  const qs = q.toString();
+  return get(`${BASE}/requirements${qs ? `?${qs}` : ''}`);
+}
+
+export function getRequirementBoard(): Promise<RequirementBoard> {
+  return get(`${BASE}/requirements/board`);
+}
+
+export function getRequirement(requirementID: number): Promise<RequirementView> {
+  return get(`${BASE}/requirements/${requirementID}`);
+}
+
+export function createRequirement(req: CreateRequirementReq): Promise<RequirementActionView> {
+  return post(`${BASE}/requirements`, req);
+}
+
+export function updateRequirement(req: UpdateRequirementReq): Promise<RequirementActionView> {
+  return post(`${BASE}/requirements/${req.requirement_id}/update`, req);
+}
+
+export function deliverRequirement(requirementID: number): Promise<RequirementActionView> {
+  return post(`${BASE}/requirements/${requirementID}/deliver`, { requirement_id: requirementID });
+}
+
+export function linkRequirement(requirementID: number, sessionID: string): Promise<RequirementActionView> {
+  const body = { requirement_id: requirementID, session_id: sessionID } satisfies Partial<LinkRequirementReq>;
+  return post(`${BASE}/requirements/${requirementID}/link`, body);
+}
+
+export function unlinkRequirement(requirementID: number, sessionID: string): Promise<RequirementActionView> {
+  const body = { requirement_id: requirementID, session_id: sessionID } satisfies Partial<UnlinkRequirementReq>;
+  return post(`${BASE}/requirements/${requirementID}/unlink`, body);
+}
+
+export function deleteRequirement(requirementID: number, force = false): Promise<unknown> {
+  const body = { requirement_id: requirementID, force } satisfies Partial<DeleteRequirementReq>;
+  return post(`${BASE}/requirements/${requirementID}/delete`, body);
+}
+
+// 类型再导出（视图层复用；与 wire 单源）。
+export type { RequirementView, RequirementBoard, RequirementList };
