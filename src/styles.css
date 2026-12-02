@@ -4900,3 +4900,30 @@ details[open] .round-report-preview {
   border-top: 1px solid var(--fn-border-secondary);
   padding-top: 8px;
 }
+
+/* 总览 KPI/双卡：容器驱动流式布局（M2d 视觉统一）。antd Row/Col 按视口断点分列，
+   本控制台双栏挤压后内容区可窄至 ~460px，而视口仍命中 md ⇒ 五卡硬塞成一列竖排。
+   flex + basis 让卡宽落在可读阈值（KPI ≥150px、双卡 ≥320px），末行 flex-grow
+   自动伸展填满（grid auto-fit 的 2+2+1 会在末行留半行空洞）；同行默认 stretch 等高。 */
+.bq-kpi-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.bq-kpi-grid > .ant-card {
+  flex: 1 1 150px;
+  min-width: 150px;
+}
+
+.bq-overview-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bq-overview-pair > .ant-card {
+  flex: 1 1 320px;
+  min-width: min(100%, 320px);
+}

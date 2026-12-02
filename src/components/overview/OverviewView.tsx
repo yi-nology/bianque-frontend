@@ -5,7 +5,7 @@
 // admin 追加：用量报表（四段+团队段+CSV 导出）、告警动态、资产健康、审计（展开态持久化）。
 // 30s 轮询（页面隐藏时暂停）+ 手动刷新；资产卡点击跳对应资产页。
 // 本文件职责：取数编排（轮询/布局偏好持久化）+ 布局壳；常量表与卡片子组件见同目录拆分文件。
-import { Button, Card, Col, List, Row, Segmented, Statistic, Tooltip, Typography } from 'antd';
+import { Button, Card, List, Segmented, Statistic, Tooltip, Typography } from 'antd';
 import { fmtRelative } from '../../utils/datetime';
 import { fmtDurMin } from '../../utils/overview';
 import { AlertOutlined, ExclamationCircleFilled, ReloadOutlined } from '@ant-design/icons';
@@ -213,12 +213,12 @@ export function OverviewView() {
         </Tooltip>
       </div>
 
-      {/* ⚠️ `align="stretch"`（批次四百四五十）：antd Row 的 Col 是 `display:block`
-          （实测）⇒ **不 stretch** ⇒ 每个 Col 高度 = 自身内容高度 ⇒ Card 的
-          `height:100%` 没有参照物 ⇒ 同排卡片**仍然不等高**（实测 118 vs 161）。
-          ⇒ Row 必须显式 `align="stretch"`（默认 start），Col 才被拉到行高，
-          Card 的 100% 才有意义。 */}
-      <Row gutter={[12, 12]} align="stretch">
+      {/* KPI 行=**容器驱动栅格**（M2d 视觉统一，43 实弹）：antd Row/Col 按**视口**
+          断点分配列宽——本控制台双栏（304+380）挤压后内容区仅 ~460px，而视口仍
+          ≥768（md 命中）⇒ 五张卡按 md 跨度硬塞进 460px，标题逐字竖排、金额被截。
+          ⇒ 换 flex + basis：窄容器自动降列、宽屏自然 5 列，卡宽永远 ≥ 可读阈值；
+          末行 flex-grow 填满（不留半行空洞），同行 align stretch 等高。 */}
+      <div className="bq-kpi-grid">
         {/* 快速发起（批次四百四十九布局修）：说明文案缩短——md=4（1/6 宽）放不下
             长句，antd 会在窄列里把中文逐字竖排（目视复核在案：「很难看」）。
             ⇒ 文案压到 8 字内，竖排退化不成问题。
@@ -226,8 +226,7 @@ export function OverviewView() {
             四张 KPI 卡用 Statistic 内联标题（无 head）⇒ 同排卡的结构差 36px，
             标题基线不齐（实弹：首卡 head 高 37、其余 body 高 179 vs 首卡 143）。
             ⇒ 统一为 Statistic 内联标题，五张卡结构一致。 */}
-        <Col xs={24} md={4}>
-          <Card size="small" style={{ height: '100%', ...KPI_ROOT }} styles={KPI_BODY}>
+          <Card size="small" style={{ ...KPI_ROOT }} styles={KPI_BODY}>
             {/* 标题与另外四张 KPI 卡对齐：用与 antd Statistic 标题同度量的一行
                 （13px / 次级色 / 下边距 4px）。**不复用 .ant-statistic-title 私有类名**
                 ——那是 antd 内部实现，升级即漂移；自有类名在样式层显式定义同一度量。 */}
@@ -239,13 +238,11 @@ export function OverviewView() {
               描述现象即可
             </Typography.Text>
           </Card>
-        </Col>
-        <Col xs={12} md={4}>
           <Card
             size="small"
             hoverable
             onClick={() => navigate('approvals')}
-            style={{ height: '100%', ...KPI_ROOT, ...(data.approvals_pending > 0 ? { borderColor: '#d48806' } : {}) }}
+            style={{ ...KPI_ROOT, ...(data.approvals_pending > 0 ? { borderColor: '#d48806' } : {}) }}
             styles={KPI_BODY}
           >
             <Statistic
@@ -258,9 +255,7 @@ export function OverviewView() {
               {data.approvals_pending > 0 ? '点击进入审批中心' : '无挂起审批单'}
             </Typography.Text>
           </Card>
-        </Col>
-        <Col xs={12} md={5}>
-          <Card size="small" hoverable onClick={() => navigate('sessions')} style={{ height: '100%', ...KPI_ROOT }} styles={KPI_BODY}>
+          <Card size="small" hoverable onClick={() => navigate('sessions')} style={{ ...KPI_ROOT }} styles={KPI_BODY}>
             <Statistic
               title="会话动态"
               value={ses.today}
@@ -275,9 +270,7 @@ export function OverviewView() {
               进行中 {ses.active} · 累计 {ses.total}，点击查看
             </Typography.Text>
           </Card>
-        </Col>
-        <Col xs={12} md={4}>
-          <Card size="small" style={{ height: '100%', ...KPI_ROOT }} styles={KPI_BODY}>
+          <Card size="small" style={{ ...KPI_ROOT }} styles={KPI_BODY}>
             <Statistic
               title="LLM 时延"
               value={latency && latency.samples > 0 ? latency.p50_ms : '—'}
@@ -287,9 +280,7 @@ export function OverviewView() {
               {latency && latency.samples > 0 ? `p95 ${latency.p95_ms} ms · ${latency.samples} 样本` : '窗口内无 LLM 调用'}
             </Typography.Text>
           </Card>
-        </Col>
-        <Col xs={12} md={7}>
-          <Card size="small" style={{ height: '100%', ...KPI_ROOT }} styles={KPI_BODY}>
+          <Card size="small" style={{ ...KPI_ROOT }} styles={KPI_BODY}>
             <Statistic
               title={`${days} 日成本`}
               value={fmtCost(u.cost_usd)}
@@ -304,17 +295,15 @@ export function OverviewView() {
               诊断负荷 {fmtDurMin(uExt?.duration_min ?? 0)}（终态会话时长合计）
             </Typography.Text>
           </Card>
-        </Col>
-      </Row>
+      </div>
 
-      <Row gutter={[12, 12]} align="stretch" style={{ marginTop: 12 }}>
-        <Col xs={24} md={14}>
+      {/* 会话/趋势双卡：≥320px 才并排，窄容器自动堆叠（同一容器驱动纪律） */}
+      <div className="bq-overview-pair">
           <Card
             size="small"
             title="最近会话"
             extra={<Typography.Link onClick={() => navigate('sessions')}>全部</Typography.Link>}
-            // 撑满行高：会话少时卡体不再半截（下方露白——目视复核在案）
-            style={{ height: '100%' }}
+            // 撑满行高：会话少时卡体不再半截（flex 默认 stretch，卡高=同行最高）
           >
             <List
               size="small"
@@ -354,12 +343,9 @@ export function OverviewView() {
               )}
             />
           </Card>
-        </Col>
-        <Col xs={24} md={10}>
           <Card
             size="small"
             title={`${days} 日趋势`}
-            style={{ height: '100%' }}
             extra={
               <Segmented
                 size="small"
@@ -376,8 +362,7 @@ export function OverviewView() {
           >
             <LineChart spec={metricSpec} />
           </Card>
-        </Col>
-      </Row>
+      </div>
 
       {/* 洞察面三卡（全角色，属主口径；nil=取数失败整卡隐藏）
           布局改为 flex 自适应（批次四百六十九）：此前是 antd Row/Col 固定跨度

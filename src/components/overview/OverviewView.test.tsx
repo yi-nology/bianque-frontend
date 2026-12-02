@@ -183,9 +183,13 @@ describe('OverviewView', () => {
     useAuthStore.setState({ role: 'admin' });
     const { container } = render(<OverviewView />);
     await screen.findByText('资产健康');
-    const cards = Array.from(container.querySelectorAll('.ant-card-bordered')) as HTMLElement[];
-    // 资产健康区的 5 张子卡（外层「资产健康」卡不含 ant-card-bordered 子级）
-    const sub = cards.filter((c) => c.querySelector('.ant-card-head-title') === null);
+    // scope 在外层「资产健康」卡内：KPI 卡已改 flex stretch（不再走 height:100%），
+    // 全容器扫 .ant-card-bordered 会把 KPI 卡误纳入本契约。
+    const health = Array.from(container.querySelectorAll('.ant-card')).find((c) =>
+      c.querySelector('.ant-card-head-title')?.textContent?.includes('资产健康'),
+    ) as HTMLElement;
+    expect(health).toBeTruthy();
+    const sub = Array.from(health.querySelectorAll('.ant-card-bordered')) as HTMLElement[];
     expect(sub.length).toBeGreaterThanOrEqual(5);
     for (const c of sub) {
       expect(c.style.height).toBe('100%');
@@ -204,8 +208,10 @@ describe('OverviewView', () => {
     useAuthStore.setState({ role: 'admin' });
     const { container } = render(<OverviewView />);
     await screen.findByText('资产健康');
-    const cards = Array.from(container.querySelectorAll('.ant-card-bordered')) as HTMLElement[];
-    const sub = cards.filter((c) => c.querySelector('.ant-card-head-title') === null);
+    const health = Array.from(container.querySelectorAll('.ant-card')).find((c) =>
+      c.querySelector('.ant-card-head-title')?.textContent?.includes('资产健康'),
+    ) as HTMLElement;
+    const sub = Array.from(health.querySelectorAll('.ant-card-bordered')) as HTMLElement[];
     for (const c of sub) {
       // 根：纵向 flex
       expect(c.style.display).toBe('flex');
@@ -218,18 +224,23 @@ describe('OverviewView', () => {
     }
   });
 
-  it('等高行的 Row 必须 align=stretch（antd Col 是 display:block ⇒ 不 stretch）', async () => {
-    // ⚠️ **这是「卡体 height:100% 却仍然不等高」的根因**（实弹 CDP 实测：
-    // KPI 五卡 118 vs 161px）——antd 的 Col 是 `display:block`，**不随行高拉伸**
-    // ⇒ Card 的 100% 没有参照物 ⇒ Row 必须显式 `align="stretch"`（缺省是 start）。
-    // ⇒ 判据钉住 Row 的 align 属性（不钉住就会退化回「看起来差不多」的 start）。
+  it('等高行=容器驱动栅格（KPI/双卡不再按视口断点分列）', async () => {
+    // 43 实弹（M2d 视觉统一）：双栏（304+380）挤压后内容区 ~460px，而视口仍命中
+    // antd md 断点 ⇒ Row/Col 把五张 KPI 硬塞成一列竖排（标题逐字、金额被截）。
+    // ⇒ 等高行改 CSS grid auto-fit（窄容器自动降列、宽屏铺满；grid 项默认 stretch
+    // ⇒ 同行卡等高）。判据钉住栅格容器与直属卡数，防 Row/Col 回潮。
     useAuthStore.setState({ role: 'admin' });
     const { container } = render(<OverviewView />);
     await screen.findByText('资产健康');
-    const rows = Array.from(container.querySelectorAll('.ant-row')) as HTMLElement[];
-    // 至少三行带等高卡（KPI 行 / 最近会话+趋势行 / 洞察行）都应 stretch
-    const stretchRows = rows.filter((r) => r.className.includes('ant-row-stretch'));
-    expect(stretchRows.length).toBeGreaterThanOrEqual(3);
+    const countCards = (el: Element) => Array.from(el.children).filter((c) => c.classList.contains('ant-card')).length;
+    const kpi = container.querySelector('.bq-kpi-grid') as HTMLElement;
+    expect(kpi).toBeTruthy();
+    expect(countCards(kpi)).toBe(5);
+    const pair = container.querySelector('.bq-overview-pair') as HTMLElement;
+    expect(pair).toBeTruthy();
+    expect(countCards(pair)).toBe(2);
+    expect(kpi.querySelector('.ant-col')).toBeNull();
+    expect(pair.querySelector('.ant-col')).toBeNull();
   });
 
   it('最近会话行渲染相对时间（store 数据直落，批次一百五十二）', async () => {
