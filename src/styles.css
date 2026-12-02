@@ -1862,9 +1862,10 @@ html[data-theme='dark'] .chat-assistant-text {
   margin-top: 12px;
 }
 .bq-insight-cell {
-  /* 基准宽 240px：容器 828px 下排 3 列（3×240+2×12=744 ≤ 828）⇒ 5 张卡排成
-     3 + 2（末行 2 张各占半宽，无空隙）；窄屏 1 列、常规宽 3 列。 */
-  flex: 1 1 240px;
+  /* 基准宽 300px（M2d 视觉统一续锚）：控制台双栏挤压后内容区可窄至 ~448px，
+     240px 基准会挤成两张 218px 的窄卡（失败归因/实时活动文字发挤）。300px 基准下
+     窄容器落 1 列整宽、≥612px 落 2 列、宽屏 3 列。 */
+  flex: 1 1 300px;
   min-width: 0;
   /* flex 项默认 align-items:stretch ⇒ 同行等高；卡片自身 height:100% 生效 */
   display: flex;
@@ -1872,10 +1873,14 @@ html[data-theme='dark'] .chat-assistant-text {
 .bq-insight-cell > .ant-card {
   width: 100%;
 }
-/* 末行独张不拉伸到全宽：上限取**容器的一半**——
-   末行 2 张时各占半行（与「3+2」的常态排布同宽）；末行只 1 张时占半行，
-   右侧留白由下方的全宽卡（若存在）承接；都比「拉到 1108px 全宽」均衡。 */
-@media (min-width: 900px) {
+/* 末行独张不拉伸到全宽：上限取**容器的一半**——但判据必须是**容器宽**而非视口
+   （M2d 续锚：双栏下视口 1200 命中旧 @media 900，内容区才 448 ⇒ 两张卡被压到
+   218px）。改 @container：栅格自身 ≥900 才封顶；窄内容不封顶，落 1 列整宽。 */
+.bq-insight-grid {
+  container-type: inline-size;
+}
+
+@container (min-width: 900px) {
   .bq-insight-cell {
     max-width: calc(50% - 6px);
   }
