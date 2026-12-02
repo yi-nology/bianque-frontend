@@ -18,6 +18,7 @@ import {
   type RequirementBoard, type RequirementView,
 } from '../../api/requirements';
 import { fmtDateTime } from '../../utils/datetime';
+import { EmptyState, ErrorState } from '../shared/StateViews';
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   open: { label: '待处理', color: 'default' },
@@ -53,6 +54,9 @@ export function RequirementsView() {
   const [rows, setRows] = useState<RequirementView[]>([]);
   const [next, setNext] = useState('');
   const [loading, setLoading] = useState(false);
+  // 失败面独立成框（M2d 三态）：列表首载失败且无存量行 → ErrorState（可重试）；
+  // 看板各列独立失败仍按降级纪律静默占位（不互相拖垮），计数条失败降级 null。
+  const [loadError, setLoadError] = useState('');
   const [board, setBoard] = useState<RequirementBoard | null>(null);
   const [filters, setFilters] = useState<Filters>({});
   const [detail, setDetail] = useState<RequirementView | null>(null);
@@ -82,7 +86,9 @@ export function RequirementsView() {
       const r = await listRequirements({ limit: 50, status: f.status, priority: f.priority, team: f.team });
       setRows(r.items ?? []);
       setNext(r.next_cursor ?? '');
+      setLoadError('');
     } catch (e) {
+      setLoadError(errMsg(e, '需求列表加载失败'));
       message.error(errMsg(e, '需求列表加载失败'));
     } finally {
       setLoading(false);
@@ -364,6 +370,9 @@ export function RequirementsView() {
         </span>
       </Space>
       {viewMode === 'list' ? (
+        loadError && rows.length === 0 ? (
+          <ErrorState title="需求列表加载失败" error={loadError} onRetry={() => void loadFirst(filters)} />
+        ) : (
         <>
           <Table
             size="small" rowKey="requirement_id" loading={loading}
@@ -375,6 +384,7 @@ export function RequirementsView() {
             </div>
           ) : null}
         </>
+        )
       ) : (
         <div className="kanban-board" aria-label="需求看板">
           {BOARD_STATUSES.map((st) => {
@@ -424,7 +434,7 @@ export function RequirementsView() {
                     </button>
                   ))}
                   {!kanbanLoading && cards.length === 0 ? (
-                    <div className="kanban-empty">无</div>
+                    <EmptyState title="暂无需求" />
                   ) : null}
                   {kanbanLoading && cards.length === 0 ? (
                     <div className="kanban-empty">加载中…</div>

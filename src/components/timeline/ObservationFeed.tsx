@@ -261,6 +261,10 @@ function FadeRow({ children }: { children: React.ReactNode }) {
 // 相邻工具调用聚组（对标 ZCode「相邻同类 ≥2 才升级父分组」）：连续 tool-call（含配对
 // tool-result）≥2 折成一组；组头运行感=最新工具名换条淡入（轮播-lite，无需队列）。
 // 单次调用保持原样——不制造只有一个孩子的「组」。
+// 观测项身份：tool-call/tool-result 才有 callId（thought/reply/execution 无）——
+// 稳定 key 取值统一走本守卫，消费面不再各自收窄。
+const callIdOf = (o?: ObservationVM): string | undefined => (o && 'callId' in o ? o.callId : undefined);
+
 function ToolGroup({ pairs }: { pairs: { call: ObservationVM; result?: ObservationVM }[] }) {
   const [open, setOpen] = useState(false);
   const latest = pairs[pairs.length - 1].call as Extract<ObservationVM, { type: 'tool-call' }>;
@@ -285,7 +289,8 @@ function ToolGroup({ pairs }: { pairs: { call: ObservationVM; result?: Observati
       {open && (
         <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {pairs.map((p, i) => (
-            <FadeRow key={i}>
+            // 行键=工具调用 callId（服务端事件原生唯一 ID）；旧事件缺 callId 才退位置
+            <FadeRow key={callIdOf(p.call) ?? `pair-${i}`}>
               <ObservationRowMemo obs={p.call} />
               {p.result && (
                 <div style={{ marginTop: 4 }}>
@@ -306,7 +311,8 @@ function groupObservations(items: ObservationVM[]): React.ReactNode[] {
   let run: { call: ObservationVM; result?: ObservationVM }[] = [];
   const flushRun = (): void => {
     if (run.length >= 2) {
-      out.push(<ToolGroup key={`tg-${out.length}`} pairs={run} />);
+      // 组键=组内首调用 callId（无则位置兜底）：同一事件流重投影时组身份不随序号漂移。
+      out.push(<ToolGroup key={`tg-${callIdOf(run[0]?.call) ?? out.length}`} pairs={run} />);
     } else {
       run.forEach((p) => {
         out.push(
@@ -380,7 +386,7 @@ function RoundBlock({ round }: { round: RoundVM }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {round.thought && <ThoughtRow obs={{ type: 'thought', agent: '', text: round.thought }} />}
         {round.calls.map((c, i) => (
-          <div key={i}>
+          <div key={c.callId ?? `call-${i}`}>
             <Typography.Text className="mono" style={{ fontSize: 12 }}>
               <ToolOutlined style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
               {c.tool}

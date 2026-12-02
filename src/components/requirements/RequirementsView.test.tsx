@@ -74,6 +74,16 @@ describe('RequirementsView（M2c）', () => {
     expect(screen.getByText('运行中')).toBeTruthy(); // 第二行 run_state 徽标（后端派生零聚合）
   });
 
+  it('列表首载失败：ErrorState 可重试，成功后表格回位（M2d 三态）', async () => {
+    mockList.mockRejectedValueOnce(new Error('网关 502'));
+    renderPage();
+    expect(await screen.findByText('需求列表加载失败')).toBeTruthy();
+    expect(screen.getAllByText('网关 502').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('需求列表加载失败')).toBeNull());
+    expect(await screen.findByText('磁盘告警复盘')).toBeTruthy();
+  });
+
   it('交付按钮显隐：done 行不显示交付、非终态行显示', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
