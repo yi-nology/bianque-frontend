@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useWorkflowsStore } from '../../store/workflowsStore';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { useListResource } from '../../hooks/useListResource';
+import { ErrorState } from '../shared/StateViews';
 import { Tile } from '../shared/Tile';
 import { WebhookSourceDrawer } from './WebhookSourceDrawer';
 import { WebhookEventsDrawer } from './WebhookEventsDrawer';
@@ -53,12 +54,17 @@ export function WebhooksView() {
   const chainOptions = chains.map((c) => ({ value: c.slug, label: c.name ? `${c.name}（${c.slug}）` : c.slug }));
   const sourceOptions = [...new Set(routes.map((r) => r.source).filter(Boolean))].map((s) => ({ value: s as string, label: s as string }));
 
+  // 告警路由装载（批 G2 错误态收敛）：此前 catch 纯吞 setRoutes([])——路由面挂了和
+  // 真没路由在界面上长一个样。现在失败落 routeError 渲染 ErrorState（不阻塞事件源
+  // 主面，503 语义=旧实例的降级口径保留），重试回调指向本函数。
+  const [routeError, setRouteError] = useState('');
   const loadRoutes = useCallback(async () => {
     try {
       const r = await listAlertRoutes();
       setRoutes(r.items ?? []);
-    } catch {
-      setRoutes([]); // 路由面不可达不阻塞事件源主面（503 语义=旧实例）
+      setRouteError('');
+    } catch (e) {
+      setRouteError(errMsg(e, '告警路由加载失败'));
     }
   }, []);
 
@@ -268,7 +274,9 @@ export function WebhooksView() {
           </Space>
         }
       >
-        {routes.length === 0 ? (
+        {routeError ? (
+          <ErrorState title="告警路由加载失败" error={routeError} onRetry={() => void loadRoutes()} />
+        ) : routes.length === 0 ? (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             暂无路由：告警走 severity 缺省映射（产出全局会话）。conf chain_routes 已一次性 seed 入此表，此后以本页为单源。
           </Typography.Text>

@@ -14,20 +14,37 @@ import { useListResource } from '../../hooks/useListResource';
 import { fmtDateTime } from '../../utils/datetime';
 import { useAuthStore } from '../../store/authStore';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { ErrorState } from '../shared/StateViews';
 import { TeamDetailDrawer } from './TeamDetailDrawer';
 
 export function TeamsView() {
   const { message } = AntApp.useApp();
   const isAdmin = useAuthStore((s) => s.role) === 'admin';
+  // 逐团队详情装载失败名单（批 G2 错误态收敛）：此前 getTeam .catch(() => null)——
+  // 拉失的团队从列表里无痕消失，「我明明在两个队里怎么只看到一个」无从排查。现在
+  // 收集失败 slug 聚合展示（ErrorState + 重试），部分失败不再静默。
+  const [failedSlugs, setFailedSlugs] = useState<string[]>([]);
   // 装载走 useListResource 单源（apiFn 闭包角色分支；hook 经 ref 恒取最新闭包，
   // 登录态/角色变化后的 refetch 自动换道）。2026-10-04 收敛。
   const { rows: items, loading, refetch: load } = useListResource<TeamView>(
     async () => {
-      if (isAdmin) return (await listTeams()).items ?? [];
+      if (isAdmin) {
+        setFailedSlugs([]); // admin 走全量名册单端点，无逐团队失败面
+        return (await listTeams()).items ?? [];
+      }
       // 本队视图：myTeams slugs → getTeam 逐个取详情（成员/团队长平铺）。
+      // allSettled 替代逐个 .catch(() => null)：成功行照常渲染，失败 slug 进名单。
       const mine = await myTeams();
-      const rows = await Promise.all((mine.slugs ?? []).map((slug) => getTeam(slug).catch(() => null)));
-      return rows.filter((r): r is TeamView => r != null);
+      const slugs = mine.slugs ?? [];
+      const results = await Promise.allSettled(slugs.map((slug) => getTeam(slug)));
+      const ok: TeamView[] = [];
+      const failed: string[] = [];
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') ok.push(r.value);
+        else failed.push(slugs[i]);
+      });
+      setFailedSlugs(failed);
+      return ok;
     },
     '团队列表加载失败',
   );
@@ -285,7 +302,16 @@ export function TeamsView() {
           </Typography.Text>
         )}
       </Space>
-      {!isAdmin && items.length === 0 && !loading ? (
+      {/* 部分失败聚合面（批 G2）：失败名单独立成框常驻（不阻塞成功行渲染），
+          重试整列表重拉；全失败时同样走这里——「还没有团队」引导卡只属于真空列表。 */}
+      {failedSlugs.length > 0 && (
+        <ErrorState
+          title={`${failedSlugs.length} 个团队详情加载失败`}
+          error={`以下团队详情拉取失败，本次列表未包含：${failedSlugs.join('、')}`}
+          onRetry={() => void load()}
+        />
+      )}
+      {!isAdmin && items.length === 0 && !loading && failedSlugs.length === 0 ? (
         <Card>
           <div style={{ textAlign: 'center', padding: '28px 0' }}>
             <BianqueEmpty />

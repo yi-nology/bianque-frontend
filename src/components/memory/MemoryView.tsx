@@ -19,6 +19,7 @@ import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { useAssetNav } from '../../store/assetNavStore';
 import Markdown from '../timeline/Markdown';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { EmptyState, ErrorState } from '../shared/StateViews';
 import { SettingCard } from '../settings/ui';
 import { fmtDateTime } from '../../utils/datetime';
 
@@ -154,12 +155,17 @@ export function MemoryView() {
     });
   };
 
+  // 锚点聚合装载（批 G2 错误态收敛）：此前 catch 纯吞 setSubjects([])——聚合挂了
+  // 和真空列表在锚点卡上都是一片空白，不可分辨。现在失败落 subjectsError 渲染
+  // ErrorState（不阻塞下方事实主表），重试回调指向本函数。
+  const [subjectsError, setSubjectsError] = useState('');
   const loadSubjects = useCallback(async () => {
     try {
       const res = await listMemorySubjects();
       setSubjects(res.items ?? []);
-    } catch {
-      setSubjects([]); // 聚合卡失败不阻塞主表
+      setSubjectsError('');
+    } catch (e) {
+      setSubjectsError(errMsg(e, '锚点聚合加载失败'));
     }
   }, []);
 
@@ -376,6 +382,13 @@ export function MemoryView() {
       </div>
 
       <SettingCard title="锚点" desc="按主机 / 集群 / 全局聚合，点卡片筛选下方清单；非全局锚点可生成患者画像">
+      {subjectsError ? (
+        /* 失败面独立成框（批 G2）：聚合挂了≠没有锚点 */
+        <ErrorState title="锚点聚合加载失败" error={subjectsError} onRetry={() => void loadSubjects()} />
+      ) : subjects.length === 0 ? (
+        /* 真空列表（批 G2）：与失败态可分辨的空态引导 */
+        <EmptyState title="暂无锚点" hint="事实卡收录后按主机 / 集群 / 全局聚合在此沉淀" />
+      ) : (
       <Row gutter={[12, 12]}>
         {subjects.map((s) => (
           <Col key={`${s.subject_kind}:${s.subject}`}>
@@ -419,6 +432,7 @@ export function MemoryView() {
           </Col>
         ))}
       </Row>
+      )}
       </SettingCard>
 
       <SettingCard title="事实卡">

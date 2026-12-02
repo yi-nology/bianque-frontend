@@ -10,6 +10,7 @@ import { errMsg } from '../../api/client';
 import { listAuditLogs, verifyAuditLog } from '../../api/audit';
 import type { AuditLogItemView, VerifyAuditLogView } from '../../api/audit';
 import { fmtDateTime } from '../../utils/datetime';
+import { ErrorState } from '../shared/StateViews';
 
 const PAGE = 50;
 
@@ -46,6 +47,10 @@ export function AuditLogsView() {
   const [hasMore, setHasMore] = useState(false);
   const [verify, setVerify] = useState<VerifyAuditLogView | null>(null);
   const [verifying, setVerifying] = useState(false);
+  // 装载错误位（批 G2 错误态收敛）：此前 catch = setItems([]) + message.error——
+  // toast 转瞬即逝且表体渲染成空态，失败与「还没有审计记录」不可分辨。现在失败
+  // 落 loadError 渲染 ErrorState（错误面常驻可重试），成功装载清位。
+  const [loadError, setLoadError] = useState('');
 
   const load = async (qOffset = offset, qActor = actor, qPrefix = actionPrefix, qRange = range) => {
     setLoading(true);
@@ -63,9 +68,10 @@ export function AuditLogsView() {
       setItems(rows);
       setHasMore(rows.length === PAGE);
       setOffset(qOffset);
+      setLoadError('');
     } catch (e) {
       setItems([]);
-      message.error(errMsg(e, '审计日志加载失败'));
+      setLoadError(errMsg(e, '审计日志加载失败'));
     } finally {
       setLoading(false);
     }
@@ -151,28 +157,33 @@ export function AuditLogsView() {
           }
         />
       )}
-      <Table
-        size="small"
-        rowKey="id"
-        loading={loading}
-        columns={columns}
-        dataSource={items}
-        pagination={false}
-        scroll={{ x: 850 }}
-        expandable={{
-          expandedRowRender: (r) => (
-            <div style={{ fontSize: 12 }}>
-              <pre style={{ margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{prettyDetail(r.detail)}</pre>
-              <div style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
-                prev_hash: {r.prev_hash}
-                <br />
-                hash: {r.hash}
+      {loadError ? (
+        /* 失败面独立成框（批 G2）：错误态替代空表——空态文案只属于真空列表 */
+        <ErrorState title="审计日志加载失败" error={loadError} onRetry={() => void load(0)} />
+      ) : (
+        <Table
+          size="small"
+          rowKey="id"
+          loading={loading}
+          columns={columns}
+          dataSource={items}
+          pagination={false}
+          scroll={{ x: 850 }}
+          expandable={{
+            expandedRowRender: (r) => (
+              <div style={{ fontSize: 12 }}>
+                <pre style={{ margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{prettyDetail(r.detail)}</pre>
+                <div style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
+                  prev_hash: {r.prev_hash}
+                  <br />
+                  hash: {r.hash}
+                </div>
               </div>
-            </div>
-          ),
-        }}
-        locale={{ emptyText: '暂无审计记录（管理动作发生后面开始积累）' }}
-      />
+            ),
+          }}
+          locale={{ emptyText: '暂无审计记录（管理动作发生后面开始积累）' }}
+        />
+      )}
       <Space style={{ marginTop: 12 }}>
         <Button disabled={offset === 0 || loading} onClick={() => void load(Math.max(0, offset - PAGE))}>
           上一页

@@ -24,13 +24,14 @@ import {
   Card,
   Descriptions,
   Space,
-  Spin,
   Steps,
   Tag,
   Typography,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { errMsg } from '../../api/client';
 import { copyText } from '../../utils/clipboard';
+import { ErrorState, LoadingState } from '../shared/StateViews';
 import {
   extapiBase,
   extapiDemoUrl,
@@ -64,19 +65,28 @@ export function ExtApiView() {
   const { message } = AntApp.useApp();
   const [probe, setProbe] = useState<ExtApiProbe | null>(null);
   const [loading, setLoading] = useState(true);
+  // 探活错误位（批 G2 错误态收敛）：此前 probeExtApi().then **无 .catch**——探活请求
+  // 一旦 reject，loading 永挂（状态 Tag 永远「探测中…」，本页探活语义直接失效）。
+  // 现在失败落 probeError 渲染 ErrorState + 重试，loading 必然结束。
+  const [probeError, setProbeError] = useState('');
+
+  const runProbe = useCallback(() => {
+    setLoading(true);
+    probeExtApi()
+      .then((r) => {
+        setProbe(r);
+        setProbeError('');
+      })
+      .catch((e) => {
+        setProbe(null);
+        setProbeError(errMsg(e, '探活请求失败'));
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    let alive = true;
-    probeExtApi().then((r) => {
-      if (alive) {
-        setProbe(r);
-        setLoading(false);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    runProbe();
+  }, [runProbe]);
 
   const copy = async (text: string, label: string) => {
     try {
@@ -93,6 +103,7 @@ export function ExtApiView() {
 
   const statusTag = () => {
     if (loading) return <Tag>探测中…</Tag>;
+    if (probeError) return <Tag color="red">探活异常</Tag>;
     if (!probe) return <Tag>未知</Tag>;
     if (probe.state === 'online') return <Tag color="green">已开启</Tag>;
     if (probe.state === 'forbidden') return <Tag color="orange">异常</Tag>;
@@ -113,17 +124,7 @@ export function ExtApiView() {
             <Button onClick={() => window.open(extapiDemoUrl(), '_blank', 'noopener')}>
               打开接入演示页
             </Button>
-            <Button
-              onClick={() => {
-                setLoading(true);
-                probeExtApi().then((r) => {
-                  setProbe(r);
-                  setLoading(false);
-                });
-              }}
-            >
-              重新探测
-            </Button>
+            <Button onClick={runProbe}>重新探测</Button>
           </Space>
         }
       >
@@ -146,7 +147,10 @@ export function ExtApiView() {
           </Descriptions.Item>
           <Descriptions.Item label="探活">
             {loading ? (
-              <Spin size="small" />
+              /* 探测占位收敛 LoadingState（批 G2）；失败走 ErrorState——loading 必然结束 */
+              <LoadingState rows={1} />
+            ) : probeError ? (
+              <ErrorState title="探活失败" error={probeError} onRetry={runProbe} />
             ) : probe?.state === 'online' ? (
               <Text type="success">服务在线（响应 {probe.ms}ms）</Text>
             ) : probe?.state === 'forbidden' ? (
