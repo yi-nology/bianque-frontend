@@ -7,7 +7,7 @@
 //
 // 本页形态：顶部看板计数条（board 端点计数，点击切换过滤=看板聚合最小形态；
 // 列式 kanban 挂 M2c 后续）+ keyset 分页列表 + 详情抽屉（关联会话+四操作）。
-import { App as AntApp, Button, Drawer, Input, Popconfirm, Select, Space, Table, Tag, Tooltip } from 'antd';
+import { App as AntApp, Button, Drawer, Input, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
@@ -56,6 +56,10 @@ export function RequirementsView() {
   const [filters, setFilters] = useState<Filters>({});
   const [detail, setDetail] = useState<RequirementView | null>(null);
   const [linkSID, setLinkSID] = useState('');
+  // 视图切换（M2c 列式看板；拖动列挂账——列内卡片点击开详情抽屉）。
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  const [kanban, setKanban] = useState<Record<string, RequirementView[]>>({});
+  const [kanbanLoading, setKanbanLoading] = useState(false);
 
   const loadFirst = useCallback(async (f: Filters) => {
     setLoading(true);
@@ -92,13 +96,41 @@ export function RequirementsView() {
     }
   }, []);
 
+  // 列式看板首屏：五状态各取首屏 20（并发；各列独立失败静默=空列占位，
+  // 不互相拖垮——与列表/看板计数失败面分离的降级纪律）。
+  const loadKanban = useCallback(async () => {
+    setKanbanLoading(true);
+    try {
+      const results = await Promise.all(
+        BOARD_STATUSES.map(async (st) => {
+          try {
+            const r = await listRequirements({ status: st, limit: 20 });
+            return [st, r.items ?? []] as const;
+          } catch {
+            return [st, []] as const;
+          }
+        }),
+      );
+      setKanban(Object.fromEntries(results));
+    } finally {
+      setKanbanLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (viewMode === 'kanban') void loadKanban();
+  }, [viewMode, loadKanban]);
+
   useEffect(() => {
     void loadFirst({});
     void loadBoard();
   }, [loadFirst, loadBoard]);
 
   const refresh = async () => {
-    await Promise.all([loadFirst(filters), loadBoard()]);
+    await Promise.all([
+      loadFirst(filters),
+      loadBoard(),
+      viewMode === 'kanban' ? loadKanban() : Promise.resolve(),
+    ]);
     if (detail) {
       try {
         setDetail(await getRequirement(detail.requirement_id));
@@ -193,6 +225,16 @@ export function RequirementsView() {
 
   return (
     <div className="page">
+      <Space style={{ marginBottom: 12 }}>
+        <Segmented
+          value={viewMode}
+          onChange={(v) => setViewMode(v as 'list' | 'kanban')}
+          options={[
+            { value: 'list', label: '列表' },
+            { value: 'kanban', label: '看板' },
+          ]}
+        />
+      </Space>
       <Space style={{ marginBottom: 12 }} wrap>
         {BOARD_STATUSES.map((st) => {
           const m = STATUS_META[st];
@@ -234,15 +276,60 @@ export function RequirementsView() {
           来源三通道（事件源/工单/IM）自动建档；此处为手动通道与全局视图
         </span>
       </Space>
-      <Table
-        size="small" rowKey="requirement_id" loading={loading}
-        columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1100 }}
-      />
-      {next ? (
-        <div style={{ textAlign: 'center', marginTop: 12 }}>
-          <Button onClick={() => void loadMore()} loading={loading}>加载更多</Button>
+      {viewMode === 'list' ? (
+        <>
+          <Table
+            size="small" rowKey="requirement_id" loading={loading}
+            columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1100 }}
+          />
+          {next ? (
+            <div style={{ textAlign: 'center', marginTop: 12 }}>
+              <Button onClick={() => void loadMore()} loading={loading}>加载更多</Button>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <div className="kanban-board" aria-label="需求看板">
+          {BOARD_STATUSES.map((st) => {
+            const m = STATUS_META[st];
+            const count = board?.counts?.[st] ?? 0;
+            const cards = kanban[st] ?? [];
+            return (
+              <div key={st} className="kanban-col" data-status={st}>
+                <div className="kanban-col-head">
+                  <Tag color={m.color}>{m.label}</Tag>
+                  <span className="kanban-col-count">{count}</span>
+                </div>
+                <div className="kanban-col-body">
+                  {cards.map((r) => (
+                    <button
+                      key={r.requirement_id}
+                      type="button"
+                      className="kanban-card"
+                      onClick={() => setDetail(r)}
+                    >
+                      <div className="kanban-card-title">{r.title}</div>
+                      <div className="kanban-card-meta">
+                        <Tag color={PRIORITY_META[r.priority]?.color}>{PRIORITY_META[r.priority]?.label ?? r.priority}</Tag>
+                        {r.run_state && RUN_STATE_META[r.run_state] ? (
+                          <Tag color={RUN_STATE_META[r.run_state].color}>{RUN_STATE_META[r.run_state].label}</Tag>
+                        ) : null}
+                        {r.owner ? <span className="kanban-card-owner">{r.owner}</span> : null}
+                      </div>
+                    </button>
+                  ))}
+                  {!kanbanLoading && cards.length === 0 ? (
+                    <div className="kanban-empty">无</div>
+                  ) : null}
+                  {kanbanLoading && cards.length === 0 ? (
+                    <div className="kanban-empty">加载中…</div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
         </div>
-      ) : null}
+      )}
       <Drawer width={520} open={!!detail} onClose={() => setDetail(null)} title={detail ? `需求 #${detail.requirement_id}` : ''}>
         {detail ? (
           <Space direction="vertical" style={{ width: '100%' }} size={14}>

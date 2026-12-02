@@ -2,7 +2,7 @@
 // API 全 mock（不真打后端）；渲染断言走 DOM 文本（与既有页面测试同口径）。
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 
 vi.mock('../../api/requirements', () => ({
@@ -74,5 +74,20 @@ describe('RequirementsView（M2c）', () => {
     // 按 role 精确断言（纯文本「交付」还命中列头与「已交付」Tag，不可计数）
     const deliverButtons = screen.getAllByRole('button', { name: '交付' });
     expect(deliverButtons.length).toBe(1);
+  });
+});
+
+describe('RequirementsView 看板视图（M2c-②）', () => {
+  it('切换看板：五列渲染且卡来自 status 过滤请求', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    // 切到看板
+    fireEvent.click(screen.getByText('看板'));
+    await waitFor(() => expect(screen.getByLabelText('需求看板')).toBeTruthy());
+    // 五列存在
+    expect(document.querySelectorAll('.kanban-col').length).toBe(5);
+    // listRequirements 被按 status 过滤调用（open/in_progress/done/cancelled/failed 各一次）
+    const statusCalls = mockList.mock.calls.filter((c) => c[0] && (c[0] as { status?: string }).status);
+    expect(statusCalls.length).toBeGreaterThanOrEqual(5);
   });
 });
