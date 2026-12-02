@@ -7,9 +7,15 @@
 // setSessionPolicyMode/renameSession/forkSession/createSessionShare/getCaseReport），
 // 零新增端点——动作执行体在 Composer.runSlashAction（需组件上下文），这里只管注册
 // 与匹配。增命令 = 加一行，无后端联动。
+import type { PolicyMode } from '../../types/domain';
 
 // 动作 id 联合（批D1）：与 SLASH_COMMANDS 里 kind='action' 的 action 字段一一对应。
 export type SlashAction = 'compact' | 'model' | 'expert' | 'policy' | 'share' | 'fork' | 'rename' | 'export';
+
+// 对话模式档位联合（批D1-M3 收紧单源）：原为 Composer 本地类型 + target?: string 弱类型，
+// 现档位联合上收注册表——target 只接受 mode/policy 合法档位值（PolicyMode 单源在
+// types/domain，与 internal/engine/policy 同源），写错档位在声明处即编译报错。
+export type ConvMode = 'auto' | 'quick' | 'deep' | 'general' | 'explore';
 
 export type SlashCmdDef = {
   key: string; // '/compact' 或存量中文 '/分诊'
@@ -17,10 +23,14 @@ export type SlashCmdDef = {
   label: string;
   desc: string;
   kind: 'mode' | 'policy' | 'unpin' | 'help' | 'action';
-  target?: string; // mode/policy 档位值
+  target?: ConvMode | PolicyMode; // mode/policy 档位值（档位联合，D1-M3 收紧）
   action?: SlashAction; // action 类动作 id
   param?: string; // 带参动作的参数名（声明了才接受「键+空格+参数」的精确命中）
 };
+
+// running 灰显文案单源（批D1-M2）：此前同文案字面量在「面板灰显点击提示」与
+// 「/compact 执行拦截提示」各写一份，改动易漏一处——收进注册表旁的常量单源。
+export const COMPACT_RUNNING_HINT = '本轮编排进行中，等本轮结束后再压缩';
 
 export const SLASH_COMMANDS: SlashCmdDef[] = [
   // ── 模式与策略（批次254 存量：确定性本地动作，映射既有 switchMode/switchPolicy 通道）──

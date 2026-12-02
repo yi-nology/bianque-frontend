@@ -22,13 +22,15 @@
 // 知识/自动化=插入 [@type:name] 纯文本标记，spec §3.2 明文形态，发送面零转换、不校验
 // 资源存在性）；数据组装/分组过滤/标记注入在 ./atResources 单源（惰性加载+缓存+失败
 // 静默降级），chip 视觉走 .composer-at-chip token 样式（禁硬编码色，对齐 G1 纪律）。
+// 批H2：巨石拆分收口——@/斜杠候选面板 UI 拆到 ./composerPanels（DOM/aria 逐字未动），
+// 发送管线（输入历史 + send/takeover/draft 协同）拆到 ./composerSend；本文件保留
+// 状态机接线、动作命令执行体（需组件上下文的 message/modal）与 Sender 装配。
 import {
-  ApartmentOutlined, BranchesOutlined, CompressOutlined, DeleteOutlined, DownloadOutlined, EditOutlined,
-  ForkOutlined, PauseCircleOutlined, PaperClipOutlined, RobotOutlined, SafetyCertificateOutlined, ShareAltOutlined,
+  BranchesOutlined, DeleteOutlined, PauseCircleOutlined, PaperClipOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { Attachments, Sender } from '@ant-design/x';
-import { App as AntApp, Button, Input, Popconfirm, Popover, Tag, Tooltip, Typography, Upload } from 'antd';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { App as AntApp, Button, Input, Popconfirm, Popover, Tooltip, Typography, Upload } from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, ReactNode } from 'react';
 import {
   compactSession, createSessionShare, forkSession, listModels, renameSession,
@@ -41,9 +43,11 @@ import { copyText } from '../../utils/clipboard';
 import { errMsg } from '../../api/client';
 import { buildAtGroups, ensureAtResources, injectAtToken, type AtRef } from './atResources';
 import {
-  SLASH_COMMANDS, matchSlash, resolveExact, slashArg, slashGroupLabel, sortForPanel,
-  type SlashAction, type SlashCmdDef,
+  COMPACT_RUNNING_HINT, SLASH_COMMANDS, matchSlash, resolveExact, slashArg, sortForPanel,
+  type ConvMode, type SlashAction, type SlashCmdDef,
 } from './slashCommands';
+import { createComposerSend, readHistory } from './composerSend';
+import { AtPanel, SlashPanel } from './composerPanels';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -53,23 +57,7 @@ import { ContextWindowRing } from './ContextWindowRing';
 import { SessionTuners } from './SessionControls';
 import { isPendingStart } from '../../utils/sessionStatus';
 import type { SessionView } from '../../types/api';
-
-type ConvMode = 'auto' | 'quick' | 'deep' | 'general' | 'explore';
-type PolicyMode = 'confirm' | 'auto' | 'plan' | 'full';
-
-// SlashCmd 白名单命令表已单源到 ./slashCommands（批D1）：注册表（存量 11 条 + 8 条
-// 动作命令）、匹配（matchSlash/resolveExact）、带参抽取（slashArg）与面板分组序都在
-// 那边维护；这里只补 UI 面——动作项图标与执行体（runSlashAction，需组件上下文）。
-const SLASH_ACTION_ICON: Record<SlashAction, ReactNode> = {
-  compact: <CompressOutlined />,
-  model: <ApartmentOutlined />,
-  expert: <RobotOutlined />,
-  policy: <SafetyCertificateOutlined />,
-  share: <ShareAltOutlined />,
-  fork: <ForkOutlined />,
-  rename: <EditOutlined />,
-  export: <DownloadOutlined />,
-};
+import type { PolicyMode } from '../../types/domain';
 
 // 批E2：DRAFT_KEY/readDraft/writeDraft 抽到 utils/composerDraft 单源（sessionStore 中断
 // 回填只读判「输入框是否已有草稿」需要同一键格式；store 反向 import 组件会成环）——
@@ -134,34 +122,6 @@ function ModePicker(props: {
       </button>
     </Popover>
   );
-}
-
-// 输入历史（批三百，octop 对标 ↑/↓ 翻查）：会话级 localStorage——发出的输入按序入史
-//（相邻重复去重，封顶 50 条）；空输入 ↑ 回翻最近一条、继续 ↑ 更早、↓ 前翻，翻过
-// 最新一档即退出翻查回空。非空输入不动 ↑/↓（翻查不顶掉编辑中的草稿——宁窄勿吞）；
-// 斜杠/@ 候选弹层打开时让位（弹层内导航语义优先）。
-const HIST_KEY = (sid: string) => `bq-composer-hist:${sid}`;
-const HIST_CAP = 50;
-
-function readHistory(sid?: string): string[] {
-  if (!sid) return [];
-  try {
-    const raw = localStorage.getItem(HIST_KEY(sid));
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return []; // 隐私模式等不可用：历史降级不炸输入台
-  }
-}
-function pushHistory(sid: string | undefined, text: string): void {
-  if (!sid || !text) return;
-  try {
-    const hist = readHistory(sid);
-    if (hist[hist.length - 1] === text) return; // 相邻重复不入史
-    localStorage.setItem(HIST_KEY(sid), JSON.stringify([...hist, text].slice(-HIST_CAP)));
-  } catch {
-    /* 同上，静默降级 */
-  }
 }
 
 export function Composer(props: {
@@ -356,25 +316,20 @@ export function Composer(props: {
     }
   };
 
-  // 提交后清空（成功才清）；失败时文本与附件都保留重试。
-  const send = (fn?: (t: string, fids: string[]) => Promise<boolean> | boolean | void) => {
-    const text = value.trim();
-    if (!text || !fn) return;
-    const fids = pendingFiles.map((f) => f.file_id);
-    setValue('');
-    writeDraft(sessionID, ''); // 发送即消费草稿（失败回退保留文本时下面重写）
-    void Promise.resolve(fn(text, fids)).then((ok) => {
-      if (ok === false) {
-        setValue(text);
-        writeDraft(sessionID, text);
-        return;
-      }
-      setPendingFiles([]);
-      pushHistory(sessionID, text); // 成功才入史（失败文本仍留在输入台，不算「发出过」）
+  // 提交后清空（成功才清）；失败时文本与附件都保留重试。管线本体在 ./composerSend
+  //（批H2 拆出：send/takeover 共用一条，含草稿消费与失败回退）——此处以当帧状态
+  // 传入 deps 重建（语义=原内联闭包对当帧 render 状态的捕获）。
+  const send = createComposerSend({
+    sessionID,
+    value,
+    setValue,
+    pendingFiles,
+    clearPendingFiles: () => setPendingFiles([]),
+    syncHistory: () => {
       histRef.current = readHistory(sessionID);
       setHistIdx(-1);
-    });
-  };
+    },
+  });
 
   const takeoverSend = () => send(onTakeover);
 
@@ -557,22 +512,29 @@ export function Composer(props: {
       });
     });
   };
-  const doRenameSession = (title: string) => {
-    if (!sessionID) return;
-    void renameSession(sessionID, title)
+  // 重命名（D1-M1，ledger 顺手收）：返回 promise 且失败上抛——modal onOk 挂同一承诺，
+  // 失败时弹层不关、输入不丢（此前返回 void，失败也关弹层，长标题白打）；错误展示
+  // 仍走 message.error，上抛只服务 antd 的「rejected ⇒ 弹层保持」语义。
+  const doRenameSession = (title: string): Promise<void> => {
+    if (!sessionID) return Promise.resolve();
+    return renameSession(sessionID, title)
       .then(() => {
         message.success('已重命名');
         retryDetail();
       })
-      .catch((e) => message.error(errMsg(e, '重命名失败')));
+      .catch((e) => {
+        message.error(errMsg(e, '重命名失败'));
+        throw e;
+      });
   };
   const runSlashAction = (action: SlashAction, arg: string) => {
     if (!sessionID) return;
     switch (action) {
       case 'compact':
-        // running 灰显+拦在前端（提示等本轮结束）；后端 running 拒绝是既有闸。
+        // running 灰显+拦在前端（提示等本轮结束，文案单源 COMPACT_RUNNING_HINT——
+        // D1-M2：与面板灰显点击提示同源）；后端 running 拒绝是既有闸。
         if (running) {
-          message.warning('本轮编排进行中，等本轮结束后再压缩');
+          message.warning(COMPACT_RUNNING_HINT);
           return;
         }
         void compactSession(sessionID)
@@ -623,9 +585,11 @@ export function Composer(props: {
         });
         return;
       case 'rename':
-        // 带参直改（/rename 新标题）；无参弹输入框。
+        // 带参直改（/rename 新标题）；无参弹输入框。带参路径吞掉 rejection（错误已
+        // 经 message.error 示出；D1-M1 的上抛只服务弹层 onOk 的「失败不关」语义，
+        // 此处无弹层可保，不接住会成未处理拒绝）。
         if (arg) {
-          doRenameSession(arg);
+          void doRenameSession(arg).catch(() => {});
           return;
         }
         {
@@ -860,98 +824,20 @@ export function Composer(props: {
               />
             )}
             {atOpen && (
-              <div
-                className="composer-at-menu"
-                role="listbox"
-                aria-label="资源候选"
-                aria-activedescendant={`composer-at-opt-${atCur}`}
-              >
-                {/* 分组渲染（批D2，批D1 slash 面板同配方）：组头不占 option 位，
-                    option 下标对齐 atFlat（键盘导航序=视觉分组序，组序在 atResources）。 */}
-                {atGroups.map((g, gi) => {
-                  const offset = atGroups.slice(0, gi).reduce((n, x) => n + x.items.length, 0);
-                  return (
-                    <Fragment key={g.type}>
-                      <div className="composer-at-group" role="presentation">{g.label}</div>
-                      {g.items.map((r, i) => {
-                        const idx = offset + i;
-                        return (
-                          <div
-                            key={`${g.type}:${r.name}`}
-                            id={`composer-at-opt-${idx}`}
-                            role="option"
-                            aria-selected={idx === atCur}
-                            className={`composer-at-opt${idx === atCur ? ' active' : ''}`}
-                            onMouseDown={(ev) => ev.preventDefault()}
-                            onClick={() => pickAtRef(r)}
-                          >
-                            <span className="composer-at-chip mono">@{g.type}</span>
-                            <span className="composer-at-opt-name">{r.name}</span>
-                            <span className="composer-at-opt-label">{r.label}</span>
-                            {r.hint && <span className="composer-at-opt-hint">{r.hint}</span>}
-                          </div>
-                        );
-                      })}
-                    </Fragment>
-                  );
-                })}
-              </div>
+              /* 候选面板 UI 本体在 ./composerPanels（批H2 拆出）：DOM/aria 逐字未动，
+                  选中经 onPick 分派（专家=钉扎，其余=injectAtToken 剥 @query 插标记）。 */
+              <AtPanel groups={atGroups} cursor={atCur} onPick={pickAtRef} />
             )}
             {slashOpen && (
-              <div
-                role="listbox"
-                aria-label="斜杠命令"
-                aria-activedescendant={slashOpen ? `composer-slash-opt-${slashCur}` : undefined}
-                style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 2 }}
-              >
-                {/* 按 kind 分组渲染（批D1）：组头插在每组首项前，option 序号仍对齐
-                    slashMatches 下标（组头不占位）——键盘导航序=视觉分组序。 */}
-                {slashMatches.map((c, i) => {
-                  const newGroup = i === 0 || slashGroupLabel(slashMatches[i - 1]) !== slashGroupLabel(c);
-                  const compactGrey = c.action === 'compact' && running; // running 中压缩灰显（既有闸前置提示）
-                  return (
-                    <Fragment key={c.key}>
-                      {newGroup && (
-                        <div
-                          role="presentation"
-                          style={{ padding: '4px 8px 1px', fontSize: 11, color: 'var(--text-secondary)', userSelect: 'none' }}
-                        >
-                          {slashGroupLabel(c)}
-                        </div>
-                      )}
-                      <div
-                        id={`composer-slash-opt-${i}`}
-                        role="option"
-                        aria-selected={i === slashCur}
-                        aria-disabled={compactGrey || undefined}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => (compactGrey ? message.warning('本轮编排进行中，等本轮结束后再压缩') : execSlash(c, value))}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 6,
-                          cursor: 'pointer', fontSize: 12,
-                          background: i === slashCur ? 'rgba(22,119,255,0.10)' : undefined,
-                          opacity: compactGrey ? 0.45 : undefined,
-                        }}
-                      >
-                        {c.kind === 'action' && c.action && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--text-secondary)' }}>
-                            {SLASH_ACTION_ICON[c.action]}
-                          </span>
-                        )}
-                        <Tag
-                          className="mono"
-                          style={{ marginInlineEnd: 0 }}
-                          color={c.kind === 'mode' ? 'blue' : c.kind === 'policy' ? 'purple' : c.kind === 'action' ? 'gold' : 'default'}
-                        >
-                          {c.key}
-                        </Tag>
-                        <span>{c.label}</span>
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>{c.desc}</Typography.Text>
-                      </div>
-                    </Fragment>
-                  );
-                })}
-              </div>
+              /* onExec 回传命令定义，raw=value 在 Composer 侧拼装（与键盘 Enter 同通道）；
+                  灰显点击提示文案单源 COMPACT_RUNNING_HINT（D1-M2）。 */
+              <SlashPanel
+                matches={slashMatches}
+                cursor={slashCur}
+                running={running}
+                onExec={(c) => execSlash(c, value)}
+                onCompactBlocked={() => message.warning(COMPACT_RUNNING_HINT)}
+              />
             )}
           </>
         }
