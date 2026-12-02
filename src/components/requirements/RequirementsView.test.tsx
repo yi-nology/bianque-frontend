@@ -16,11 +16,12 @@ vi.mock('../../api/requirements', () => ({
   createRequirement: vi.fn(),
 }));
 
-import { listRequirements, getRequirementBoard } from '../../api/requirements';
+import { listRequirements, getRequirementBoard, createRequirement } from '../../api/requirements';
 import { RequirementsView } from './RequirementsView';
 
 const mockList = vi.mocked(listRequirements);
 const mockBoard = vi.mocked(getRequirementBoard);
+const mockCreate = vi.mocked(createRequirement);
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
   title: '磁盘告警复盘',
@@ -89,5 +90,20 @@ describe('RequirementsView 看板视图（M2c-②）', () => {
     // listRequirements 被按 status 过滤调用（open/in_progress/done/cancelled/failed 各一次）
     const statusCalls = mockList.mock.calls.filter((c) => c[0] && (c[0] as { status?: string }).status);
     expect(statusCalls.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('RequirementsView 新建需求（M2c 走查修复）', () => {
+  it('新建按钮开弹窗，提交调 create 端点并刷新', async () => {
+    mockCreate.mockResolvedValue({ requirement: row({ requirement_id: 9, title: '新需求' }) } as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText('新建需求')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '新建需求' }));
+    await waitFor(() => expect(screen.getByLabelText('标题')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('标题'), { target: { value: '磁盘告警复盘' } });
+    const ok = await screen.findByRole('button', { name: /创.?建/ });
+    fireEvent.click(ok);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({ title: '磁盘告警复盘', priority: 'medium' });
   });
 });

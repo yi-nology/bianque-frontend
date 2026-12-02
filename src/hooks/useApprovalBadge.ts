@@ -3,12 +3,20 @@
 // 页面隐藏时跳过（document.hidden，SideNav 原语义）；卸载防 setState。
 import { useEffect, useState } from 'react';
 import { listApprovals } from '../api/approvals';
+import { useAuthStore } from '../store/authStore';
 
 const BADGE_POLL_MS = 10_000;
 
 export function useApprovalBadge(): number {
   const [count, setCount] = useState(0);
+  // 匿名态不轮询（M2c 走查：匿名必 401 的 approvals 轮询每 10s 刷 console error 且零信息）
+  // ——登录态切换回来时 effect 依赖变化自动重启轮询。
+  const anonymous = useAuthStore((s) => s.role === 'anonymous');
   useEffect(() => {
+    if (anonymous) {
+      setCount(0);
+      return;
+    }
     let alive = true;
     const poll = () => {
       if (document.hidden) return;
@@ -22,6 +30,6 @@ export function useApprovalBadge(): number {
       alive = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [anonymous]);
   return count;
 }

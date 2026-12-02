@@ -7,12 +7,12 @@
 //
 // 本页形态：顶部看板计数条（board 端点计数，点击切换过滤=看板聚合最小形态；
 // 列式 kanban 挂 M2c 后续）+ keyset 分页列表 + 详情抽屉（关联会话+四操作）。
-import { App as AntApp, Button, Drawer, Input, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
+import { App as AntApp, Button, Drawer, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
 import {
-  deleteRequirement, deliverRequirement, getRequirement, getRequirementBoard,
+  createRequirement, deleteRequirement, deliverRequirement, getRequirement, getRequirementBoard,
   linkRequirement, listRequirements, unlinkRequirement,
   type RequirementBoard, type RequirementView,
 } from '../../api/requirements';
@@ -60,6 +60,10 @@ export function RequirementsView() {
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [kanban, setKanban] = useState<Record<string, RequirementView[]>>({});
   const [kanbanLoading, setKanbanLoading] = useState(false);
+  // 新建需求（手动通道入口——M2c 走查补：此前 create 端点无 UI 消费，手动通道断头）。
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [form] = Form.useForm<{ title: string; priority?: string; team_slug?: string }>();
 
   const loadFirst = useCallback(async (f: Filters) => {
     setLoading(true);
@@ -150,6 +154,27 @@ export function RequirementsView() {
     }
   };
 
+  const doCreate = async () => {
+    try {
+      const v = await form.validateFields();
+      setCreating(true);
+      await createRequirement({
+        title: v.title.trim(),
+        priority: v.priority ?? '',
+        team_slug: v.team_slug?.trim() ?? '',
+      });
+      message.success('已创建需求');
+      setCreateOpen(false);
+      form.resetFields();
+      await refresh();
+    } catch (e) {
+      if (e && typeof e === 'object' && 'errorFields' in e) return; // 表单校验错：留在弹窗
+      message.error(errMsg(e, '创建失败'));
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const doDelete = async (id: number) => {
     try {
       await deleteRequirement(id, true);
@@ -225,7 +250,8 @@ export function RequirementsView() {
 
   return (
     <div className="page">
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Button type="primary" onClick={() => setCreateOpen(true)}>新建需求</Button>
         <Segmented
           value={viewMode}
           onChange={(v) => setViewMode(v as 'list' | 'kanban')}
@@ -330,6 +356,27 @@ export function RequirementsView() {
           })}
         </div>
       )}
+      <Modal
+        title="新建需求"
+        open={createOpen}
+        onOk={() => void doCreate()}
+        onCancel={() => setCreateOpen(false)}
+        okText="创建"
+        confirmLoading={creating}
+        destroyOnHidden
+      >
+        <Form form={form} layout="vertical" preserve={false}>
+          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }, { max: 200 }]}>
+            <Input placeholder="一句话描述需求（如：磁盘告警复盘）" maxLength={200} />
+          </Form.Item>
+          <Form.Item name="priority" label="优先级" initialValue="medium">
+            <Select options={Object.entries(PRIORITY_META).map(([k, m]) => ({ value: k, label: m.label }))} />
+          </Form.Item>
+          <Form.Item name="team_slug" label="团队（可选）" extra="须为本人所属团队；空=个人需求">
+            <Input placeholder="team slug" />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Drawer width={520} open={!!detail} onClose={() => setDetail(null)} title={detail ? `需求 #${detail.requirement_id}` : ''}>
         {detail ? (
           <Space direction="vertical" style={{ width: '100%' }} size={14}>
