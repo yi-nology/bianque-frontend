@@ -20,10 +20,11 @@ import { listChains } from '../../api/chains';
 import { listKnowledgeDocs } from '../../api/knowledge';
 import { listAutomations } from '../../api/automations';
 import { listExperts, type ExpertView } from '../../api/experts';
+import { listSkills } from '../../api/inventory';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 
 // 资源类型：expert 保留在联合里（AtRef/分组面统一形态），但专家不走 chip 注入。
-export type AtRefType = 'host' | 'cluster' | 'chain' | 'knowledge' | 'automation' | 'expert';
+export type AtRefType = 'host' | 'cluster' | 'chain' | 'knowledge' | 'automation' | 'skill' | 'expert';
 
 // 单条候选：name=标记名段（写入 [@type:name]），label=展示名，hint=辅助文案（可省）。
 export interface AtRef {
@@ -48,6 +49,7 @@ const AT_GROUP_ORDER: { type: AtRefType; label: string }[] = [
   { type: 'cluster', label: '集群' },
   { type: 'chain', label: '故障链' },
   { type: 'knowledge', label: '知识文档' },
+  { type: 'skill', label: '技能' },
   { type: 'automation', label: '自动化任务' },
 ];
 
@@ -77,6 +79,7 @@ interface AtResourceIndex {
   chains?: { slug: string; name: string; description: string; enabled: boolean }[];
   knowledge?: { path: string; name: string; title: string; source: string }[];
   automations?: { id: string; title: string; host: string; cluster: string }[];
+  skills?: { name: string; description: string; source: string; mode: string }[];
   experts?: ExpertView[];
 }
 let index: AtResourceIndex = {};
@@ -129,6 +132,15 @@ export function ensureAtResources(): Promise<void> {
               index.experts = v?.experts ?? [];
             })
             .catch(() => undefined),
+      index.skills
+        ? Promise.resolve()
+        : listSkills()
+            .then((v) => {
+              index.skills = (v?.skills ?? []).map((sk) => ({
+                name: sk.name, description: sk.description, source: sk.source, mode: sk.mode,
+              }));
+            })
+            .catch(() => undefined),
     ]).then(() => {
       inflight = null; // 结算即解锁：下次 ensure 只重试缺失/失败源
     });
@@ -169,6 +181,15 @@ function refsOfType(type: AtRefType): AtRef[] {
         .map((c) => ({ type, name: c.slug, label: c.name, hint: c.description || undefined }));
     case 'knowledge':
       return (index.knowledge ?? []).map((d) => ({ type, name: d.path, label: d.title, hint: d.source }));
+    case 'skill':
+      // 技能组（M2b，与后端 mention 词表 skill|knowledge|file 对齐；file/知识自由
+      // 查询靠手输标记）：name=技能 slug（后端 Library.Get 全文注入）。
+      return (index.skills ?? []).map((sk) => ({
+        type,
+        name: sk.name,
+        label: sk.name,
+        hint: sk.description || sk.source || undefined,
+      }));
     case 'automation':
       return (index.automations ?? []).map((a) => ({
         type,
