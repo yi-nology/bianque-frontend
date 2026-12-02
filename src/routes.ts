@@ -29,6 +29,7 @@ export const ROUTES = [
   { key: 'users', label: '用户', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次二百七十一：全局角色变更+GDPR 导出/删除（批267/268 端点消费）
   { key: 'invites', label: '邀请码', group: 'settings', sub: '管理', adminOnly: true , header: true },
   { key: 'teams', label: '团队', group: 'settings', sub: '管理' , header: true }, // 批次一百一十四：非 admin 可见（团队长自治视图；名册仍 admin）
+  { key: 'runners', label: '执行机器', group: 'settings', sub: '管理', adminOnly: true , header: true }, // M3-A：执行机器登记（心跳/负载/自动分配；spec §5.1）
   { key: 'evals', label: '评测', group: 'settings', sub: '管理', adminOnly: true , header: true },
   { key: 'feedback', label: '反馈', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次五百五十六 C：后端 GET /api/v1/feedback 已有读面，此前界面零出口
   { key: 'diagnostics', label: '诊断包', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次四百四十七：早实现但零曝光的能力（台账 §1.5）

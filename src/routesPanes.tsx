@@ -35,12 +35,14 @@ const TeamsView = lazy(() => import('./components/admin/TeamsView').then((m) => 
 const EvalsView = lazy(() => import('./components/admin/EvalsView').then((m) => ({ default: m.EvalsView })));
 const FeedbackView = lazy(() => import('./components/admin/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 const RequirementsView = lazy(() => import('./components/requirements/RequirementsView').then((m) => ({ default: m.RequirementsView })));
+const RunnersView = lazy(() => import('./components/runners/RunnersView').then((m) => ({ default: m.RunnersView })));
 
 // The single pane table. overview stays static (first-screen path, batch H1).
 export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
   overview: OverviewView,
   approvals: ApprovalsView,
   requirements: RequirementsView,
+  runners: RunnersView,
   experts: ExpertsView,
   skills: SkillsView,
   mcp: McpView,

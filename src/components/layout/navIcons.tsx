@@ -13,6 +13,7 @@ import {
   CommentOutlined,
   CustomerServiceOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   ExclamationCircleOutlined,
   ExperimentOutlined,
   FileProtectOutlined,
@@ -67,5 +68,6 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   // 但设置段菜单项会**无图标**（其余资产段都有）⇒ 补齐。
   feedback: <CommentOutlined />,
   diagnostics: <FileSearchOutlined />,
+  runners: <DeploymentUnitOutlined />,
   settings: <SettingOutlined />,
 };
