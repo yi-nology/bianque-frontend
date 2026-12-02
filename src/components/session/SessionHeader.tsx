@@ -6,9 +6,9 @@ import type { MenuProps } from 'antd';
 import {
   ApartmentOutlined, ControlOutlined, DatabaseOutlined, DesktopOutlined, DeploymentUnitOutlined,
   EllipsisOutlined, ForkOutlined, HistoryOutlined, QuestionCircleOutlined, RobotOutlined,
-  SettingOutlined, ShareAltOutlined, ThunderboltOutlined,
-} from '@ant-design/icons';
+  SettingOutlined, ShareAltOutlined, ThunderboltOutlined, RedoOutlined } from '@ant-design/icons';
 import { useSessionShare } from './ShareButton';
+import { RerunNodeModal, chainNodesOf } from './RerunNodeModal';
 import { useEffect, useState } from 'react';
 import type { SessionView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
@@ -257,8 +257,11 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
   const share = useSessionShare(session);
   const historyCount = historyReportSteps(headerSteps).length;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [rerunOpen, setRerunOpen] = useState(false);
   const [chainOpen, setChainOpen] = useState(false);
   const chainSlug = chainSlugOf(session);
+  // 节点级重跑入口（M3-C3）：终态链会话且有 chain_node 事件才显示。
+  const chainNodeCount = useSessionStore((s) => chainNodesOf(s.events).length);
   const workbenchOpen = useWorkbenchStore((s) => s.open);
   const toggleWorkbench = useWorkbenchStore((s) => s.toggle);
   const canDistill = session.status === 'succeeded';
@@ -299,6 +302,7 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
     { key: 'share', icon: <ShareAltOutlined />, label: '分享会话', disabled: share.busy },
     ...(canDistill ? [{ key: 'distill', icon: <ThunderboltOutlined />, label: distilling ? '提炼中…' : '提炼 Runbook', disabled: distilling }] : []),
     ...(chainSlug ? [{ key: 'chain', icon: <ApartmentOutlined />, label: '链拓扑' }] : []),
+    ...(isTerminalStatus(session.status) && chainNodeCount > 0 ? [{ key: 'rerun', icon: <RedoOutlined />, label: '重试节点' }] : []),
     { type: 'divider' },
     { key: 'workbench', icon: <ControlOutlined />, label: workbenchOpen ? '关闭工作台' : '工作台' },
     { key: 'fork', icon: <ForkOutlined />, label: '分叉会话' },
@@ -344,6 +348,7 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
                   if (key === 'share') share.openShare();
                   else if (key === 'distill') doDistill();
                   else if (key === 'chain') setChainOpen(true);
+                  else if (key === 'rerun') setRerunOpen(true);
                   else if (key === 'workbench') toggleWorkbench();
                   else if (key === 'fork') doFork();
                 },
@@ -451,6 +456,7 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
         onClose={() => setInstrOpen(false)}
       />
       {/* 「更多」菜单打开的弹层/抽屉挂在这里（不放进下拉内容）——下拉收起不连带卸载。 */}
+      <RerunNodeModal session={session} open={rerunOpen} onClose={() => setRerunOpen(false)} />
       {share.modal}
       <HistoryReportsDrawer steps={headerSteps} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       {chainSlug && (

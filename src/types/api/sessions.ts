@@ -608,3 +608,30 @@ export interface EvStepFinished {
   status: string;
 }
 
+// ── 节点级重跑（M3-C3，kernel#561 Reopen/ForceRun 的计划面出口）──
+// 仅终态会话：reopen=目标+内核依赖闭包级联后继（Reopened 显形）；force=仅目标、
+// 其余复用节点产物。执行面（种子续跑/重开会话/同输入再跑）在服务层原子完成，
+// 本响应回显计划（run/skip/reopened）供前端展示「将重跑哪些节点」。
+export interface RerunNodeReq {
+  session_id: string;
+  // 目标节点 ID（图内）
+  node_id: string;
+  // reopen|force
+  mode: string;
+}
+
+export interface RerunNodeView {
+  session_id: string;
+  chain_slug: string;
+  node_id: string;
+  mode: string;
+  // 本次执行节点（含目标）
+  run: string[];
+  // 复用产物的已完成节点
+  skip: string[];
+  // 被作废完成记录的节点（force 恒空）
+  reopened: string[];
+  // 内核不一致报告（扁平串，不吞）
+  anomalies: string[];
+}
+

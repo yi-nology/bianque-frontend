@@ -26,6 +26,8 @@ import type {
   PromoteQueueItemView,
   QueueItemReq,
   RenameSessionReq,
+  RerunNodeReq,
+  RerunNodeView,
   SessionDetailView,
   SessionIDReq,
   SessionQueueView,
@@ -98,6 +100,12 @@ export function createSession(
     file_ids: fileIds?.length ? fileIds : undefined,
     custom_instruction: customInstruction || undefined,
   } satisfies Partial<CreateSessionReq>);
+}
+
+// 节点级重跑（M3-C3）：仅终态会话；reopen=目标+依赖闭包级联、force=仅目标复用产物。
+export function rerunSessionNode(sessionID: string, nodeID: string, mode: 'reopen' | 'force'): Promise<RerunNodeView> {
+  const body = { session_id: sessionID, node_id: nodeID, mode } satisfies Partial<RerunNodeReq>;
+  return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/rerun-node`, body);
 }
 
 export function getSession(sessionID: string): Promise<SessionDetailView> {
