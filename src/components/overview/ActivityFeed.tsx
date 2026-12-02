@@ -49,7 +49,8 @@ export function ActivityFeed(props: { items: ActivityItemView[]; connected: bool
           size="small"
           dataSource={items}
           locale={{ emptyText: '暂无活动——发起对话后此处实时滚动生命周期/审批/告警/合议事件' }}
-          renderItem={(e) => <ActivityRowView e={e} onOpen={onOpen} />}
+          // 稳定 key（M2d）：事件行以 SSE 事件 id 为身份（轮询/重放追加时行不重挂载）。
+          renderItem={(e) => <ActivityRowView key={e.id} e={e} onOpen={onOpen} />}
         />
       </Card>
     </div>

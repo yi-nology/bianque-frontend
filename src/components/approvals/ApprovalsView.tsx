@@ -17,7 +17,7 @@ import type { ApprovalView } from '../../types/api';
 import { useAssetNav } from '../../store/assetNavStore';
 import { ApprovalCard } from '../timeline/ApprovalCard';
 import { RiskTag } from '../shared/RiskTag';
-import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { EmptyState, ErrorState } from '../shared/StateViews';
 import { errMsg, isAuthError } from '../../api/client';
 import { ApprovalStatusTag } from '../shared/StatusTag';
 import { usePolling } from '../../hooks/usePolling';
@@ -67,6 +67,10 @@ export function ApprovalsView() {
   // listApprovals 无搜索参数），AND 多词命中单号/case_id/决策人/方案摘要/决策备注。
   const [query, setQuery] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'high'>('all');
+  // 失败面独立成框（M2d 三态组件构造满足）：首载失败且无存量行时渲染 ErrorState
+  // （可重试），不再把「服务挂了」渲染成「当前没有待审批」——两者界面必须可分辨。
+  // 轮询期存量行仍在时不抢页面（toast 已提示，下一拍成功自动清位）。
+  const [loadError, setLoadError] = useState('');
 
   // 轮询失败只 toast 一次（评审 P1：10s 一条轰炸复发）；成功复位，恢复后再失败可再提示。
   const failedRef = useRef(false);
@@ -76,10 +80,13 @@ export function ApprovalsView() {
       .then((r) => {
         setRows(r.items ?? []);
         setTotal(r.total ?? 0);
+        setLoadError('');
         failedRef.current = false;
       })
       .catch((e) => {
-        if (isAuthError(e) || failedRef.current) return; // 401：登录框已接管
+        if (isAuthError(e)) return; // 401：登录框已接管
+        setLoadError(errMsg(e, '审批单加载失败'));
+        if (failedRef.current) return;
         failedRef.current = true;
         message.error(errMsg(e, '审批单加载失败'));
       })
@@ -158,6 +165,9 @@ export function ApprovalsView() {
         }
         items={TABS.map((t) => ({ key: t.key, label: t.label }))}
       />
+      {loadError && rows.length === 0 ? (
+        <ErrorState title="审批单加载失败" error={loadError} onRetry={() => fetchList(tab)} />
+      ) : (
       <Table<ApprovalView>
         size="small"
         rowKey="approval_id"
@@ -175,12 +185,7 @@ export function ApprovalsView() {
           emptyText: (
             // 空态紧凑化（批次四百六十九）：此前 padding 24px + 插画 104px 高
             // ⇒ 空态区高 ~180px，而文案无对齐 ⇒ 插画与文字基线错位。⇒ 居中紧凑排布。
-            <div className="bq-table-empty">
-              <BianqueEmpty size="compact" />
-              <Typography.Text type="secondary">
-                {tab === 'pending' ? '当前没有待审批的高危操作' : '暂无记录'}
-              </Typography.Text>
-            </div>
+            <EmptyState title={tab === 'pending' ? '当前没有待审批的高危操作' : '暂无记录'} />
           ),
         }}
         pagination={{ pageSize: 20, total, showSizeChanger: false, showTotal: (n) => `共 ${n} 单` }}
@@ -343,6 +348,7 @@ export function ApprovalsView() {
           },
         ]}
       />
+      )}
       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
         超时未批的审批单自动驳回（默认拒绝，宁可不执行也不乱执行）；L4 高危需短语二次确认。展开任意行查看方案详情与决策操作。
       </Typography.Text>

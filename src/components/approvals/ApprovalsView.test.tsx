@@ -1,7 +1,7 @@
 // ApprovalsView 组件测试（jsdom）：mock 列表 API，验证状态 Tab、行渲染、会话短码列与空态。
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import type { ApprovalListView } from '../../types/api';
 import { ApprovalsView } from './ApprovalsView';
@@ -151,5 +151,26 @@ describe('ApprovalsView', () => {
     render(<AntApp><ApprovalsView /></AntApp>);
     expect(await screen.findByText('appr-p')).toBeTruthy();
     expect(screen.getAllByText(/部分放行：第 1、3 步/).length).toBe(1);
+  });
+
+});
+
+describe('M2d：审批失败面独立成框（三态组件）', () => {
+  afterEach(() => {
+    cleanup();
+    vi.mocked(listApprovals).mockReset();
+    vi.mocked(listApprovals).mockResolvedValue(pendingTwo);
+  });
+
+  it('首载失败渲染 ErrorState（可重试），成功后表格回位', async () => {
+    vi.mocked(listApprovals).mockRejectedValueOnce(new Error('网关 502'));
+    vi.mocked(listApprovals).mockResolvedValue(pendingTwo);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    expect(await screen.findByText('审批单加载失败')).toBeTruthy();
+    // 错误正文与 toast 各一处（ErrorState 独立成框 + 轮询失败提示）
+    expect(screen.getAllByText('网关 502').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => expect(screen.queryByText('审批单加载失败')).toBeNull());
+    expect(await screen.findByText('appr-a')).toBeTruthy();
   });
 });
