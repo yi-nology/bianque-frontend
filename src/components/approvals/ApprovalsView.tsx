@@ -8,7 +8,7 @@
 //   ③ 「方案」列——pending 行原占位文案「展开行进行批准/驳回」是纯浪费（点开前
 //      不知道要批的是什么操作）⇒ 换成 plan_report 的方案动作摘要（recommendation.
 //      action 优先，截断+Tooltip 全文），点开前可判读。
-import { App as AntApp, Button, Input, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Button, Input, Pagination, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMemo, useState, useRef } from 'react';
@@ -26,6 +26,8 @@ import { parsePlanReport } from '../../utils/planReport';
 import { parseApprovedSteps } from '../../utils/approvedSteps';
 
 const POLL_MS = 10_000;
+// 卡片视图每页卡数（扫描面节奏：12 张 ≈ 3 屏内可扫完）
+const CARD_PAGE_SIZE = 12;
 
 // 审批单号短码：真实全串 appr-{caseID}-{rand4}（appr-0920-abcdef12-1a2b3c4d 形态）
 // 偏长，列表只给前 3 段；全串留 Tooltip 与复制（copyable.text 指定原文）。
@@ -71,6 +73,12 @@ export function ApprovalsView() {
   // （可重试），不再把「服务挂了」渲染成「当前没有待审批」——两者界面必须可分辨。
   // 轮询期存量行仍在时不抢页面（toast 已提示，下一拍成功自动清位）。
   const [loadError, setLoadError] = useState('');
+  // 多卡视图（M2d 视觉/多卡片）：表格/卡片双形态。卡片=待办扫描面（风险色条+方案摘要+
+  // 会话/单号/时间一眼收），展开内嵌 ApprovalCard 处置；表格保留列对比与分页形态。
+  // 两视图共用同一 visibleRows/决策回调，状态收敛零分叉。
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [cardPage, setCardPage] = useState(1);
+  const [openCard, setOpenCard] = useState<string | null>(null);
 
   // 轮询失败只 toast 一次（评审 P1：10s 一条轰炸复发）；成功复位，恢复后再失败可再提示。
   const failedRef = useRef(false);
@@ -104,6 +112,18 @@ export function ApprovalsView() {
     openSession(sessionID);
   };
 
+  // 决策即时收敛（表/卡两视图共用）：pending Tab 下该行语义已离开（移除+总数递减），
+  // 其余 Tab 原位替换。
+  const applyDecided = (fresh: ApprovalView) => {
+    if (tab === 'pending' && fresh.status !== 'pending') {
+      setRows((rs) => rs.filter((x) => x.approval_id !== fresh.approval_id));
+      setTotal((t) => Math.max(0, t - 1));
+      setOpenCard((cur) => (cur === fresh.approval_id ? null : cur));
+    } else {
+      setRows((rs) => rs.map((x) => (x.approval_id === fresh.approval_id ? fresh : x)));
+    }
+  };
+
   // 客户端过滤（批六五十）：风险速滤先行（cheap），搜索词 AND 命中多字段。
   // 方案摘要每行解析一次进 useMemo——parsePlanReport 对坏 JSON 有 looseParse
   // 双尝试，千行级列表也只在一轮渲染里跑。
@@ -130,13 +150,27 @@ export function ApprovalsView() {
     return out;
   }, [rows, query, riskFilter]);
 
+  // 卡片分页（过滤后行数变化时钳制页码，空集合也停在 1）
+  const cardPages = Math.max(1, Math.ceil(visibleRows.length / CARD_PAGE_SIZE));
+  const cardPageSafe = Math.min(cardPage, cardPages);
+  const cardRows = visibleRows.slice((cardPageSafe - 1) * CARD_PAGE_SIZE, cardPageSafe * CARD_PAGE_SIZE);
+
   return (
     <div className="page">
       <Tabs
         activeKey={tab}
-        onChange={(k) => setTab(k)}
+        onChange={(k) => { setTab(k); setCardPage(1); setOpenCard(null); }}
         tabBarExtraContent={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Segmented
+              size="small"
+              value={viewMode}
+              onChange={(v) => { setViewMode(v as 'table' | 'cards'); setOpenCard(null); setCardPage(1); }}
+              options={[
+                { label: '表格', value: 'table' },
+                { label: '卡片', value: 'cards' },
+              ]}
+            />
             {/* 批六五十：搜索 + 风险速滤（客户端）。riskFilter 用 allowClear 语义的双态
                 Segmented——「全部」是缺省态不强调，「高危」给出视觉权重。 */}
             <Segmented
@@ -167,6 +201,80 @@ export function ApprovalsView() {
       />
       {loadError && rows.length === 0 ? (
         <ErrorState title="审批单加载失败" error={loadError} onRetry={() => fetchList(tab)} />
+      ) : viewMode === 'cards' ? (
+        <div aria-label="审批卡片视图">
+          {visibleRows.length === 0 ? (
+            <EmptyState title={tab === 'pending' ? '当前没有待审批的高危操作' : '暂无记录'} />
+          ) : (
+            <>
+              <div className="approval-card-grid">
+                {cardRows.map((r) => {
+                  const expanded = openCard === r.approval_id;
+                  const plan = planActionSummary(r.plan_report);
+                  return (
+                    <div
+                      key={r.approval_id}
+                      className="approval-card"
+                      data-risk={r.risk_level >= 3 ? 'high' : 'normal'}
+                    >
+                      <div className="approval-card-head">
+                        <RiskTag level={r.risk_level} />
+                        {r.request_type ? <Tag style={{ marginRight: 0 }}>{requestTypePlain(r.request_type)}</Tag> : null}
+                        <span style={{ flex: 1 }} />
+                        {r.status === 'pending' && r.l4_first_at ? (
+                          <Tooltip title="L4 首次批准已受理，展开完成第二次确认">
+                            <Tag color="orange" style={{ marginRight: 0 }}>待二次确认</Tag>
+                          </Tooltip>
+                        ) : (
+                          <ApprovalStatusTag status={r.status} />
+                        )}
+                      </div>
+                      <div className={`approval-card-plan${plan ? '' : ' is-empty'}`}>
+                        {plan || '展开处置查看方案与审批依据'}
+                      </div>
+                      <div className="approval-card-meta">
+                        <Tooltip title={r.approval_id}>
+                          <span className="mono">{approvalShort(r.approval_id)}</span>
+                        </Tooltip>
+                        {r.session_id ? (
+                          <Tooltip title={r.session_id}>
+                            <Button type="link" size="small" style={{ padding: 0 }} onClick={() => gotoSession(r.session_id)}>
+                              <span className="mono">{r.case_id || r.session_id}</span>
+                            </Button>
+                          </Tooltip>
+                        ) : null}
+                        <span className="approval-card-time">{fmtDateTime(r.created_at)}</span>
+                      </div>
+                      <div className="approval-card-foot">
+                        <span className="approval-card-decision">{r.decided_by ? `决策：${r.decided_by}` : ''}</span>
+                        <Button size="small" onClick={() => setOpenCard(expanded ? null : r.approval_id)}>
+                          {expanded ? '收起处置' : '展开处置'}
+                        </Button>
+                      </div>
+                      {expanded ? (
+                        <div className="approval-card-body">
+                          <ApprovalCard approval={r} onDecided={applyDecided} />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              {visibleRows.length > CARD_PAGE_SIZE ? (
+                <div style={{ textAlign: 'center', marginTop: 12 }}>
+                  <Pagination
+                    size="small"
+                    current={cardPageSafe}
+                    pageSize={CARD_PAGE_SIZE}
+                    total={visibleRows.length}
+                    showSizeChanger={false}
+                    onChange={(p) => { setCardPage(p); setOpenCard(null); }}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
       ) : (
       <Table<ApprovalView>
         size="small"
@@ -190,20 +298,7 @@ export function ApprovalsView() {
         }}
         pagination={{ pageSize: 20, total, showSizeChanger: false, showTotal: (n) => `共 ${n} 单` }}
         expandable={{
-          expandedRowRender: (r) => (
-            <ApprovalCard
-              approval={r}
-              onDecided={(fresh) => {
-                // 决策即时收敛：pending Tab 下该行语义已离开（移除+总数递减），其余 Tab 原位替换
-                if (tab === 'pending' && fresh.status !== 'pending') {
-                  setRows((rs) => rs.filter((x) => x.approval_id !== fresh.approval_id));
-                  setTotal((t) => Math.max(0, t - 1));
-                } else {
-                  setRows((rs) => rs.map((x) => (x.approval_id === fresh.approval_id ? fresh : x)));
-                }
-              }}
-            />
-          ),
+          expandedRowRender: (r) => <ApprovalCard approval={r} onDecided={applyDecided} />,
           rowExpandable: () => true,
         }}
         onRow={(r) => ({ style: { cursor: r.session_id ? 'default' : undefined } })}

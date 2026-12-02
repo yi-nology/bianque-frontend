@@ -19,6 +19,9 @@ import {
 } from '../../api/requirements';
 import { fmtDateTime } from '../../utils/datetime';
 import { EmptyState, ErrorState } from '../shared/StateViews';
+import { SessionStatusTag } from '../shared/StatusTag';
+import { useAssetNav } from '../../store/assetNavStore';
+import { useSessionWatch } from '../../hooks/useSessionWatch';
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
   open: { label: '待处理', color: 'default' },
@@ -51,6 +54,7 @@ interface Filters {
 
 export function RequirementsView() {
   const { message } = AntApp.useApp();
+  const openSession = useAssetNav((s) => s.openSession);
   const [rows, setRows] = useState<RequirementView[]>([]);
   const [next, setNext] = useState('');
   const [loading, setLoading] = useState(false);
@@ -79,6 +83,9 @@ export function RequirementsView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm<{ title: string; priority?: string; team_slug?: string }>();
+  // 关联会话实时态（M2b 多会话只读投影分片）：列表摘要优先（全局轮询已含状态），
+  // 列表窗外的老会话按 ID 补拉详情并轮询；不切主会话、不复制 sessionStore。
+  const watched = useSessionWatch(detail?.session_ids ?? []);
 
   const loadFirst = useCallback(async (f: Filters) => {
     setLoading(true);
@@ -482,12 +489,28 @@ export function RequirementsView() {
             </div>
             <div>
               <div style={{ marginBottom: 6 }}>关联会话（{detail.session_ids?.length ?? 0}）</div>
-              {(detail.session_ids ?? []).map((sid) => (
-                <div key={sid} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                  <code>{sid}</code>
-                  <Button size="small" type="link" onClick={() => void doUnlink(sid)}>解除</Button>
-                </div>
-              ))}
+              {(detail.session_ids ?? []).map((sid) => {
+                const w = watched[sid];
+                return (
+                  <div key={sid} className="req-linked-session">
+                    <button
+                      type="button"
+                      className="req-linked-session-main"
+                      title="打开会话"
+                      onClick={() => openSession(sid)}
+                    >
+                      {w?.known ? (
+                        <SessionStatusTag status={w.status} />
+                      ) : (
+                        <Tag>{w?.loading ? '加载中' : w?.error ? '状态不可用' : '状态未知'}</Tag>
+                      )}
+                      <span className="req-linked-session-title">{w?.title || w?.case_id || sid}</span>
+                      {w?.expert_slug ? <span className="req-linked-session-meta">@{w.expert_slug}</span> : null}
+                    </button>
+                    <Button size="small" type="link" onClick={() => void doUnlink(sid)}>解除</Button>
+                  </div>
+                );
+              })}
               <Space.Compact style={{ width: '100%', marginTop: 8 }}>
                 <Input placeholder="会话 ID（关联/更换）" value={linkSID} onChange={(e) => setLinkSID(e.target.value)} />
                 <Button type="primary" onClick={() => void doLink()}>关联</Button>

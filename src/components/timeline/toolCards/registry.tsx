@@ -46,6 +46,10 @@ for (const t of ['cron_create', 'cron_update', 'cron_delete']) {
   };
 }
 
+// 注册名清单（走查/回归用单源）：消费面在 ObservationFeed 四处（Call/ResultAdorn/
+// ResultBody/轮次视图 Call），未注册工具落通用面是设计而非缺口。
+export const REGISTERED_TOOL_NAMES: string[] = Object.keys(REGISTRY);
+
 // resolveToolCard 查表（未注册 ⇒ 空对象——调用侧走通用行，结果侧走分类器兜底）。
 // 二段匹配（批642 走查实弹发现）：实况事件的工具名带 **MCP server 前缀**（`ask-ops.
 // run_readonly_command`，DB/REST/SSE 全链皆然），裸名 key 会整体落空 ⇒ 先精确匹配，

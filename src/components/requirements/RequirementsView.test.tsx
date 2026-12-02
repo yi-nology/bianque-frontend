@@ -2,7 +2,7 @@
 // API 全 mock（不真打后端）；渲染断言走 DOM 文本（与既有页面测试同口径）。
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 
 vi.mock('../../api/requirements', () => ({
@@ -17,7 +17,16 @@ vi.mock('../../api/requirements', () => ({
   updateRequirement: vi.fn(),
 }));
 
+// 多会话只读投影（M2b）：列表外关联会话走 getSession 补拉——只替换该端点，
+// 其余会话 API 保留真实实现（store 的列表轮询等模块加载面不破）。
+vi.mock('../../api/sessions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/sessions')>();
+  return { ...actual, getSession: vi.fn() };
+});
+
 import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement } from '../../api/requirements';
+import { getSession } from '../../api/sessions';
+import { useSessionStore } from '../../store/sessionStore';
 import { RequirementsView } from './RequirementsView';
 
 const mockList = vi.mocked(listRequirements);
@@ -25,6 +34,7 @@ const mockBoard = vi.mocked(getRequirementBoard);
 const mockCreate = vi.mocked(createRequirement);
 const mockGetReq = vi.mocked(getRequirement);
 const mockUpdate = vi.mocked(updateRequirement);
+const mockGetSession = vi.mocked(getSession);
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
   title: '磁盘告警复盘',
@@ -43,6 +53,7 @@ afterEach(() => cleanup());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useSessionStore.setState({ sessions: [] });
   window.location.hash = '';
   mockGetReq.mockResolvedValue(row() as never);
   mockUpdate.mockResolvedValue({ requirement: row() } as never);
@@ -167,5 +178,35 @@ describe('RequirementsView 新建需求（M2c 走查修复）', () => {
     await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
     fireEvent.click(document.querySelector('.ant-drawer-close') as Element);
     await waitFor(() => expect(window.location.hash).toBe('#/requirements'));
+  });
+
+  it('详情关联会话：列表命中用摘要、列表外按 ID 补拉详情（多会话只读投影）', async () => {
+    mockGetReq.mockResolvedValue(row({ requirement_id: 7, session_ids: ['sess-a', 'old-1'] }) as never);
+    useSessionStore.setState({
+      sessions: [
+        {
+          session_id: 'sess-a', case_id: 'c-a', status: 'running', title: '磁盘检查',
+          prompt_tokens: 0, completion_tokens: 0, llm_calls: 0, cost_usd: 0, host: 'h1',
+          updated_at: new Date().toISOString(), cluster: '', target_pending: false, expert_slug: 'kylin',
+        },
+      ],
+    });
+    mockGetSession.mockResolvedValue({
+      session: { session_id: 'old-1', status: 'succeeded', title: '修复验证', case_id: 'c-b', host: 'h2' },
+      steps: [],
+    } as never);
+    window.location.hash = '#/requirements/7';
+    renderPage();
+    await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
+    expect(await screen.findByText('磁盘检查')).toBeTruthy();
+    expect(await screen.findByText('修复验证')).toBeTruthy();
+    // 断言收敛在抽屉内：「运行中」在列表运行态徽标位也存在（同名不同源）
+    const drawer = within(document.querySelector('.ant-drawer-body') as HTMLElement);
+    expect(drawer.getByText('运行中')).toBeTruthy();
+    expect(drawer.getByText('已完成')).toBeTruthy();
+    expect(drawer.getByText('@kylin')).toBeTruthy();
+    // 列表命中的会话不再打详情（列表单源）；列表外按 ID 补拉一次
+    expect(mockGetSession).toHaveBeenCalledTimes(1);
+    expect(mockGetSession).toHaveBeenCalledWith('old-1');
   });
 });

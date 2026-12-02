@@ -4768,3 +4768,135 @@ details[open] .round-report-preview {
   text-align: center;
   padding: 12px 0;
 }
+
+/* 需求详情·关联会话行（M2b 多会话只读投影）：状态徽标+标题+专家；主区点击开会话。
+   悬停只改色（交互公约 §1），色值全走 --fn-* 令牌。 */
+.req-linked-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--fn-border-secondary);
+}
+
+.req-linked-session:last-of-type {
+  border-bottom: none;
+}
+
+.req-linked-session-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.req-linked-session-main:hover .req-linked-session-title {
+  color: var(--fn-color-brand);
+}
+
+.req-linked-session-title {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--fn-transition);
+}
+
+.req-linked-session-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--fn-text-tertiary);
+}
+
+/* 审批中心·多卡视图（M2d 视觉/多卡片）：风险色条+方案摘要+元信息+内嵌处置。
+   卡片与表格共用同一行数据与决策回调；色值全走 --fn-* 令牌。 */
+.approval-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--fn-border-primary);
+  border-left: 3px solid var(--fn-border-strong);
+  border-radius: var(--fn-radius-lg);
+  background: var(--fn-bg-container);
+  transition: border-color var(--fn-transition);
+}
+
+/* 悬停只改色（交互公约 §1） */
+.approval-card:hover {
+  border-left-color: var(--fn-color-brand);
+}
+
+.approval-card[data-risk='high'] {
+  border-left-color: var(--fn-color-danger);
+}
+
+.approval-card[data-risk='high']:hover {
+  border-left-color: var(--fn-color-danger-border);
+}
+
+.approval-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.approval-card-plan {
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 39px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.approval-card-plan.is-empty {
+  color: var(--fn-text-tertiary);
+}
+
+.approval-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--fn-text-secondary);
+}
+
+.approval-card-time {
+  margin-left: auto;
+}
+
+.approval-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.approval-card-decision {
+  font-size: 11px;
+  color: var(--fn-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.approval-card-body {
+  border-top: 1px solid var(--fn-border-secondary);
+  padding-top: 8px;
+}

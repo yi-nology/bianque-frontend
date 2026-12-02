@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { resolveToolCard } from './registry';
+import { REGISTERED_TOOL_NAMES, resolveToolCard } from './registry';
 import { execArgsOf } from './cards';
 import { JsonCard } from './JsonCard';
 import { ObservationFeed, RoundFeed } from '../ObservationFeed';
@@ -22,6 +22,25 @@ describe('resolveToolCard 查表', () => {
     const bad = { type: 'tool-call', agent: 'a', tool: 'run_readonly_command', args: 'not-json' } as never;
     expect(parts.callWhen?.(ok)).toBe(true);
     expect(parts.callWhen?.(bad)).toBe(false);
+  });
+
+  it('注册表连续性：每个注册名裸名与 MCP 前缀名命中同一卡组（新增卡零遗漏）', () => {
+    expect(REGISTERED_TOOL_NAMES.length).toBeGreaterThanOrEqual(9);
+    for (const name of REGISTERED_TOOL_NAMES) {
+      const bare = resolveToolCard(name);
+      expect(Object.keys(bare).length).toBeGreaterThan(0);
+      expect(resolveToolCard(`mcp-server.${name}`)).toBe(bare);
+    }
+  });
+
+  it('四族核心工具常驻注册表（use_skill/run_program/sshx/cron）', () => {
+    for (const name of [
+      'use_skill', 'run_program',
+      'run_readonly_command', 'run_readonly_commands', 'run_approved_command', 'ssh_execute',
+      'cron_create', 'cron_update', 'cron_delete',
+    ]) {
+      expect(REGISTERED_TOOL_NAMES).toContain(name);
+    }
   });
 
   it('namespaced 工具名按后缀命中（批642 走查实弹：事件工具名带 MCP server 前缀）', () => {

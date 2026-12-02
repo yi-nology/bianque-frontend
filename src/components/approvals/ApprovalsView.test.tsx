@@ -174,3 +174,41 @@ describe('M2d：审批失败面独立成框（三态组件）', () => {
     expect(await screen.findByText('appr-a')).toBeTruthy();
   });
 });
+
+describe('M2d 多卡视图（视觉/多卡片）', () => {
+  beforeAll(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: false, media: q, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; },
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.mocked(listApprovals).mockReset();
+    vi.mocked(listApprovals).mockResolvedValue(pendingTwo);
+  });
+
+  it('切卡片：风险色条（data-risk）+ 方案摘要 + 展开处置内嵌 ApprovalCard', async () => {
+    vi.mocked(listApprovals).mockResolvedValue(pendingMixed);
+    render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('appr-low');
+    fireEvent.click(screen.getByText('卡片'));
+    const grid = document.querySelector('.approval-card-grid') as HTMLElement;
+    expect(grid).toBeTruthy();
+    expect(grid.querySelectorAll('.approval-card')).toHaveLength(2);
+    expect(grid.querySelector('.approval-card[data-risk="high"]')).toBeTruthy();
+    expect(grid.textContent).toContain('重启占用异常的 java 进程');
+    fireEvent.click(screen.getAllByRole('button', { name: '展开处置' })[0]);
+    expect(screen.getByText('收起处置')).toBeTruthy();
+  });
+
+  it('卡片视图空态与表格同文案（三态构造满足）', async () => {
+    vi.mocked(listApprovals).mockResolvedValue({ items: [], total: 0 });
+    render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('当前没有待审批的高危操作');
+    fireEvent.click(screen.getByText('卡片'));
+    expect(screen.getByText('当前没有待审批的高危操作')).toBeTruthy();
+    expect(document.querySelector('.approval-card-grid')).toBeNull();
+  });
+});
