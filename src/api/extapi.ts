@@ -51,18 +51,33 @@ export type ExtApiProbe =
   | { state: 'forbidden'; reason: string };
 
 /**
- * 探活外部接入面（HEAD 公开静态件；**不触发全局 401 登录框**）。
+ * 探活超时闸（批 G2 fix，评审 I-1）：fetch 缺省无超时——挂起的网络面（链路黑洞、
+ * 中间设备吞包）表现为 promise **永不 settle** ⇒ .then/.catch/.finally 全不执行 ⇒
+ * 控制台探活 loading 永挂（批 G2 前连 .catch 都没有；G2 的 .catch 也只是死分支——
+ * 本函数内部 try/catch 把一切已发生的失败都映射成 resolve，reject 在生产不可达）。
  *
- * ⚠️ 这里刻意**不走 client.get()**：client 的信封解包与 401 全局回调对「探一个
- * 可能没开的独立服务」都不合适（401 会弹登录框）。故在 api 层内直接 fetch，
- * 只读状态码，不解包。
+ * 闸 = AbortController + setTimeout：超时 abort 使 fetch 以 AbortError reject，
+ * 下方 catch 识别 `signal.aborted` 后**reject 可读超时错误**而非 offline——超时
+ * ≠「未开启」：offline 是确证答案（HTTP 404/503），会被接入向导第①步「缺省硬关」
+ * 指引消费；超时是「判不了」（链路问题），交控制台错误态面（ErrorState+重试）。
+ * .finally 清计时器，loading 必收敛。
+ *
+ * ⚠️ 为什么不用 AbortSignal.timeout(8000)：其内部计时不走全局 setTimeout，
+ * vi.useFakeTimers 拦不到 ⇒ 挂起形态测试要么真等 8s 要么不可靠。手搓
+ * AbortController 的计时走全局 setTimeout，fake timers 精确可推；生产语义等价
+ * （到点 abort、零依赖），浏览器兼容面还更宽。
  */
+export const PROBE_TIMEOUT_MS = 8000;
+
 export async function probeExtApi(): Promise<ExtApiProbe> {
   const t0 = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
     const r = await fetch(`${EXTAPI_PREFIX}widget.js`, {
       method: 'HEAD',
       headers: token() ? { Authorization: `Bearer ${token()}` } : {},
+      signal: controller.signal,
     });
     if (r.status === 200) return { state: 'online', ms: Date.now() - t0 };
     if (r.status === 401 || r.status === 403) {
@@ -70,7 +85,13 @@ export async function probeExtApi(): Promise<ExtApiProbe> {
     }
     return { state: 'offline', reason: `静态件返回 HTTP ${r.status}` };
   } catch (e) {
+    // 超时中止=「判不了」→ reject（错误态面）；其余网络失败=「确证未开」→ offline。
+    if (controller.signal.aborted) {
+      throw new Error(`探活超时（${PROBE_TIMEOUT_MS / 1000}s 无响应）`);
+    }
     return { state: 'offline', reason: e instanceof Error ? e.message : '网络不可达' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

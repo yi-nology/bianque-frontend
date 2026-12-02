@@ -50,10 +50,10 @@ vi.mock('../../api/teams', async (orig) => {
   };
 });
 
-vi.mock('../../api/extapi', async (orig) => {
-  const actual = await orig<typeof import('../../api/extapi')>();
-  return { ...actual, probeExtApi: vi.fn() };
-});
+// api/extapi **不再 mock**（批 G2 fix，评审 I-1）：probeExtApi 的 reject 形态在旧
+// 实现下生产不可达（内部 try/catch 把一切已发生的失败映射成 offline resolve），
+// mock reject 是测不出的假形态。现在走真实 probeExtApi + 全局 fetch 桩，从 HTTP
+// 层钉「探活挂起也能收敛到错误态」全链路。
 
 // 角色可变（TeamsView 错误态用例走非 admin 本队视图路径）。
 const authState = vi.hoisted(() => ({ role: 'admin' as string }));
@@ -77,7 +77,7 @@ import { listAlertRoutes } from '../../api/webhooks';
 import { listAuditLogs } from '../../api/audit';
 import { listMemorySubjects } from '../../api/memory';
 import { getTeam, myTeams } from '../../api/teams';
-import { probeExtApi } from '../../api/extapi';
+import { PROBE_TIMEOUT_MS } from '../../api/extapi';
 import type { AlertRouteView } from '../../types/api';
 import type { AuditLogItemView } from '../../api/audit';
 import type { MemorySubjectView } from '../../api/memory';
@@ -284,24 +284,54 @@ describe('TeamsView 部分失败聚合', () => {
 describe('ExtApiView 探活错误态', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.resetAllMocks(); // reset 而非 clear：clear 不清 Once 队列，未消费的会泄入下一测试
   });
 
+  // 挂起形态的 fetch 桩（真 fetch 语义：signal 中止即 reject AbortError）——只 mock
+  // 一个永不 settle 的 promise 连超时闸都救不了（abort 打不进不读 signal 的假 fetch）。
+  const stubHangingFetch = () => {
+    vi.stubGlobal(
+      'fetch',
+      ((_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('This operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        })) as unknown as typeof fetch,
+    );
+  };
+
   // ⚠️ 本页有静态 info Alert（接入向导提示）同为 role=alert ⇒ 断言走文本不走 alert 角色。
-  it('probeExtApi reject → loading 结束（不永挂）+ 错误态 + 重试恢复「已开启」', async () => {
-    vi.mocked(probeExtApi).mockRejectedValueOnce(new Error('net down'));
+  it('fetch 挂起 → 超时闸触发（fake timers 推 8s）→ loading 结束 + 错误态 + 重试恢复「已开启」', async () => {
+    stubHangingFetch();
+    vi.useFakeTimers();
     render(<AntApp><ExtApiView /></AntApp>);
+    expect(screen.getByText('探测中…')).toBeTruthy(); // 探测期占位在位
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS); // 推到超时闸：abort → reject → 错误态
+    vi.useRealTimers(); // 放回真时钟：testing-library 的等待 interval 走真 setTimeout
     expect(await screen.findByText('探活失败')).toBeTruthy(); // ErrorState 标题
-    expect(screen.getByText('net down')).toBeTruthy(); // 错误正文（可读信息不吞）
-    expect(screen.queryByText('探测中…')).toBeNull(); // loading 必须结束（此前无 .catch 永挂）
-    vi.mocked(probeExtApi).mockResolvedValueOnce({ state: 'online', ms: 12 });
+    expect(screen.getByText(`探活超时（${PROBE_TIMEOUT_MS / 1000}s 无响应）`)).toBeTruthy(); // 可读正文不吞
+    expect(screen.queryByText('探测中…')).toBeNull(); // loading 必须结束（永挂根因=fetch 不 settle）
+    // 重试走通：fetch 正常回包 → 「已开启」
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200 }));
     fireEvent.click(retryBtn());
     expect(await screen.findByText('已开启')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('探活失败')).toBeNull());
   });
 
-  it('probeExtApi resolve online → 「已开启」且无错误态', async () => {
-    vi.mocked(probeExtApi).mockResolvedValueOnce({ state: 'online', ms: 12 });
+  it('HTTP 404（确证未开）→ 走探活结果面，不进错误态（offline≠错误，向导指引不误触）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 404 }));
+    render(<AntApp><ExtApiView /></AntApp>);
+    expect(await screen.findByText('未开启')).toBeTruthy();
+    expect(screen.queryByText('探活失败')).toBeNull();
+  });
+
+  it('fetch 200 → 「已开启」且无错误态', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200 }));
     render(<AntApp><ExtApiView /></AntApp>);
     expect(await screen.findByText('已开启')).toBeTruthy();
     expect(screen.queryByText('探活失败')).toBeNull();

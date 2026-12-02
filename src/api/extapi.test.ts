@@ -13,8 +13,13 @@
 //   ② **data-api 不带尾斜杠**：挂件 readConfig 会去掉，但**给接入方复制的片段**
 //      应当本身正确（少一层依赖上游兜底）。
 //   ③ **script src 必须指向真实的挂件脚本路径**（`{base}/widget.js`）。
-import { describe, expect, it } from 'vitest';
-import { extapiBase, extapiDemoUrl, extapiEmbedSnippet } from './extapi';
+//
+// probeExtApi 超时闸（批 G2 fix，评审 I-1）：此前 fetch 无超时——挂起的网络面
+// =promise 永不 settle ⇒ 探活 loading 永挂，且该形态零测试覆盖（本文件只测片段
+// 生成）⇒ 永挂漏网。现在钉三条：挂起→超时闸 reject 可读错误 / 网络失败→offline
+// 确证未开 / 及时回包→online（闸不误伤）。
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { extapiBase, extapiDemoUrl, extapiEmbedSnippet, probeExtApi, PROBE_TIMEOUT_MS } from './extapi';
 
 describe('外部接入片段生成', () => {
   it('基址不带尾斜杠、演示页带尾斜杠', () => {
@@ -42,5 +47,50 @@ describe('外部接入片段生成', () => {
     expect(extapiEmbedSnippet({ workflow: 'workflow/custom/x' })).toContain(
       'data-workflow="workflow/custom/x"',
     );
+  });
+});
+
+// 挂起形态的 fetch 桩：promise 不 settle，但**尊重 abort 信号**（真 fetch 语义：
+// signal 中止即 reject AbortError）——只 mock 一个永不 settle 的 promise 连超时闸
+// 都救不了（abort 打不进不读 signal 的假 fetch）。
+function hangFetch(): typeof fetch {
+  return ((_url: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        const err = new Error('This operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    })) as unknown as typeof fetch;
+}
+
+describe('probeExtApi 超时闸（批 G2 fix）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('fetch 挂起 → 超时闸 reject 可读超时错误（不再永挂）', async () => {
+    vi.stubGlobal('fetch', hangFetch());
+    vi.useFakeTimers();
+    const pending = probeExtApi();
+    const assertion = expect(pending).rejects.toThrow(`探活超时（${PROBE_TIMEOUT_MS / 1000}s 无响应）`);
+    await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+    await assertion;
+  });
+
+  it('网络失败（fetch reject 非超时）→ offline 确证未开（语义不与超时混淆）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ERR_CONNECTION_REFUSED')));
+    await expect(probeExtApi()).resolves.toEqual({ state: 'offline', reason: 'ERR_CONNECTION_REFUSED' });
+  });
+
+  it('及时回包 200 → online（超时闸不误伤，计时器随 finally 清除）', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200 }));
+    const pending = probeExtApi();
+    expect(vi.getTimerCount()).toBe(1); // 闸计时器在位
+    await vi.advanceTimersByTimeAsync(0); // 冲微任务：fetch resolve → return → finally 清计时器
+    await expect(pending).resolves.toMatchObject({ state: 'online' });
+    expect(vi.getTimerCount()).toBe(0); // 闸已清，无残留计时任务
   });
 });
