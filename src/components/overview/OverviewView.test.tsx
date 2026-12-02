@@ -137,6 +137,12 @@ describe('OverviewView', () => {
     render(<OverviewView />);
     expect(await screen.findByText(/总览加载失败/)).toBeTruthy();
     expect(screen.queryByText('登录后查看平台运行态')).toBeNull();
+    // M2d 三态：失败面带重试——点重试立即重拉，成功后错误面消失、总览主体回位
+    const before = vi.mocked(getOverview).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+    await vi.waitFor(() => expect(vi.mocked(getOverview).mock.calls.length).toBeGreaterThan(before));
+    await screen.findByText('对话');
+    expect(screen.queryByText(/总览加载失败/)).toBeNull();
   });
 
   it('窗口切换器：切 14 天后以 days=14 重拉（布局偏好持久化）', async () => {

@@ -21,6 +21,7 @@ import { BarChart } from '../charts/BarChart';
 import { LineChart } from '../charts/LineChart';
 import { Sparkline } from '../charts/Sparkline';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { ErrorState, LoadingState } from '../shared/StateViews';
 import { SessionStatusTag } from '../shared/StatusTag';
 import { errMsg, isAuthError } from '../../api/client';
 import { usePolling } from '../../hooks/usePolling';
@@ -129,18 +130,21 @@ export function OverviewView() {
     );
   }
   if (error && !data) {
+    // 三态构造满足（M2d）：失败面独立成框 + 重试（refresh=usePolling 立即重拉），
+    // 与「登录引导 / 加载中」三态可分辨；成功响应自动清 error。
     return (
-      <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-        <Typography.Text type="danger">总览加载失败：{error}</Typography.Text>
+      <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24 }}>
+        <div style={{ width: 'min(520px, 100%)' }}>
+          <ErrorState title="总览加载失败" error={error} onRetry={() => refresh()} />
+        </div>
       </div>
     );
   }
   if (!data) {
     return (
-      <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-          <BianqueEmpty />
-          <Typography.Text type="secondary">加载平台总览…</Typography.Text>
+      <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24 }}>
+        <div style={{ width: 'min(720px, 100%)' }}>
+          <LoadingState rows={6} label="加载平台总览…" />
         </div>
       </div>
     );
