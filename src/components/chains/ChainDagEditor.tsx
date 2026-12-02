@@ -555,16 +555,28 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     setSaving(true);
     try {
       const spec_yaml = dumpChainSpec(mergedSpec(final));
+      // M4-B2 版本快照（best-effort）：每次保存落一条修订并发布为当前线上版本——
+      // 不改变「保存即生效」既有 UX，但从此保存历史可回滚；失败只告警（内容已保存）。
+      const recordRevision = async (id: string) => {
+        try {
+          const rev = await chainsApi.saveChainDraft(id, spec_yaml, '编辑器保存');
+          await chainsApi.publishChain(id, rev.rev);
+        } catch (e) {
+          message.warning(errMsg(e, '版本历史记录失败（内容已保存）'));
+        }
+      };
       if (creating) {
         if (!isAdmin && !teamId) {
           message.warning('成员建链须挂本队（团队=资产归属，产出会话落团）');
           setSaving(false);
           return;
         }
-        await chainsApi.createChain({ slug: slug.trim(), name: name.trim(), description: description.trim(), spec_yaml, team_id: teamId ?? '' });
+        const created = await chainsApi.createChain({ slug: slug.trim(), name: name.trim(), description: description.trim(), spec_yaml, team_id: teamId ?? '' });
+        await recordRevision(created.chain.id);
         message.success('工作流已创建（默认停用，启用后可触发）');
       } else if (chain) {
         await chainsApi.updateChain(chain.id, { name: name.trim(), description: description.trim(), spec_yaml });
+        await recordRevision(chain.id);
         message.success('工作流已更新');
       }
       clearChainDraft(draftKey); // 保存成功=草稿使命结束（批620）
