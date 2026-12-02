@@ -19,24 +19,10 @@ import type { GovernanceSettingsView } from '../../types/api';
 import { errMsg } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { routeLabel, ROUTES, SETTINGS_BASE_META, subOf, visibleSettingsTabs } from '../../routes';
+import type { AssetView } from '../../routes';
 import { NAV_ICONS } from '../layout/navIcons';
-import { ExpertsView } from '../experts/ExpertsView';
-import { PluginsView } from '../plugins/PluginsView';
-import { MyAssetScopeView } from '../assetscope/MyAssetScopeView';
-import { ImView } from '../im/ImView';
-import { WebhooksView } from '../admin/WebhooksView';
-import { TicketsView } from '../admin/TicketsView';
-import { MemoryView } from '../memory/MemoryView';
-import { ExtApiView } from '../admin/ExtApiView';
-import { CredentialsView } from '../credentials/CredentialsView';
-import { AccessLogsView } from '../admin/AccessLogsView';
-import { AuditLogsView } from '../admin/AuditLogsView';
-import { DiagnosticsView } from '../admin/DiagnosticsView';
-import { UsersView } from '../admin/UsersView';
-import { InvitesView } from '../admin/InvitesView';
-import { TeamsView } from '../admin/TeamsView';
-import { EvalsView } from '../admin/EvalsView';
-import { FeedbackView } from '../admin/FeedbackView';
+import { PANES } from '../../routesPanes';
+import { PaneSuspense } from '../shared/PaneSuspense';
 import { useSettingsTab } from './useSettingsTab';
 import type { SettingsTab } from './useSettingsTab';
 import { AppearancePane } from './panes/AppearancePane';
@@ -47,27 +33,6 @@ import { NotifyPane } from './panes/NotifyPane';
 import { TRI_FIELDS } from './panes/constants';
 import { SettingsPane, SettingsSaveBar } from './ui';
 
-// 资产段视图映射：键集=SETTINGS_TAB_KEYS，与 routes 注册表一一对应（批次一百二十五）。
-// chains 已于批次一百七十二撤出设置页（并入侧栏「工作流」面）。
-const ASSET_PANES: Record<string, ComponentType> = {
-  experts: ExpertsView,
-  plugins: PluginsView,
-  myplugins: MyAssetScopeView,
-  im: ImView,
-  webhooks: WebhooksView,
-  tickets: TicketsView,
-  memory: MemoryView,
-  extapi: ExtApiView,
-  credentials: CredentialsView,
-  accesslogs: AccessLogsView,
-  auditlogs: AuditLogsView,
-  users: UsersView,
-  invites: InvitesView,
-  teams: TeamsView,
-  evals: EvalsView,
-  feedback: FeedbackView,
-  diagnostics: DiagnosticsView,
-};
 
 function toGovPayload(v: Record<string, any>): UpdateGovernanceSettingsReq {
   const p: Record<string, unknown> = {};
@@ -94,7 +59,7 @@ export function SettingsView() {
   const isAdmin = role === 'admin';
   const { activeTab, switchTab } = useSettingsTab(role);
   // 资产段当前 Tab 对应的视图组件（基础五键为 undefined → 走 SettingsPane 表单列）。
-  const AssetPane: ComponentType | undefined = ASSET_PANES[activeTab];
+  const AssetPane: ComponentType | undefined = PANES[String(activeTab) as Exclude<AssetView, 'sessions'>];
 
   // 治理/通知两个 Tab 共用同一 form 实例（Form component={false} 无 DOM 包裹）：
   // 未挂载 Tab 的字段值仍在 form store，任一 Tab 保存都是整份治理载荷（语义与单页版一致）。
@@ -200,7 +165,7 @@ export function SettingsView() {
                留白与内部滚动由各视图自带样式承担。标题/副标题由 TopBar 按 tab 渲染
                （批次六百一十五：每 Tab 一句话说明，不再是统一的「平台配置」）。 */
             <div className="settings-embed">
-              <AssetPane />
+              <PaneSuspense><AssetPane /></PaneSuspense>
             </div>
           ) : (
             <SettingsPane wide={activeTab === 'model'}>
