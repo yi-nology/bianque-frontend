@@ -13,6 +13,7 @@ import {
   GRAPH_PORT_OUT,
   graphEffectiveOnError,
   graphNodeType,
+  CHAIN_REF_SLUG_RE,
 } from './types';
 
 
@@ -296,6 +297,11 @@ export function validateGraphNode(n: GraphNodeVM, at: string): string[] {
       break;
     case 'notify':
       if (!n.message) probs.push(`${at}: notify 缺 message`);
+      break;
+    case 'chain':
+      if (!(n.chain ?? '').trim()) probs.push(`${at}: chain 节点缺 chain（被引用链 slug）`);
+      else if (!CHAIN_REF_SLUG_RE.test((n.chain ?? '').trim()))
+        probs.push(`${at}: 子链 slug ${goQuote((n.chain ?? '').trim())} 非法（须 workflow/<名字>，小写字母/数字/._-/）`);
       break;
     case 'execute': {
       if (!(n.reason ?? '').trim()) probs.push(`${at}: execute 缺 reason（处置理由，审批卡/审计人读）`);
@@ -621,7 +627,16 @@ function graphCaseIDs(cases: GraphCaseVM[]): string[] {
 
 // 图模型文档级校验入口（编辑器/画布用）。
 export function validateGraphSpec(spec: ChainSpecVM): string[] {
-  return validateGraph(spec.nodes ?? [], spec.edges ?? []);
+  const probs = validateGraph(spec.nodes ?? [], spec.edges ?? []);
+  // 子链自环（M4-C）：跨链环/深度由后端保存期递归检（前端只有单图视野）。
+  if (spec.slug) {
+    (spec.nodes ?? []).forEach((n, i) => {
+      if (graphNodeType(n) === 'chain' && (n.chain ?? '').trim() === spec.slug) {
+        probs.push(`nodes[${i}](${n.id}): 子链不能引用自身`);
+      }
+    });
+  }
+  return probs;
 }
 
 // 校验问题行 → 节点 id（"nodes[2](n3): ..." → "n3"），供清单点击定位画布节点。

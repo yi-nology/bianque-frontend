@@ -149,6 +149,11 @@ function graphNodeTexts(n: GraphNodeVM, expertNames?: Record<string, string>): {
       detail = n.reason ? excerpt(n.reason) : '预置处置';
       break;
     }
+    case 'chain': {
+      title = title || (n.chain ? excerpt(n.chain) : '（缺子链 slug）');
+      detail = '子链';
+      break;
+    }
     default:
       title = title || `未知类型 ${n.type}`;
   }

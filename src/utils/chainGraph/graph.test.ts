@@ -229,7 +229,7 @@ describe('validateGraph（Go ValidateGraph 镜像）', () => {
     expect(ok.some((p) => p.includes('未命中任何 case'))).toBe(false);
   });
 
-  it('节点字段规则逐条对齐 v2 文案（agent/tool/approval/notify/execute/非法类型）', () => {
+  it('节点字段规则逐条对齐 v2 文案（agent/tool/chain/approval/notify/execute/非法类型）', () => {
     const probs = validateGraph(
       [
         node('n1', 'agent'),
@@ -251,7 +251,7 @@ describe('validateGraph（Go ValidateGraph 镜像）', () => {
     expect(probs).toContain('nodes[4](n5): notify 缺 message');
     expect(probs).toContain('nodes[5](n6): execute 缺 reason（处置理由，审批卡/审计人读）');
     expect(probs).toContain('nodes[5](n6): steps[1] 为空命令');
-    expect(probs).toContain('nodes[6](n7): 非法节点类型 "wat"（agent|tool|condition|approval|notify|execute）');
+    expect(probs).toContain('nodes[6](n7): 非法节点类型 "wat"（agent|tool|condition|approval|notify|execute|chain）');
     expect(probs).toContain('nodes[7](n8): skill 仅 agent 节点支持（钉扎技能须有执行者）');
   });
 

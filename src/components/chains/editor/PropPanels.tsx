@@ -98,6 +98,7 @@ export const TYPE_ICONS: Record<ChainNodeType, JSX.Element> = {
   approval: <QuestionCircleOutlined />,
   notify: <BellOutlined />,
   execute: <AimOutlined />,
+  chain: <ApartmentOutlined />,
   parallel: <ApartmentOutlined />,
 };
 
@@ -571,6 +572,21 @@ function GraphNotifyPanel({ node, upstream, onChange }: GraphPanelProps): JSX.El
   );
 }
 
+function GraphChainPanel({ node, onChange }: GraphPanelProps): JSX.Element {
+  return (
+    <>
+      <Input
+        placeholder="子链 slug（workflow/...）"
+        value={node.chain ?? ''}
+        onChange={(e) => onChange({ chain: e.target.value })}
+      />
+      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+        只能引用已启用/已发布的图模型链；保存期由后端递归校验环与嵌套深度（上限 8 层）。
+      </Typography.Text>
+    </>
+  );
+}
+
 function GraphExecutePanel({ node, upstream, onChange }: GraphPanelProps): JSX.Element {
   const ref = useRef<any>(null);
   return (
@@ -721,6 +737,7 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
       {t === 'approval' && <GraphApprovalPanel {...props} upstream={upstream} />}
       {t === 'notify' && <GraphNotifyPanel {...props} upstream={upstream} />}
       {t === 'execute' && <GraphExecutePanel {...props} upstream={upstream} />}
+      {t === 'chain' && <GraphChainPanel {...props} upstream={upstream} />}
 
       <Typography.Text strong style={{ fontSize: 12, marginTop: 4 }}>
         错误策略与重试

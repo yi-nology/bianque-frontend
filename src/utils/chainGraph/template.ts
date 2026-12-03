@@ -34,6 +34,8 @@ export function newGraphNode(type: string, id: string): GraphNodeVM {
       return { ...base, message: '工作流完成' };
     case 'execute':
       return { ...base, reason: '恢复处置', steps: [''], rollback: '' };
+    case 'chain':
+      return { ...base, chain: '' };
     default:
       return { ...base, type: 'agent', agent: '', instruction: '处理 {{sys.input}}' };
   }

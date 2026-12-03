@@ -17,7 +17,7 @@ export interface ChainSpecVM {
 // 节点类型全集（键域单源）：CHAIN_TYPE_META/图标表/面板表都以它为键——新增节点类型
 // 在联合类型加一项后，META 漏登记、下游图标表漏配都会编译期报错（此前两表各自枚举
 // 七类，漏一处即画布/菜单静默无图标或「未知类型」）。
-export type ChainNodeType = 'agent' | 'tool' | 'condition' | 'approval' | 'notify' | 'execute' | 'parallel';
+export type ChainNodeType = 'agent' | 'tool' | 'condition' | 'approval' | 'notify' | 'execute' | 'chain' | 'parallel';
 
 export interface ChainTypeMeta {
   label: string;
@@ -33,6 +33,7 @@ export const CHAIN_TYPE_META: Record<ChainNodeType, ChainTypeMeta> = {
   approval: { label: '闸门', color: '#9254de', desc: '人工审批闸门' },
   notify: { label: '通知', color: '#3fb950', desc: 'IM 通知' },
   execute: { label: '处置', color: '#ff4d4f', desc: '预置命令处置（必过审批）' },
+  chain: { label: '子链', color: '#13c2c2', desc: '嵌套调用另一条图模型链' },
   parallel: { label: '并行', color: '#f759ab', desc: '并发只读子图' },
 };
 
@@ -64,13 +65,14 @@ export interface GraphRetryVM {
 
 export interface GraphNodeVM {
   id: string;
-  type: string; // agent|tool|condition|approval|notify|execute（解析时归一，缺省=agent）
+  type: string; // agent|tool|condition|approval|notify|execute|chain（解析时归一，缺省=agent）
   title?: string;
   agent?: string;
   instruction?: string;
   skill?: string; // 钉扎技能名（YAML 裸串或 {name,version} 双形态，同 v2）
   skill_version?: string;
   tool?: string;
+  chain?: string; // 子链节点：被引用链 slug（workflow/...）
   args?: Record<string, unknown>;
   cases?: GraphCaseVM[];
   prompt?: string;
@@ -102,8 +104,10 @@ export const GRAPH_NODE_MAX = 20;
 export const GRAPH_DEPTH_MAX = 16;
 // 节点 id 字符集（Go graphNodeIDRe）：[A-Za-z0-9_-]{1,64}
 export const GRAPH_NODE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// 子链引用 slug 形态（Go ValidChainRefSlug）：workflow/<seg>[/<seg>…]。
+export const CHAIN_REF_SLUG_RE = /^workflow\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/;
 // 图模型节点类型全集（Go GraphNode* 常量；parallel 在 v3 退役）。
-export const GRAPH_NODE_TYPES = ['agent', 'tool', 'condition', 'approval', 'notify', 'execute'] as const;
+export const GRAPH_NODE_TYPES = ['agent', 'tool', 'condition', 'approval', 'notify', 'execute', 'chain'] as const;
 // 节点级错误策略全集（Go ErrPolicy* 常量）。
 export const GRAPH_ON_ERRORS = ['terminate', 'continue-on-error', 'default-value', 'fail-branch'] as const;
 // 通用端口（Go GraphPortOut / GraphPortFail）：out=普通出边，fail=错误分支端口。
