@@ -1,0 +1,307 @@
+// RSI 改进任务工作台（M5-C2，spec §7.3）：问题 → 修改稿 → 回放验证 → 小范围试用 →
+// 发布 → 观察/回滚 的治理面。全端点 admin-only；推进表单按目标态动态收必填闸：
+//   → verifying 草稿引用；→ trial 回放验证运行；→ published 版本+线上哈希；→ rolled_back 原因。
+// 后端状态机闭集/并发 CAS 在 rsi.Svc（前端只做入口提示，不重复判定合法性——非法迁移
+// 仍由后端 409 收敛，避免两端各写一份状态机漂移）。
+import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useCallback, useEffect, useState } from 'react';
+import { advanceRSITask, createRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
+import { errMsg } from '../../api/client';
+import { EmptyState, ErrorState } from '../shared/StateViews';
+import { fmtDateTime } from '../../utils/datetime';
+
+// 展示词表（后端闭集 model/rsi_task.go 的镜像；颜色只是视觉分档）。
+const STATE_META: Record<string, { label: string; color: string }> = {
+  proposed: { label: '提议', color: 'default' },
+  drafting: { label: '起草中', color: 'blue' },
+  verifying: { label: '验证中', color: 'gold' },
+  trial: { label: '试用中', color: 'cyan' },
+  published: { label: '已发布', color: 'green' },
+  observing: { label: '观察期', color: 'purple' },
+  rolled_back: { label: '已回滚', color: 'red' },
+  cancelled: { label: '已取消', color: 'default' },
+};
+
+// 目标类型词表（expert|skill|chain）。
+const KIND_META: Record<string, string> = { expert: '专家', skill: '技能', chain: '工作流' };
+
+// 下一态候选（仅辅助入口；合法性以上游闭集为准）。观察期通过收口回 published。
+export const RSI_TRANSITIONS: Record<string, string[]> = {
+  proposed: ['drafting', 'cancelled'],
+  drafting: ['verifying', 'cancelled'],
+  verifying: ['trial', 'drafting', 'cancelled'],
+  trial: ['published', 'drafting', 'cancelled'],
+  published: ['observing', 'rolled_back'],
+  observing: ['published', 'rolled_back'],
+};
+
+type CreateForm = {
+  title: string;
+  problem?: string;
+  target_kind: string;
+  target_ref: string;
+  trial_scope?: string;
+};
+
+type AdvanceForm = {
+  to: string;
+  draft_ref?: string;
+  verify_eval_run_id?: string;
+  trial_scope?: string;
+  published_version?: string;
+  live_hash?: string;
+  rollback_reason?: string;
+};
+
+function stateTag(state: string) {
+  const meta = STATE_META[state] ?? { label: state, color: 'default' };
+  return <Tag color={meta.color}>{meta.label}</Tag>;
+}
+
+export function RSIView() {
+  const { message } = AntApp.useApp();
+  const [rows, setRows] = useState<RSITaskView[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [advancing, setAdvancing] = useState<RSITaskView | null>(null);
+  const [advanceBusy, setAdvanceBusy] = useState(false);
+  const [createForm] = Form.useForm<CreateForm>();
+  const [advanceForm] = Form.useForm<AdvanceForm>();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await listRSITasks();
+      setRows(r.items ?? []);
+      setLoadError('');
+    } catch (e) {
+      setLoadError(errMsg(e, '改进任务加载失败'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const doCreate = async () => {
+    try {
+      const v = await createForm.validateFields();
+      setCreating(true);
+      await createRSITask({
+        title: v.title.trim(),
+        problem: v.problem?.trim() ?? '',
+        target_kind: v.target_kind,
+        target_ref: v.target_ref.trim(),
+        trial_scope: v.trial_scope?.trim() || undefined,
+      });
+      setCreateOpen(false);
+      createForm.resetFields();
+      message.success('已创建改进任务');
+      await load();
+    } catch (e) {
+      if ((e as { errorFields?: unknown })?.errorFields) return; // 表单校验失败
+      message.error(errMsg(e, '创建失败'));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const openAdvance = (row: RSITaskView) => {
+    setAdvancing(row);
+    advanceForm.resetFields();
+    advanceForm.setFieldsValue({ to: RSI_TRANSITIONS[row.state]?.[0] });
+  };
+
+  const doAdvance = async () => {
+    if (!advancing) return;
+    try {
+      const v = await advanceForm.validateFields();
+      setAdvanceBusy(true);
+      await advanceRSITask({
+        task_id: advancing.id,
+        to: v.to,
+        draft_ref: v.draft_ref?.trim() || undefined,
+        verify_eval_run_id: v.verify_eval_run_id?.trim() || undefined,
+        trial_scope: v.trial_scope?.trim() || undefined,
+        published_version: v.published_version?.trim() || undefined,
+        live_hash: v.live_hash?.trim() || undefined,
+        rollback_reason: v.rollback_reason?.trim() || undefined,
+      });
+      setAdvancing(null);
+      message.success('已推进');
+      await load();
+    } catch (e) {
+      if ((e as { errorFields?: unknown })?.errorFields) return;
+      message.error(errMsg(e, '推进失败'));
+    } finally {
+      setAdvanceBusy(false);
+    }
+  };
+
+  const columns: ColumnsType<RSITaskView> = [
+    {
+      title: '改进任务', width: 300,
+      render: (_, r) => (
+        <div>
+          <Typography.Text strong>{r.title}</Typography.Text>
+          {r.problem && (
+            <div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.problem}</Typography.Text>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: '目标', width: 240,
+      render: (_, r) => (
+        <Space size={4}>
+          <Tag>{KIND_META[r.target_kind] ?? r.target_kind}</Tag>
+          <span className="mono" style={{ fontSize: 12 }}>{r.target_ref}</span>
+        </Space>
+      ),
+    },
+    { title: '状态', dataIndex: 'state', width: 100, render: (s: string) => stateTag(s) },
+    {
+      title: '版本/哈希', width: 180,
+      render: (_, r) =>
+        r.published_version ? (
+          <span className="mono" style={{ fontSize: 12 }}>
+            {r.published_version}
+            {r.live_hash ? ` @ ${r.live_hash.slice(0, 8)}` : ''}
+          </span>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+    { title: '更新时间', dataIndex: 'updated_at', width: 170, render: (v?: string) => fmtDateTime(v) },
+    {
+      title: '操作', width: 110,
+      render: (_, r) =>
+        RSI_TRANSITIONS[r.state]?.length ? (
+          <Button size="small" onClick={() => openAdvance(r)}>推进</Button>
+        ) : (
+          <Typography.Text type="secondary">终态</Typography.Text>
+        ),
+    },
+  ];
+
+  const currentTo = Form.useWatch('to', advanceForm);
+
+  return (
+    <div className="page">
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Button type="primary" onClick={() => setCreateOpen(true)}>新建改进任务</Button>
+        <Button onClick={() => void load()} loading={loading}>刷新</Button>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          提议 → 起草 → 验证 → 试用 → 发布 → 观察；验证需修改稿、试用需回放运行、发布登记版本与线上哈希（drift 判定锚）。
+        </Typography.Text>
+      </Space>
+      {loadError && rows.length === 0 ? (
+        <ErrorState title="改进任务加载失败" error={loadError} onRetry={() => void load()} />
+      ) : rows.length === 0 && !loading ? (
+        <EmptyState title="暂无改进任务" hint="从问题实据建档，修改稿经验证/试用后再发布；回滚需填写原因" />
+      ) : (
+        <Table
+          size="small"
+          rowKey="id"
+          loading={loading}
+          columns={columns}
+          dataSource={rows}
+          pagination={false}
+          scroll={{ x: 1100 }}
+        />
+      )}
+
+      <Modal
+        title="新建改进任务"
+        open={createOpen}
+        onOk={() => void doCreate()}
+        onCancel={() => setCreateOpen(false)}
+        okText="创建"
+        confirmLoading={creating}
+        destroyOnHidden
+      >
+        <Form form={createForm} layout="vertical" preserve={false} initialValues={{ target_kind: 'expert' }}>
+          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }, { max: 200 }]}>
+            <Input placeholder="如：提升 io-analysis 根因命中率" maxLength={200} />
+          </Form.Item>
+          <Form.Item name="problem" label="问题描述">
+            <Input.TextArea rows={3} placeholder="触发改进的实据（可空）" maxLength={2000} />
+          </Form.Item>
+          <Form.Item name="target_kind" label="目标类型">
+            <Select
+              options={[
+                { value: 'expert', label: '专家' },
+                { value: 'skill', label: '技能' },
+                { value: 'chain', label: '工作流' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="target_ref" label="目标资产" rules={[{ required: true, message: '请输入目标资产（slug）' }, { max: 128 }]}>
+            <Input placeholder="如 specialists/io-analysis" maxLength={128} />
+          </Form.Item>
+          <Form.Item name="trial_scope" label="试用范围（可选）">
+            <Input placeholder="team:ops | user:alice | global" maxLength={64} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={advancing ? `推进：${advancing.title}` : '推进'}
+        open={advancing != null}
+        onOk={() => void doAdvance()}
+        onCancel={() => setAdvancing(null)}
+        okText="确认推进"
+        confirmLoading={advanceBusy}
+        destroyOnHidden
+      >
+        <Form form={advanceForm} layout="vertical" preserve={false}>
+          <Form.Item name="to" label="目标状态" rules={[{ required: true, message: '请选择目标状态' }]}>
+            <Select
+              options={(advancing ? RSI_TRANSITIONS[advancing.state] ?? [] : []).map((s) => ({
+                value: s,
+                label: STATE_META[s]?.label ?? s,
+              }))}
+            />
+          </Form.Item>
+          {currentTo === 'verifying' && (
+            <Form.Item name="draft_ref" label="修改稿引用" rules={[{ required: true, message: '进入验证前必须有修改稿' }]}>
+              <Input placeholder="如 expert@v2-draft" maxLength={128} />
+            </Form.Item>
+          )}
+          {currentTo === 'trial' && (
+            <>
+              <Form.Item name="verify_eval_run_id" label="回放验证运行" rules={[{ required: true, message: '进入试用前必须有回放验证运行' }]}>
+                <Input placeholder="eval run id" maxLength={64} />
+              </Form.Item>
+              <Form.Item name="trial_scope" label="试用范围（可选覆盖）">
+                <Input placeholder="team:ops | user:alice | global" maxLength={64} />
+              </Form.Item>
+            </>
+          )}
+          {currentTo === 'published' && (
+            <>
+              <Form.Item name="published_version" label="发布版本" rules={[{ required: true, message: '发布必须提供版本' }]}>
+                <Input placeholder="如 2026.12.1" maxLength={64} />
+              </Form.Item>
+              <Form.Item name="live_hash" label="线上内容哈希" rules={[{ required: true, message: '发布必须提供线上哈希（drift 锚）' }]}>
+                <Input placeholder="发布时刻线上内容 sha256" maxLength={64} />
+              </Form.Item>
+            </>
+          )}
+          {currentTo === 'rolled_back' && (
+            <Form.Item name="rollback_reason" label="回滚原因" rules={[{ required: true, message: '回滚必须填写原因' }]}>
+              <Input.TextArea rows={2} placeholder="如：观察期成功率下降 10%" maxLength={512} />
+            </Form.Item>
+          )}
+        </Form>
+      </Modal>
+    </div>
+  );
+}

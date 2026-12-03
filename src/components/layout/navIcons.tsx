@@ -69,5 +69,6 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   feedback: <CommentOutlined />,
   diagnostics: <FileSearchOutlined />,
   runners: <DeploymentUnitOutlined />,
+  rsi: <ExperimentOutlined />, // M5-C2 改进任务（生命周期：问题→验证→发布/回滚）
   settings: <SettingOutlined />,
 };
