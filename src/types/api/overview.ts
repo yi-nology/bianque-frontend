@@ -315,3 +315,37 @@ export interface ActivityItemView {
   created_at: string;
 }
 
+// ── 效能报表（M5-B1，spec §7.2）──
+// 口径：success_rate 分母=已结算（succeeded+failed；cancelled 独立计数不入分母）；
+// 耗时只采终态顶层 run；manual_decisions 排除 system_policy 代批。
+export interface EfficiencyBucketView {
+  // day=YYYY-MM-DD / week=YYYY-Www / month=YYYY-MM
+  bucket: string;
+  sessions: number;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+  // 0-100（仅已结算分母）
+  success_rate: number;
+  tokens: number;
+  cost_usd: number;
+  manual_decisions: number;
+  avg_duration_min: number;
+}
+
+export interface EfficiencyReportView {
+  days: number;
+  // day|week|month
+  bucket_unit: string;
+  generated_at: string;
+  buckets: EfficiencyBucketView[];
+  totals: EfficiencyBucketView;
+}
+
+export interface GetEfficiencyReportReq {
+  // 缺省 30，钳 7..365
+  days?: number;
+  // day（缺省）|week|month
+  bucket?: string;
+}
+

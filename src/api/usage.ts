@@ -5,6 +5,7 @@ import type {
   GetModelPoliciesView,
   ModelPolicySetView,
   UpdateModelPoliciesReq,
+  EfficiencyReportView,
   UpdateModelPoliciesView,
   UsageReportView,
 } from '../types/api';
@@ -32,6 +33,11 @@ export function updateModelPolicies(policies: ModelPolicySetView): Promise<Updat
 }
 
 // days 为查询参数（IDL GetUsageReportReq.days，缺省 7 钳 1~90），非请求体。
+// 效能报表（M5-B1）：成功率/运行数/人工决策/Token 按日·周·月分桶（admin 平台面）。
+export function getEfficiencyReport(days = 30, bucket: 'day' | 'week' | 'month' = 'day'): Promise<EfficiencyReportView> {
+  return get(`${BASE}/overview/efficiency?days=${days}&bucket=${bucket}`);
+}
+
 export function getUsageReport(days: number, teamSlug = ''): Promise<UsageReportView> {
   // teamSlug=团队切片（批次二百四十四：admin 空=全量；团队长传本队 slug）
   const q = teamSlug ? `&team_slug=${encodeURIComponent(teamSlug)}` : '';
