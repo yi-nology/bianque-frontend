@@ -6,7 +6,7 @@
 // ③文档管理（清单/详情+切块只读预览/新建/删除；切块与索引侧同源状态机 agentkit
 //   ChunkPreview，预览与实际索引不分叉）。写面 admin 限定（后端 requireAdmin 同源）。
 import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Table, Tag, Typography, Upload } from 'antd';
-import { CloudUploadOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { CloudUploadOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import {
   createKnowledgeDoc,
@@ -16,6 +16,7 @@ import {
   listKnowledgeDocs,
   promoteKnowledgeDoc,
   searchKnowledge,
+  submitKnowledgeReview,
   type KnowledgeDocContentView,
   type KnowledgeDocView,
   type KnowledgeSearchView,
@@ -97,6 +98,12 @@ export function KnowledgeView() {
   const [promoting, setPromoting] = useState(false);
   // 当前详情文档对应的源案例路径（提升面用）
   const [promoteSource, setPromoteSource] = useState('');
+  // 提交知识候选（M5-D 审核流入口）：任意登录用户可提交，管理员审核后写回。
+  const [candidateOpen, setCandidateOpen] = useState(false);
+  const [candPath, setCandPath] = useState('cases/');
+  const [candTitle, setCandTitle] = useState('');
+  const [candContent, setCandContent] = useState('');
+  const [candSubmitting, setCandSubmitting] = useState(false);
 
   const refreshStatus = () => {
     void getKnowledgeStatus().then(setStatus).catch(() => undefined);
@@ -245,6 +252,28 @@ export function KnowledgeView() {
       message.error(errMsg(e, '提升失败'));
     } finally {
       setPromoting(false);
+    }
+  };
+
+  // 提交知识候选（M5-D）：任意登录用户可提交，管理员在「知识审核」tab 批准后才写盘
+// 并进索引——绕过写面权限（团队档/全局档）的慢通道。路径由提交者给出（相对知识根）。
+  const doSubmitCandidate = async () => {
+    if (!candPath.trim() || !candContent.trim()) {
+      message.warning('目标路径与内容都要有');
+      return;
+    }
+    setCandSubmitting(true);
+    try {
+      await submitKnowledgeReview(candPath.trim(), candTitle.trim(), candContent);
+      message.success('已提交审核——管理员批准后写回知识库并进索引');
+      setCandidateOpen(false);
+      setCandPath('cases/');
+      setCandTitle('');
+      setCandContent('');
+    } catch (e) {
+      message.error(errMsg(e, '提交失败'));
+    } finally {
+      setCandSubmitting(false);
     }
   };
 
@@ -422,6 +451,10 @@ export function KnowledgeView() {
                 }}
               />
               <Button size="small" icon={<ReloadOutlined />} onClick={refreshDocs} />
+              {/* 提交候选（M5-D 审核流）：不要求写面权限——审核批准后才落盘 */}
+              <Button size="small" icon={<SendOutlined />} onClick={() => setCandidateOpen(true)}>
+                提交候选
+              </Button>
               {canWrite && (
                 <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
                   新建
@@ -604,6 +637,60 @@ export function KnowledgeView() {
               同时删除源案例（手册已成型，案例可清理）
             </Typography.Text>
           </Checkbox>
+        </Space>
+      </Modal>
+
+      {/* 提交知识候选（M5-D 审核流）：任意登录用户可用；管理员批准后才写盘+进索引。
+          与「新建」的区别：新建=有写面权限者直写，提交候选=内容先入待审队列。 */}
+      <Modal
+        title="提交知识候选"
+        open={candidateOpen}
+        onCancel={() => setCandidateOpen(false)}
+        onOk={() => void doSubmitCandidate()}
+        confirmLoading={candSubmitting}
+        okText="提交审核"
+        width={640}
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            候选不会立即生效：管理员在「知识审核」批准后才写盘并进索引（驳回只留审计）。
+            目标路径必须相对知识根且为 .md/.markdown，例如 <span className="mono">cases/2026-12-03-oom.md</span>。
+          </Typography.Text>
+          <Input
+            placeholder="目标路径（相对知识根，如 cases/xxx.md）"
+            value={candPath}
+            onChange={(e) => setCandPath(e.target.value)}
+          />
+          <Input
+            placeholder="标题（可空，缺省取文件名）"
+            value={candTitle}
+            onChange={(e) => setCandTitle(e.target.value)}
+          />
+          <Upload
+            accept=".md,.markdown,text/markdown"
+            maxCount={1}
+            showUploadList={false}
+            beforeUpload={async (file) => {
+              try {
+                const text = await file.text();
+                setCandContent(text);
+                if (!candTitle.trim()) setCandTitle(file.name);
+                if (!candPath.trim() || candPath.trim() === 'cases/') setCandPath(`cases/${file.name}`);
+                message.info(`已读入 ${file.name}（${fmtSize(file.size)}），确认后提交`);
+              } catch {
+                message.error('文件读取失败');
+              }
+              return false; // 阻断自动上传：内容走 JSON 端点
+            }}
+          >
+            <Button icon={<CloudUploadOutlined />}>选本地 .md 文件读入</Button>
+          </Upload>
+          <Input.TextArea
+            rows={12}
+            placeholder="粘贴 markdown 内容…"
+            value={candContent}
+            onChange={(e) => setCandContent(e.target.value)}
+          />
         </Space>
       </Modal>
 

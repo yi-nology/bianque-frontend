@@ -11,6 +11,7 @@ import {
   listKnowledgeDocs,
   promoteKnowledgeDoc,
   searchKnowledge,
+  submitKnowledgeReview,
   type KnowledgeSearchView,
   type KnowledgeStatusView,
 } from '../../api/knowledge';
@@ -64,6 +65,10 @@ vi.mock('../../api/knowledge', () => ({
   })),
   listKnowledgeGroups: vi.fn(async () => ({ groups: [], total_groups: 0, total_cases: 0, cap: 5 })),
   collapseKnowledgeGroup: vi.fn(),
+  submitKnowledgeReview: vi.fn(async () => ({
+    id: 1, doc_path: 'cases/new.md', title: '新案例', status: 'pending',
+    submitted_by: 'anonymous', reviewed_by: '', note: '', created_at: 0, updated_at: 0,
+  })),
 }));
 
 import { searchKnowledge as sk } from '../../api/knowledge';
@@ -177,6 +182,23 @@ describe('KnowledgeView', () => {
     fireEvent.click(document.querySelector('.ant-modal .ant-btn-primary') as HTMLElement);
     await waitFor(() =>
       expect(promoteKnowledgeDoc).toHaveBeenCalledWith('cases/0908-a.md', 'oom-manual', expect.any(String), false),
+    );
+  });
+
+  it('提交候选：普通用户可提交（审核批准后才写盘）', async () => {
+    vi.mocked(getKnowledgeStatus).mockResolvedValue(hybridStatus);
+    render(<AntApp><KnowledgeView /></AntApp>);
+    mountHeaderActions();
+    fireEvent.click(await screen.findByRole('radio', { name: /文档管理/ }));
+    fireEvent.click(await screen.findByText('提交候选'));
+    await waitFor(() => expect(screen.getByPlaceholderText(/目标路径/)).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText(/目标路径/), { target: { value: 'cases/new.md' } });
+    fireEvent.change(screen.getByPlaceholderText(/标题（可空/), { target: { value: '新案例' } });
+    fireEvent.change(screen.getByPlaceholderText(/粘贴 markdown/), { target: { value: '# 内容' } });
+    await waitFor(() => expect(document.querySelectorAll('.ant-modal .ant-btn-primary').length).toBeGreaterThan(0));
+    fireEvent.click(document.querySelector('.ant-modal .ant-btn-primary') as HTMLElement);
+    await waitFor(() =>
+      expect(submitKnowledgeReview).toHaveBeenCalledWith('cases/new.md', '新案例', '# 内容'),
     );
   });
 });
