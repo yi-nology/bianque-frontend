@@ -106,6 +106,7 @@ function toGraphNodes(v: unknown): GraphNodeVM[] {
       }
     }
     if (o.tool !== undefined) n.tool = str(o.tool);
+    if (o.chain !== undefined) n.chain = str(o.chain); // M4-C 子链 slug（往返无损）
     if (o.args !== undefined) {
       const args = asRecord(o.args);
       if (args) n.args = { ...args };

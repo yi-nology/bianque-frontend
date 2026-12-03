@@ -42,6 +42,7 @@ function dumpGraphNode(n: GraphNodeVM): Record<string, unknown> {
   if (n.instruction !== undefined) out.instruction = n.instruction;
   if (n.skill !== undefined) out.skill = n.skill_version ? { name: n.skill, version: n.skill_version } : n.skill;
   if (n.tool !== undefined) out.tool = n.tool;
+  if (n.chain !== undefined) out.chain = n.chain; // M4-C 子链 slug（键存在即落盘）
   if (n.args !== undefined) out.args = n.args;
   if (n.cases !== undefined) out.cases = n.cases.map(dumpGraphCase);
   if (n.prompt !== undefined) out.prompt = n.prompt;
