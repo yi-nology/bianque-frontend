@@ -2,7 +2,7 @@
 // 批次一百五十八扩四段（+按团队）+按日失败/时长列+模型均耗时/成本列+CSV 导出
 // （当前段已加载数据客户端直出，零后端）。数据源 /overview/usage-report。
 import { DownloadOutlined } from '@ant-design/icons';
-import { Button, Card, Segmented, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 import {
@@ -107,6 +107,11 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
   const modelCols: ColumnsType<UsageModelRowView> = [
     { title: '模型', dataIndex: 'model', ellipsis: true },
     { title: '调用', dataIndex: 'calls', width: 60 },
+    // M5-A：未配价调用显形（≠ 免费模型）。CostUSD 全 0 但未配价 >0 的模型不能读成「免费」。
+    {
+      title: '未配价', width: 76,
+      render: (_, r) => (r.unpriced_calls > 0 ? <Tag color="orange">{r.unpriced_calls}</Tag> : <Typography.Text type="secondary">—</Typography.Text>),
+    },
     { title: '均耗时', width: 80, render: (_, r) => (r.avg_ms ? `${(r.avg_ms / 1000).toFixed(1)}s` : '—') },
     { title: 'Tokens', width: 96, render: (_, r) => humanSize(r.prompt_tokens + r.completion_tokens) },
     { title: '成本', dataIndex: 'cost_usd', width: 84, render: (v) => (v && v > 0 ? `$${v.toFixed(4)}` : '—') },
@@ -125,6 +130,11 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
       <Typography.Text type="secondary" style={{ fontSize: 11, marginInlineStart: 8 }}>
         近 {report?.days ?? 7} 天（会话聚合 + llm_usage 事件）
       </Typography.Text>
+      {report && report.unpriced_calls > 0 ? (
+        <Tag color="orange" style={{ marginInlineStart: 8 }}>
+          未配价调用 {report.unpriced_calls}（成本缺口）
+        </Tag>
+      ) : null}
     </Typography.Text>
   );
 

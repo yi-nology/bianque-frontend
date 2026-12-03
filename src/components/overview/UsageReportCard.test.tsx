@@ -14,8 +14,9 @@ vi.mock('../../api/usage', async (orig) => ({
       { date: '2026-12-01', sessions: 2, failed: 1, duration_min: 12, prompt_tokens: 1200, completion_tokens: 800, cost_usd: 0.02 },
     ],
     by_creator: [{ creator: 'alice', sessions: 2, prompt_tokens: 1200, completion_tokens: 800, cost_usd: 0.02 }],
-    by_model: [],
+    by_model: [{ model: 'mystery-model', calls: 2, prompt_tokens: 10, completion_tokens: 10, avg_ms: 0, cost_usd: 0, unpriced_calls: 2 }],
     by_team: [],
+    unpriced_calls: 2,
   })),
 }));
 vi.mock('../../store/authStore', () => ({ useAuthStore: (sel: (s: { role: string }) => unknown) => sel({ role: 'admin' }) }));
@@ -54,5 +55,20 @@ describe('UsageReportCard（M2b 对等）', () => {
     );
     expect(container.querySelector('.ant-card')).toBeNull();
     expect(getUsageReport).not.toHaveBeenCalled();
+  });
+
+  it('未配价口径显形：头部缺口 tag + 模型行未配价计数（≠免费）', async () => {
+    render(
+      <AntApp>
+        <UsageReportCard isAdmin />
+      </AntApp>,
+    );
+    expect(await screen.findByText('2026-12-01')).toBeTruthy();
+    expect(screen.getByText(/未配价调用 2（成本缺口）/)).toBeTruthy();
+    const seg = [...document.querySelectorAll('.ant-segmented-item')].find((e) => e.textContent?.includes('模型'));
+    (seg as HTMLElement).click();
+    expect(await screen.findByText('mystery-model')).toBeTruthy();
+    expect(screen.getAllByText('2').length).toBeGreaterThan(0); // calls 列 + 未配价 tag 各一处
+    expect(screen.getByText('未配价')).toBeTruthy();
   });
 });

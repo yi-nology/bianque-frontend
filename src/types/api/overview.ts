@@ -259,6 +259,8 @@ export interface UsageModelRowView {
   avg_ms: number;
   // 批次一百五十八
   cost_usd: number;
+  // M5-A：未配价调用数（≠免费模型）
+  unpriced_calls: number;
 }
 
 export interface UsageReportView {
@@ -269,6 +271,8 @@ export interface UsageReportView {
   by_model: UsageModelRowView[];
   // 批次一百五十八团队段
   by_team: UsageTeamRowView[];
+  // M5-A：窗口未配价调用总数
+  unpriced_calls: number;
 }
 
 export interface GetUsageReportReq {
