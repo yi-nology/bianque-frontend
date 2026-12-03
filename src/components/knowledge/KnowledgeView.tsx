@@ -30,6 +30,7 @@ import { usePageHeaderStore } from '../../store/pageHeaderStore';
 import Markdown from '../timeline/Markdown';
 import { KnowledgeInsightsView } from './KnowledgeInsightsView';
 import { KnowledgeGroupsView } from './KnowledgeGroupsView';
+import { KnowledgeReviewsView } from './KnowledgeReviewsView';
 
 // 后端形态徽标（与 run_knowledge.go boot 日志口径同源；disabled 红）
 const BACKEND_META: Record<string, { label: string; color: string }> = {
@@ -55,7 +56,7 @@ export function KnowledgeView() {
 
   // 状态显形面
   const [status, setStatus] = useState<KnowledgeStatusView | null>(null);
-  const [tab, setTab] = useState<'recall' | 'docs' | 'insights' | 'groups'>('recall');
+  const [tab, setTab] = useState<'recall' | 'docs' | 'insights' | 'groups' | 'reviews'>('recall');
   // 文档管理面内的视图切换：清单（逐篇）/ 按组聚合（治理台，批次四百四十九 A2）
   const [docsView, setDocsView] = useState<'list' | 'groups'>('list');
   // Tab 切换器发布到**页面标题行右侧**（octop PageShell 的 pathTabs 槽）——此前它长在
@@ -121,17 +122,19 @@ export function KnowledgeView() {
       <Segmented
         size="small"
         value={tab}
-        onChange={(v) => setTab(v as 'recall' | 'docs' | 'insights' | 'groups')}
+        onChange={(v) => setTab(v as 'recall' | 'docs' | 'insights' | 'groups' | 'reviews')}
         options={[
           { label: '召回测试', value: 'recall' },
           { label: `文档管理 ${docsTotal > 0 ? `(${docsTotal})` : ''}`, value: 'docs' },
           { label: '检索观测', value: 'insights' },
           { label: '知识组', value: 'groups' },
+          // 审核台 admin 限定（后端 List/Approve/Reject 同源 requireAdmin）
+          ...(isAdmin ? [{ label: '知识审核', value: 'reviews' }] : []),
         ]}
       />,
     );
     return () => clear(KNOWLEDGE_HEADER_OWNER);
-  }, [tab, docsTotal, publish, clear]);
+  }, [tab, docsTotal, isAdmin, publish, clear]);
   useEffect(() => {
     refreshStatus();
     refreshDocs();
@@ -515,6 +518,8 @@ export function KnowledgeView() {
       {tab === 'insights' && <KnowledgeInsightsView onCreateDoc={prefillCreate} />}
 
       {tab === 'groups' && <KnowledgeGroupsView canWrite={canWrite} />}
+
+      {tab === 'reviews' && isAdmin && <KnowledgeReviewsView />}
 
       {/* 文档详情：内容预览+切块只读预览（切块与索引侧同源，预览=实际检索单元） */}
       <Drawer

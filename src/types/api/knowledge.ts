@@ -297,3 +297,72 @@ export interface KnowledgeDocPromoteView {
   source_deleted: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// M5-D 知识审核流（慢通道）：候选 → 待审 → 批准写回 / 驳回。
+// 审核对象就是知识文档本身（知识根相对路径 + 全文）；批准复用既有「写盘 + 索引」
+// 通道（与 CreateKnowledgeDoc 同语义），驳回只留审计、不触碰知识目录。
+// 飞轮治理：knowledge.review_experts 名单内专家/链的归档不直写，转候选队列。
+// 权限：提交面=任意登录用户（审的是内容，不是权限）；列表/详情/批准/驳回=admin
+// （一期先集中审核，团队长分权后置）。
+// ---------------------------------------------------------------------------
+export interface KnowledgeReviewSubmitReq {
+  // 目标路径（相对知识根；.md/.markdown；禁 .. 穿越）
+  doc_path: string;
+  // 标题（空=取文件名）
+  title: string;
+  // 全文（批准时原样落盘）
+  content: string;
+}
+
+export interface KnowledgeReviewQueryReq {
+  // 审核单 ID
+  id: number;
+}
+
+export interface KnowledgeReviewDecisionReq {
+  // 审核单 ID
+  id: number;
+  // 审核意见（批准可选；驳回必填）
+  note: string;
+}
+
+export interface KnowledgeReviewListReq {
+  // pending|approved|rejected|空=全部
+  status: string;
+  // 0=缺省 50（上限 200）
+  limit: number;
+}
+
+export interface KnowledgeReviewView {
+  id: number;
+  // 相对知识根的目标路径
+  doc_path: string;
+  title: string;
+  // pending|approved|rejected
+  status: string;
+  // 提交人（flywheel=飞轮自动提交）
+  submitted_by: string;
+  // 审核人（未审=空）
+  reviewed_by: string;
+  // 审核意见
+  note: string;
+  // unix 秒
+  created_at: number;
+  // unix 秒
+  updated_at: number;
+}
+
+// 详情=列表行 + 全文（列表不载荷全文：候选可能上千行）。
+export interface KnowledgeReviewDetailView {
+  review: KnowledgeReviewView;
+  // 待写回全文
+  content: string;
+}
+
+export interface KnowledgeReviewListView {
+  // created_at 降序
+  items: KnowledgeReviewView[];
+  // 当次返回条数（分页后置）
+  total: number;
+}
+

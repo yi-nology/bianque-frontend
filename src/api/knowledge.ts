@@ -14,6 +14,10 @@ import type {
   KnowledgeGroupCollapseView,
   KnowledgeGroupListView,
   KnowledgeInsightsView,
+  KnowledgeReviewDetailView,
+  KnowledgeReviewListView,
+  KnowledgeReviewSubmitReq,
+  KnowledgeReviewView,
   KnowledgeSearchView,
   KnowledgeStatusView,
 } from '../types/api';
@@ -31,6 +35,9 @@ export type {
   KnowledgeGroupView,
   KnowledgeHitView,
   KnowledgeInsightsView,
+  KnowledgeReviewDetailView,
+  KnowledgeReviewListView,
+  KnowledgeReviewView,
   KnowledgeSearchReq,
   KnowledgeSearchView,
   KnowledgeStatusView,
@@ -111,4 +118,41 @@ export function promoteKnowledgeDoc(
     content,
     delete_source: deleteSource,
   } satisfies Partial<KnowledgeDocPromoteReq>);
+}
+
+// ---------------------------------------------------------------------------
+// 知识审核流（M5-D）：候选→待审→批准写回/驳回。
+// 飞轮对 knowledge.review_experts 名单内专家/链的归档走此慢通道；批准后才落盘并进索引。
+// ---------------------------------------------------------------------------
+
+export function submitKnowledgeReview(
+  docPath: string,
+  title: string,
+  content: string,
+): Promise<KnowledgeReviewView> {
+  return post(`${BASE}/knowledge/reviews`, {
+    doc_path: docPath,
+    title,
+    content,
+  } satisfies Partial<KnowledgeReviewSubmitReq>);
+}
+
+// 列表（admin）：status 空=全部；列表不载荷全文（详情面取）。
+export function listKnowledgeReviews(status = '', limit = 50): Promise<KnowledgeReviewListView> {
+  const s = status ? `&status=${encodeURIComponent(status)}` : '';
+  return get(`${BASE}/knowledge/reviews?limit=${limit}${s}`);
+}
+
+export function getKnowledgeReview(id: number): Promise<KnowledgeReviewDetailView> {
+  return get(`${BASE}/knowledge/review?id=${id}`);
+}
+
+// 批准：写盘 + 索引 + 状态收敛（同名文件已存在=409）。
+export function approveKnowledgeReview(id: number, note = ''): Promise<KnowledgeReviewView> {
+  return post(`${BASE}/knowledge/review/approve`, { id, note });
+}
+
+// 驳回：理由必填（后端 400 明示；空理由等于静默丢弃）。
+export function rejectKnowledgeReview(id: number, note: string): Promise<KnowledgeReviewView> {
+  return post(`${BASE}/knowledge/review/reject`, { id, note });
 }
