@@ -80,6 +80,8 @@ export interface GraphNodeVM {
   reason?: string;
   steps?: string[];
   rollback?: string;
+  produces?: string[]; // 产物声明（M4-D）：成功后登记到会话链产物声明表
+  needs?: string[]; // 依赖门：启动前必须已存在的产物键（声明 ∪ 会话产物标题）
   on_error?: string; // terminate|continue-on-error|default-value|fail-branch
   default_value?: unknown;
   retry?: GraphRetryVM;
@@ -104,6 +106,8 @@ export const GRAPH_NODE_MAX = 20;
 export const GRAPH_DEPTH_MAX = 16;
 // 节点 id 字符集（Go graphNodeIDRe）：[A-Za-z0-9_-]{1,64}
 export const GRAPH_NODE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// 产物键形态（Go ArtifactKeyRe）：字母数字起头，允许 . _ / -，1~64 字符。
+export const ARTIFACT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
 // 子链引用 slug 形态（Go ValidChainRefSlug）：workflow/<seg>[/<seg>…]。
 export const CHAIN_REF_SLUG_RE = /^workflow\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/;
 // 图模型节点类型全集（Go GraphNode* 常量；parallel 在 v3 退役）。

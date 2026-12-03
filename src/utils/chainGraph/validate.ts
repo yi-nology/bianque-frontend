@@ -14,6 +14,7 @@ import {
   graphEffectiveOnError,
   graphNodeType,
   CHAIN_REF_SLUG_RE,
+  ARTIFACT_KEY_RE,
 } from './types';
 
 
@@ -315,6 +316,8 @@ export function validateGraphNode(n: GraphNodeVM, at: string): string[] {
     default:
       probs.push(`${at}: 非法节点类型 ${goQuote(n.type)}（${GRAPH_NODE_TYPES.join('|')}）`);
   }
+  // 产物声明 / 依赖门（M4-D）：键形态与去重（跨节点一致性在 validateGraph 汇总）。
+  probs.push(...validateArtifactKeys(n, at));
   // 错误策略与重试
   const eff = graphEffectiveOnError(n);
   if (!GRAPH_ON_ERRORS.includes(eff as (typeof GRAPH_ON_ERRORS)[number]))
@@ -334,6 +337,79 @@ export function validateGraphNode(n: GraphNodeVM, at: string): string[] {
 
 
 // 图模型全量校验（Go ValidateGraph 镜像；问题清单顺序与 Go 一致）。
+// 产物键校验（Go validateArtifactKeys 镜像文案）。
+export function validateArtifactKeys(n: GraphNodeVM, at: string): string[] {
+  const probs: string[] = [];
+  const check = (kind: 'produces' | 'needs', keys: string[] | undefined) => {
+    if (!keys) return;
+    const seen = new Set<string>();
+    for (const raw of keys) {
+      const k = (raw ?? '').trim();
+      if (!k) {
+        probs.push(`${at}: ${kind} 含空键`);
+        continue;
+      }
+      if (!ARTIFACT_KEY_RE.test(k)) probs.push(`${at}: ${kind} 键 ${goQuote(k)} 非法（字母数字起头，允许 . _ / -，≤64）`);
+      if (seen.has(k)) probs.push(`${at}: ${kind} 键 ${goQuote(k)} 重复`);
+      seen.add(k);
+    }
+  };
+  check('produces', n.produces);
+  check('needs', n.needs);
+  return probs;
+}
+
+// 图级依赖门静态判定（Go validateArtifactGraph 镜像）：need 的图内产者必须在该节点
+// 祖先闭包里；无图内产者=外部产物（会话既有 artifact），不阻断。
+export function validateArtifactGraph(nodes: GraphNodeVM[], edges: GraphEdgeVM[]): string[] {
+  const byID = new Map(nodes.filter((n) => n.id).map((n) => [n.id, n]));
+  const preds = new Map<string, string[]>();
+  for (const e of edges) {
+    if (!byID.has(e.from) || !byID.has(e.to)) continue;
+    preds.set(e.to, [...(preds.get(e.to) ?? []), e.from]);
+  }
+  const ancestors = (id: string): Set<string> => {
+    const out = new Set<string>();
+    const stack = [...(preds.get(id) ?? [])];
+    while (stack.length) {
+      const cur = stack.pop() as string;
+      if (out.has(cur) || cur === id) continue;
+      out.add(cur);
+      stack.push(...(preds.get(cur) ?? []));
+    }
+    return out;
+  };
+  const producers = new Map<string, Set<string>>();
+  for (const n of nodes) {
+    for (const k of n.produces ?? []) {
+      const key = (k ?? '').trim();
+      if (!key) continue;
+      if (!producers.has(key)) producers.set(key, new Set());
+      producers.get(key)?.add(n.id);
+    }
+  }
+  const probs: string[] = [];
+  nodes.forEach((n, i) => {
+    if (!n.needs?.length) return;
+    const anc = ancestors(n.id);
+    for (const k of n.needs) {
+      const key = (k ?? '').trim();
+      if (!key) continue;
+      const ps = producers.get(key);
+      if (!ps || ps.size === 0) continue;
+      let ok = false;
+      for (const pid of ps) {
+        if (pid !== n.id && anc.has(pid)) {
+          ok = true;
+          break;
+        }
+      }
+      if (!ok) probs.push(`nodes[${i}](${n.id}): 依赖产物 ${goQuote(key)} 的图内产者不在上游（依赖门永不满足）`);
+    }
+  });
+  return probs;
+}
+
 export function validateGraph(nodes: GraphNodeVM[], edges: GraphEdgeVM[]): string[] {
   const probs: string[] = [];
   // 节点索引
@@ -424,6 +500,8 @@ export function validateGraph(nodes: GraphNodeVM[], edges: GraphEdgeVM[]): strin
   // 运行被腰斩」的隐形失败）。
   const depth = graphDepth(nodes, edges);
   if (depth > GRAPH_DEPTH_MAX) probs.push(`图层数（最长路径）${depth} 超上限 ${GRAPH_DEPTH_MAX}`);
+  // 产物依赖门（M4-D）：图内产者必须在该节点上游。
+  probs.push(...validateArtifactGraph(nodes, edges));
   return probs;
 }
 

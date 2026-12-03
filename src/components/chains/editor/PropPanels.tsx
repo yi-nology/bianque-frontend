@@ -572,6 +572,32 @@ function GraphNotifyPanel({ node, upstream, onChange }: GraphPanelProps): JSX.El
   );
 }
 
+// ArtifactKeysField 产物键列表输入（M4-D）：空格/逗号分隔 ↔ 数组；空=undefined（不落 YAML）。
+function ArtifactKeysField(props: {
+  label: string;
+  hint: string;
+  value?: string[];
+  onChange: (v: string[] | undefined) => void;
+}): JSX.Element {
+  const { label, hint, value, onChange } = props;
+  return (
+    <>
+      <Input
+        addonBefore={label}
+        placeholder="key1 key2（空格/逗号分隔）"
+        value={(value ?? []).join(' ')}
+        onChange={(e) => {
+          const keys = e.target.value.split(/[\s,，]+/).map((k) => k.trim()).filter(Boolean);
+          onChange(keys.length > 0 ? keys : undefined);
+        }}
+      />
+      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+        {hint}
+      </Typography.Text>
+    </>
+  );
+}
+
 function GraphChainPanel({ node, onChange }: GraphPanelProps): JSX.Element {
   return (
     <>
@@ -739,6 +765,18 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
       {t === 'execute' && <GraphExecutePanel {...props} upstream={upstream} />}
       {t === 'chain' && <GraphChainPanel {...props} upstream={upstream} />}
 
+      <ArtifactKeysField
+        label="产物 produces"
+        hint="本节点成功后登记到会话链产物声明表（节点间协调键；派生内容由工具/报告自行登记）"
+        value={node.produces}
+        onChange={(v) => onChange({ produces: v })}
+      />
+      <ArtifactKeysField
+        label="依赖 needs"
+        hint="启动前必须已存在的产物键（同会话声明 ∪ 会话产物标题）；缺失则不启动，按错误策略处置"
+        value={node.needs}
+        onChange={(v) => onChange({ needs: v })}
+      />
       <Typography.Text strong style={{ fontSize: 12, marginTop: 4 }}>
         错误策略与重试
       </Typography.Text>
