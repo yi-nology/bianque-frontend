@@ -5,6 +5,10 @@ import type { EfficiencyReportView } from '../types/api';
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
+// 档位分布摘要（issue #5）：三套正交档位各自「值·计数」串，空列表省略。
+const modeSummary = (list?: { value: string; sessions: number }[]): string =>
+  (list ?? []).map((m) => `${m.value} ${m.sessions}`).join(' / ');
+
 export function efficiencySVG(rep: EfficiencyReportView): string {
   const W = 960, H = 560, pad = 36;
   const buckets = rep.buckets ?? [];
@@ -34,6 +38,7 @@ export function efficiencySVG(rep: EfficiencyReportView): string {
 <text x="${pad}" y="112" font-size="13" fill="#333">会话 ${t.sessions} · 成功 ${t.succeeded} · 失败 ${t.failed} · 取消 ${t.cancelled} · 成功率 ${t.success_rate.toFixed(1)}% · 人工决策 ${t.manual_decisions} · Token ${t.tokens} · 成本 $${t.cost_usd.toFixed(4)} · 均耗时 ${t.avg_duration_min}min</text>
 <line x1="${pad}" y1="${chartTop + chartH + 2}" x2="${W - pad}" y2="${chartTop + chartH + 2}" stroke="#e8e8e8"/>
 ${bars}
+<text x="${pad}" y="${H - 44}" font-size="11" fill="#666">档位分布（三套正交）：对话 ${esc(modeSummary(rep.conv_modes) || '—')} · 放行 ${esc(modeSummary(rep.policy_modes) || '—')} · 推理 ${esc(modeSummary(rep.thinking_modes) || '—')}</text>
 <text x="${pad}" y="${H - 22}" font-size="11" fill="#8c8c8c">扁鹊 · 效能报表（自包含 SVG，无外链依赖）</text>
 </svg>`;
 }

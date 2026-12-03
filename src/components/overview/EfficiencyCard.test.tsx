@@ -14,6 +14,9 @@ vi.mock('../../api/usage', () => ({
       { bucket: '2026-12-03', sessions: 2, succeeded: 1, failed: 0, cancelled: 1, success_rate: 100, tokens: 200, cost_usd: 0, manual_decisions: 0, avg_duration_min: 4 },
     ],
     totals: { bucket: 'total', sessions: 6, succeeded: 4, failed: 1, cancelled: 1, success_rate: 80, tokens: 1200, cost_usd: 0.02, manual_decisions: 2, avg_duration_min: 5 },
+    conv_modes: [{ value: 'auto', sessions: 5 }, { value: 'default', sessions: 1 }],
+    policy_modes: [{ value: 'confirm', sessions: 4 }, { value: 'auto', sessions: 2 }],
+    thinking_modes: [{ value: 'default', sessions: 6 }],
   })),
 }));
 
@@ -42,6 +45,10 @@ describe('EfficiencyCard（M5-B2）', () => {
     expect(screen.getByText('合计')).toBeTruthy();
     expect(screen.getByText('80.0%')).toBeTruthy(); // 合计成功率（已结算分母）
     expect(screen.getByText('导出 SVG')).toBeTruthy();
+    // 档位分布（issue #5 评估项）：三套正交档位各自显形
+    expect(screen.getByText('档位分布（窗口全量；三套档位语义正交，只回答用了多少，不作收敛依据）')).toBeTruthy();
+    expect(screen.getByText('auto · 5')).toBeTruthy();
+    expect(screen.getByText('confirm · 4')).toBeTruthy();
   });
 
   it('切换分桶粒度按新参数重拉', async () => {
@@ -70,12 +77,17 @@ describe('efficiencySVG（自包含导出）', () => {
         { bucket: '2026-12-02', sessions: 4, succeeded: 3, failed: 1, cancelled: 0, success_rate: 75, tokens: 1000, cost_usd: 0.02, manual_decisions: 2, avg_duration_min: 6 },
       ],
       totals: { bucket: 'total', sessions: 4, succeeded: 3, failed: 1, cancelled: 0, success_rate: 75, tokens: 1000, cost_usd: 0.02, manual_decisions: 2, avg_duration_min: 6 },
+      conv_modes: [{ value: 'auto', sessions: 3 }, { value: 'deep', sessions: 1 }],
+      policy_modes: [{ value: 'confirm', sessions: 4 }],
+      thinking_modes: [{ value: 'default', sessions: 4 }],
     };
     const svg = efficiencySVG(rep);
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
     expect(svg).toContain('2026-12-02');
     expect(svg).toContain('成功率 75.0%');
     expect(svg).toContain('分母=已结算');
+    expect(svg).toContain('档位分布（三套正交）');
+    expect(svg).toContain('auto 3 / deep 1');
     expect(svg).not.toMatch(/<script|href="http/);
   });
 });

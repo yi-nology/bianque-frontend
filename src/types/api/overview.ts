@@ -333,6 +333,12 @@ export interface EfficiencyBucketView {
   avg_duration_min: number;
 }
 
+// 档位计数（M5 收口 issue #5「档位使用分布」）：value 原值，空串归一为 default。
+export interface ModeCountView {
+  value: string;
+  sessions: number;
+}
+
 export interface EfficiencyReportView {
   days: number;
   // day|week|month
@@ -340,6 +346,10 @@ export interface EfficiencyReportView {
   generated_at: string;
   buckets: EfficiencyBucketView[];
   totals: EfficiencyBucketView;
+  // 三套正交档位分布（窗口全量；计数降序）。只回答「用了多少」，不作收敛依据。
+  conv_modes?: ModeCountView[];
+  policy_modes?: ModeCountView[];
+  thinking_modes?: ModeCountView[];
 }
 
 export interface GetEfficiencyReportReq {

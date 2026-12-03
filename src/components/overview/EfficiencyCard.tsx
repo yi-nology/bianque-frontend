@@ -8,7 +8,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
 import { getEfficiencyReport } from '../../api/usage';
-import type { EfficiencyBucketView, EfficiencyReportView } from '../../types/api';
+import type { EfficiencyBucketView, EfficiencyReportView, ModeCountView } from '../../types/api';
 import { EmptyState, ErrorState, LoadingState } from '../shared/StateViews';
 import { efficiencySVG } from '../../utils/efficiencySvg';
 
@@ -81,6 +81,20 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
 
   const data = rep ? [...rep.buckets, { ...rep.totals, bucket: '合计' }] : [];
 
+  // 档位分布（issue #5 评估项）：三套正交档位各自一行；空串已由后端归一 default。
+  const modeLine = (label: string, list?: ModeCountView[]) =>
+    list && list.length > 0 ? (
+      <Space size={4} wrap>
+        <Typography.Text type="secondary" style={{ fontSize: 11, width: 32 }}>{label}</Typography.Text>
+        {list.map((m) => (
+          <Tag key={m.value} style={{ fontSize: 11, marginInlineEnd: 0 }}>
+            {m.value} · {m.sessions}
+          </Tag>
+        ))}
+      </Space>
+    ) : null;
+  const hasModes = Boolean(rep && (rep.conv_modes?.length || rep.policy_modes?.length || rep.thinking_modes?.length));
+
   return (
     <div className="bq-insight-cell">
       <Card
@@ -118,6 +132,18 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
             pagination={false}
             scroll={{ x: 880 }}
           />
+        )}
+        {hasModes && (
+          <div style={{ marginTop: 10, borderTop: '1px solid #f0f0f0', paddingTop: 8 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              档位分布（窗口全量；三套档位语义正交，只回答用了多少，不作收敛依据）
+            </Typography.Text>
+            <Space direction="vertical" size={2} style={{ marginTop: 4, width: '100%' }}>
+              {modeLine('对话', rep?.conv_modes)}
+              {modeLine('放行', rep?.policy_modes)}
+              {modeLine('推理', rep?.thinking_modes)}
+            </Space>
+          </div>
         )}
       </Card>
     </div>
