@@ -13,10 +13,12 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg } from '../../api/client';
 import {
-  createRequirement, deleteRequirement, deliverRequirement, getRequirement, getRequirementBoard,
-  linkRequirement, listRequirements, unlinkRequirement, updateRequirement,
+  createRequirement, deleteRequirement, deliverRequirement, dispatchRequirement, getRequirement,
+  getRequirementBoard, linkRequirement, listRequirements, unlinkRequirement, updateRequirement,
   type RequirementBoard, type RequirementView,
 } from '../../api/requirements';
+import { listChains } from '../../api/chains';
+import type { ChainTemplateView } from '../../types/api';
 import { fmtDateTime } from '../../utils/datetime';
 import { EmptyState, ErrorState } from '../shared/StateViews';
 import { SessionStatusTag } from '../shared/StatusTag';
@@ -82,7 +84,23 @@ export function RequirementsView() {
   // 新建需求（手动通道入口——M2c 走查补：此前 create 端点无 UI 消费，手动通道断头）。
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form] = Form.useForm<{ title: string; priority?: string; team_slug?: string }>();
+  const [form] = Form.useForm<{ title: string; priority?: string; team_slug?: string; chain_slug?: string }>();
+  // 工作流模板目录（M4 模板市场，spec §6.3）：平台模板（team_id 空）+ 本队链 + 包链；
+  // 停用模板不进候选。创建时选中即自动派发一次 LOOP；详情抽屉可手动再派发/换绑。
+  const [chains, setChains] = useState<ChainTemplateView[]>([]);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchForm] = Form.useForm<{ chain_slug?: string; input?: string }>();
+  useEffect(() => {
+    void listChains()
+      .then((r) => setChains((r.chains ?? []).filter((c) => c.enabled)))
+      .catch(() => setChains([])); // 模板目录失败不拖垮需求页（选择器退化为空）
+  }, []);
+  const chainOptions = chains.map((c) => ({
+    value: c.slug,
+    label: `${c.name} · ${c.team_id ? `团队 ${c.team_id}` : c.created_by.startsWith('pack:') ? '包链' : '平台模板'}`,
+  }));
+  const chainNameOf = (slug?: string) => chains.find((c) => c.slug === slug)?.name ?? slug ?? '';
   // 关联会话实时态（M2b 多会话只读投影分片）：列表摘要优先（全局轮询已含状态），
   // 列表窗外的老会话按 ID 补拉详情并轮询；不切主会话、不复制 sessionStore。
   const watched = useSessionWatch(detail?.session_ids ?? []);
@@ -232,12 +250,20 @@ export function RequirementsView() {
     try {
       const v = await form.validateFields();
       setCreating(true);
-      await createRequirement({
+      const r = await createRequirement({
         title: v.title.trim(),
         priority: v.priority ?? '',
         team_slug: v.team_slug?.trim() ?? '',
+        chain_slug: v.chain_slug || undefined,
       });
-      message.success('已创建需求');
+      if (r.dispatch_error) {
+        // 自动派发失败：需求已建（后端不回滚）——显式 toast 原因，详情里可重试派发。
+        message.warning(`需求已创建，自动派发失败：${r.dispatch_error}`);
+      } else if (v.chain_slug) {
+        message.success('已创建需求并派发工作流');
+      } else {
+        message.success('已创建需求');
+      }
       setCreateOpen(false);
       form.resetFields();
       await refresh();
@@ -246,6 +272,29 @@ export function RequirementsView() {
       message.error(errMsg(e, '创建失败'));
     } finally {
       setCreating(false);
+    }
+  };
+
+  // 手动（重新）派发工作流模板：建 chain 会话并回链（后端状态推进 open→in_progress /
+  // done→reopened 同 LinkSession 口径）。换模板=选择其它候选，提交时回写绑定。
+  const doDispatch = async () => {
+    if (!detail) return;
+    try {
+      const v = await dispatchForm.validateFields();
+      setDispatching(true);
+      const r = await dispatchRequirement(detail.requirement_id, {
+        chain_slug: v.chain_slug || detail.chain_slug || undefined,
+        input: v.input?.trim() || undefined,
+      });
+      setDispatchOpen(false);
+      message.success(`已派发工作流：会话 ${r.session_id}`);
+      setDetail(r.requirement);
+      await refresh();
+    } catch (e) {
+      if (e && typeof e === 'object' && 'errorFields' in e) return;
+      message.error(errMsg(e, '派发失败'));
+    } finally {
+      setDispatching(false);
     }
   };
 
@@ -468,6 +517,9 @@ export function RequirementsView() {
           <Form.Item name="priority" label="优先级" initialValue="medium">
             <Select options={Object.entries(PRIORITY_META).map(([k, m]) => ({ value: k, label: m.label }))} />
           </Form.Item>
+          <Form.Item name="chain_slug" label="工作流模板（可选）" extra="平台/本队/包声明链；选中后创建即自动派发一次 LOOP">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="不绑定（稍后从详情派发）" options={chainOptions} />
+          </Form.Item>
           <Form.Item name="team_slug" label="团队（可选）" extra="须为本人所属团队；空=个人需求">
             <Input placeholder="team slug" />
           </Form.Item>
@@ -482,6 +534,7 @@ export function RequirementsView() {
                 <Tag color={STATUS_META[detail.status]?.color}>{STATUS_META[detail.status]?.label ?? detail.status}</Tag>
                 <Tag color={PRIORITY_META[detail.priority]?.color}>{PRIORITY_META[detail.priority]?.label ?? detail.priority}</Tag>
                 {detail.run_state ? <Tag color={RUN_STATE_META[detail.run_state]?.color}>{RUN_STATE_META[detail.run_state]?.label ?? detail.run_state}</Tag> : null}
+                {detail.chain_slug ? <Tag color="geekblue">模板 {chainNameOf(detail.chain_slug)}</Tag> : null}
               </div>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-tertiary, #999)' }}>
@@ -517,6 +570,14 @@ export function RequirementsView() {
               </Space.Compact>
             </div>
             <Space>
+              <Button
+                onClick={() => {
+                  dispatchForm.setFieldsValue({ chain_slug: detail.chain_slug, input: detail.title });
+                  setDispatchOpen(true);
+                }}
+              >
+                派发工作流
+              </Button>
               {detail.status !== 'done' && detail.status !== 'cancelled' ? (
                 <Button type="primary" onClick={() => void doDeliver(detail.requirement_id)}>交付判定</Button>
               ) : null}
@@ -527,6 +588,24 @@ export function RequirementsView() {
           </Space>
         ) : null}
       </Drawer>
+      <Modal
+        title={detail ? `派发工作流 · 需求 #${detail.requirement_id}` : '派发工作流'}
+        open={dispatchOpen}
+        onOk={() => void doDispatch()}
+        onCancel={() => setDispatchOpen(false)}
+        okText="确认派发"
+        confirmLoading={dispatching}
+        destroyOnHidden
+      >
+        <Form form={dispatchForm} layout="vertical" preserve={false}>
+          <Form.Item name="chain_slug" label="工作流模板" rules={[{ required: true, message: '请选择工作流模板' }]}>
+            <Select showSearch optionFilterProp="label" placeholder="选择模板" options={chainOptions} />
+          </Form.Item>
+          <Form.Item name="input" label="输入（可选）" extra="空=使用需求标题；作为 chain 会话的首轮输入">
+            <Input placeholder="派发给工作流的上下文" maxLength={8000} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 }

@@ -4,7 +4,8 @@
 import type {
   CreateRequirementReq,
   DeleteRequirementReq,
-  GetRequirementReq,
+  DispatchRequirementReq,
+  DispatchRequirementView,
   LinkRequirementReq,
   RequirementActionView,
   RequirementBoard,
@@ -47,6 +48,16 @@ export function createRequirement(req: CreateRequirementReq): Promise<Requiremen
   return post(`${BASE}/requirements`, req);
 }
 
+// 手动（重新）派发绑定的工作流模板（M4 模板市场/新需求自动派发 LOOP，spec §6.3）：
+// chain_slug 空=用需求绑定值；非空=换绑。input 空=需求标题；host 空=本机。
+export function dispatchRequirement(
+  requirementID: number,
+  opts: { chain_slug?: string; input?: string; host?: string } = {},
+): Promise<DispatchRequirementView> {
+  const body = { requirement_id: requirementID, ...opts } satisfies Partial<DispatchRequirementReq>;
+  return post(`${BASE}/requirements/${requirementID}/dispatch`, body);
+}
+
 export function updateRequirement(req: UpdateRequirementReq): Promise<RequirementActionView> {
   return post(`${BASE}/requirements/${req.requirement_id}/update`, req);
 }
@@ -71,4 +82,4 @@ export function deleteRequirement(requirementID: number, force = false): Promise
 }
 
 // 类型再导出（视图层复用；与 wire 单源）。
-export type { RequirementView, RequirementBoard, RequirementList };
+export type { RequirementView, RequirementBoard, RequirementList, DispatchRequirementView };

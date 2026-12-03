@@ -36,6 +36,8 @@ export interface RequirementView {
   source_ref?: string;
   // detail-only: linked sessions
   session_ids: string[];
+  // bound workflow template (M4 market/LOOP dispatch)
+  chain_slug?: string;
 }
 
 export interface CreateRequirementReq {
@@ -45,6 +47,8 @@ export interface CreateRequirementReq {
   owner?: string;
   // must be a team of the caller
   team_slug: string;
+  // bind workflow template => auto-dispatch on create
+  chain_slug?: string;
 }
 
 export interface UpdateRequirementReq {
@@ -93,6 +97,26 @@ export interface DeleteRequirementReq {
 }
 
 export interface RequirementActionView {
+  requirement: RequirementView;
+  // create 时自动派发失败原因（空=成功或未绑定模板）——需求已建，界面可据此重试派发。
+  dispatch_error?: string;
+}
+
+// DispatchRequirementReq manual (re)dispatch of the bound workflow template
+// (M4 market / new-requirement LOOP, spec §6.3). Empty chain_slug = use the
+// bound one; non-empty rebinds. Empty input = requirement title; empty host =
+// localhost (same as chain Run defaults).
+export interface DispatchRequirementReq {
+  requirement_id: number;
+  chain_slug?: string;
+  input?: string;
+  host?: string;
+}
+
+export interface DispatchRequirementView {
+  session_id: string;
+  // effective template slug
+  chain_slug: string;
   requirement: RequirementView;
 }
 

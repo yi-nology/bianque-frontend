@@ -15,6 +15,18 @@ vi.mock('../../api/requirements', () => ({
   deleteRequirement: vi.fn(),
   createRequirement: vi.fn(),
   updateRequirement: vi.fn(),
+  dispatchRequirement: vi.fn(),
+}));
+
+// 工作流模板目录（M4 模板市场）：平台/团队/包链三态；停用项不进候选。
+vi.mock('../../api/chains', () => ({
+  listChains: vi.fn(async () => ({
+    chains: [
+      { id: 'c1', slug: 'workflow/custom/disk', name: '磁盘排障链', description: '', spec_yaml: '', enabled: true, node_count: 3, created_by: 'alice', created_at: '', updated_at: '', team_id: '' },
+      { id: 'c2', slug: 'workflow/team/ops', name: '团队巡检链', description: '', spec_yaml: '', enabled: true, node_count: 2, created_by: 'bob', created_at: '', updated_at: '', team_id: 'ops' },
+      { id: 'c3', slug: 'workflow/custom/off', name: '停用链', description: '', spec_yaml: '', enabled: false, node_count: 1, created_by: 'alice', created_at: '', updated_at: '', team_id: '' },
+    ],
+  })),
 }));
 
 // 多会话只读投影（M2b）：列表外关联会话走 getSession 补拉——只替换该端点，
@@ -24,7 +36,7 @@ vi.mock('../../api/sessions', async (importOriginal) => {
   return { ...actual, getSession: vi.fn() };
 });
 
-import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement } from '../../api/requirements';
+import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement, dispatchRequirement } from '../../api/requirements';
 import { getSession } from '../../api/sessions';
 import { useSessionStore } from '../../store/sessionStore';
 import { RequirementsView } from './RequirementsView';
@@ -34,6 +46,7 @@ const mockBoard = vi.mocked(getRequirementBoard);
 const mockCreate = vi.mocked(createRequirement);
 const mockGetReq = vi.mocked(getRequirement);
 const mockUpdate = vi.mocked(updateRequirement);
+const mockDispatch = vi.mocked(dispatchRequirement);
 const mockGetSession = vi.mocked(getSession);
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -208,5 +221,28 @@ describe('RequirementsView 新建需求（M2c 走查修复）', () => {
     // 列表命中的会话不再打详情（列表单源）；列表外按 ID 补拉一次
     expect(mockGetSession).toHaveBeenCalledTimes(1);
     expect(mockGetSession).toHaveBeenCalledWith('old-1');
+  });
+});
+
+
+describe('RequirementsView 模板绑定与派发（M4 模板市场）', () => {
+  it('详情显示绑定模板名；点「派发工作流」按绑定模板提交 dispatch', async () => {
+    mockGetReq.mockResolvedValue(row({ requirement_id: 7, chain_slug: 'workflow/custom/disk' }) as never);
+    mockDispatch.mockResolvedValue({
+      session_id: 'sess-new',
+      chain_slug: 'workflow/custom/disk',
+      requirement: row({ requirement_id: 7, chain_slug: 'workflow/custom/disk', session_ids: ['sess-new'] }),
+    } as never);
+    window.location.hash = '#/requirements/7';
+    renderPage();
+    await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
+    // 模板 tag 用名称（不是裸 slug）
+    expect(screen.getByText('模板 磁盘排障链')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '派发工作流' }));
+    await waitFor(() => expect(screen.getByText('派发工作流 · 需求 #7')).toBeTruthy());
+    fireEvent.click(await screen.findByRole('button', { name: /确认派发/ }));
+    await waitFor(() => expect(mockDispatch).toHaveBeenCalledTimes(1));
+    expect(mockDispatch.mock.calls[0][0]).toBe(7);
+    expect(mockDispatch.mock.calls[0][1]).toMatchObject({ chain_slug: 'workflow/custom/disk', input: '磁盘告警复盘' });
   });
 });
