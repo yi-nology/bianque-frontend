@@ -105,6 +105,27 @@ export function AutomationRunHistory({
                 </Typography.Text>
               ),
           },
+          {
+            // 拍级排障链路 ID（M6）：run→会话→日志同值；一键复制（截断展示+完整拷贝）。
+            title: 'Trace',
+            dataIndex: 'trace_id',
+            width: 140,
+            render: (v?: string) =>
+              v ? (
+                <Typography.Text
+                  className="mono"
+                  style={{ fontSize: 12 }}
+                  title={v}
+                  copyable={{ text: v, tooltips: ['复制 Trace', '已复制'] }}
+                >
+                  {v.slice(0, 10)}…
+                </Typography.Text>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  -
+                </Typography.Text>
+              ),
+          },
           { title: '说明', dataIndex: 'error', ellipsis: true, render: (v: string) => v || '-' },
         ]}
       />

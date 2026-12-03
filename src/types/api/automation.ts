@@ -209,6 +209,8 @@ export interface AutomationRunView {
   created_at: string;
   // 会话终态回写（批608 FR-12）：空=未回写;succeeded|failed|needs_review
   outcome: string;
+  // 拍级排障链路 ID（M6，32 位 hex）：run→会话→日志互查；旧行/升级前为空
+  trace_id?: string;
 }
 
 export interface ListAutomationRunsView {

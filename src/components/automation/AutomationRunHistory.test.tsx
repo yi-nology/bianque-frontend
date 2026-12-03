@@ -38,6 +38,7 @@ beforeEach(() => {
       outcome: 'failed',
       session_id: 's1',
       error: '',
+      trace_id: '0123456789abcdef0123456789abcdef',
     },
   ]);
 });
@@ -53,5 +54,7 @@ describe('AutomationRunHistory（批681）', () => {
     );
     expect(await screen.findByText('失败')).toBeTruthy();
     expect(await screen.findByText('补跑')).toBeTruthy();
+    // M6：trace 列显形（截断展示，完整值经复制按钮取）
+    expect(await screen.findByText('0123456789…')).toBeTruthy();
   });
 });
