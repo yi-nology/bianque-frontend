@@ -1,9 +1,11 @@
 # bianque-frontend
 
-[扁鹊](https://git.enjoye.top/enjoydream/bianque) 智能运维诊断台的**前端独立仓**
+[扁鹊](https://github.com/yi-nology/bianque-service) 智能运维诊断台的**前端独立仓**
 （批六四六拆仓：自 monorepo `web/` 剥离，历史经 `git subtree split` 完整保留）。
+后端服务见 [bianque-service](https://github.com/yi-nology/bianque-service)，领域包
+内容资产见 [bianque-hub](https://github.com/yi-nology/bianque-hub)。
 
-React 18 + TypeScript + Vite + antd v5 + @ant-design/x：诊断会话时间线（流式/树形/
+React 19 + TypeScript + Vite + antd v6 + @ant-design/x：诊断会话时间线（流式/树形/
 思维流三视图）、插件/专家/技能/凭证/工作流等资产管理面、设置中心。与后端的唯一
 契约面 = **IDL 生成件**（`src/types/api/`，由 bianque-service 仓 `make ts-gen
 --out` 指向本仓生成，禁手编）。
@@ -12,10 +14,10 @@ React 18 + TypeScript + Vite + antd v5 + @ant-design/x：诊断会话时间线�
 
 | 仓 | 职责 |
 |---|---|
-| **bianque**（本仓上级，部署伞仓） | docker compose / k8s 交付与项目介绍 |
-| **bianque-service** | Go 后端（引擎/服务/工具面；控制台 embed 兜底） |
+| bianque（部署伞仓） | docker compose / k8s 交付与项目介绍（内部仓，不公开） |
+| **[bianque-service](https://github.com/yi-nology/bianque-service)** | Go 后端（引擎/服务/工具面；控制台 embed 兜底） |
 | **bianque-frontend**（本仓） | Web 控制台前端 |
-| bianque-hub | 领域包内容资产（生态/模板） |
+| **[bianque-hub](https://github.com/yi-nology/bianque-hub)** | 领域包内容资产（生态/模板） |
 
 ## 本地开发
 

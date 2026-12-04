@@ -1,3 +1,9 @@
 dist/
 node_modules/
 tsconfig.tsbuildinfo
+
+# 本地开发/代理工具状态，不入仓
+.mimosa/
+.v2c/
+.video_agent/
+.DS_Store
