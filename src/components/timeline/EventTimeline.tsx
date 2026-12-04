@@ -11,6 +11,8 @@ import { useHotkeys } from '../../hooks/useHotkeys';
 import { noteScroll, recallScroll } from '../../utils/sessionScrollMemory';
 import { shouldPrefetchEarlier } from '../../utils/historyPrefetch';
 import { useSessionStore } from '../../store/sessionStore';
+import { useConnectionGrace } from '../../hooks/useConnectionGrace';
+import { isTerminalStatus } from '../../utils/sessionStatus';
 import { ErrorPanel, ErrorPanelActions } from '../shared/ErrorPanel';
 import { BianqueMark } from '../shared/BianqueMark';
 import { failureReasonOf } from './timelineItems';
@@ -28,6 +30,10 @@ const VIEW_PREF_KEY = 'bq.timeline.view';
 export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
   // 连接态（批次623）：断连时内容面给「可能不是最新」提示；首屏无内容时给骨架。
   const connected = useSessionStore((s) => s.connected);
+  const sessionStatus = useSessionStore((s) => s.session?.status);
+  // 内容面断连提示与头部胶囊同源（useConnectionGrace）：切会话/新建的 bootstrap
+  // 衔接窗不闪；终态会话 SSE 主动关闭是预期行为，不是「内容可能不是最新」。
+  const staleVisible = useConnectionGrace();
   const bumpReconnect = useSessionStore((s) => s.bumpReconnect);
   const [view, setView] = useState<'stream' | 'tree' | 'thoughts'>(() => {
     // 视图偏好持久化（跨会话，同 reportView 跨会话偏好先例）：切一次记一次，重挂载/
@@ -258,7 +264,9 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
       <div className="chat-wrap">
         {/* 断连提示（批次623）：只在内容面已有东西时出现——否则骨架/等待屏已表达
             「尚未就绪」，两条提示叠加只是噪音。 */}
-        {!connected && items.length > 0 && <StaleNote onReconnect={bumpReconnect} />}
+        {staleVisible && !isTerminalStatus(sessionStatus) && items.length > 0 && (
+          <StaleNote onReconnect={bumpReconnect} />
+        )}
         <div className="timeline-switcher">
           {/* 执行进程胶囊占切换条左端（todo_updated 驱动）：收起态零遮挡——旧的右上
               绝对定位浮层盖住首条用户气泡与思维流首卡时钟，三视图通病 */}

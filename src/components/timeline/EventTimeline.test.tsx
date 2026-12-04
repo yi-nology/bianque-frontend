@@ -113,3 +113,25 @@ describe('EventTimeline 三视图', () => {
     expect(screen.getByText('流式')).toBeTruthy(); // 切换器仍在，说明是树形态
   });
 });
+// 内容面断连提示（遗留5 回归，2026-12-04 43 实弹）：成功会话的 SSE 在回合结束后
+// 主动关闭，connected=false 是**预期收尾**，不是「内容可能不是最新」；此前 StaleNote
+// 只看 connected，完成态会话也亮横幅（43 rev77 浏览器实弹在案）。
+describe('内容面断连提示', () => {
+  it('终态会话断连不显示提示（SSE 收尾关闭非故障）', async () => {
+    useSessionStore.setState({ connected: false, reconnectCount: 1 });
+    render(<AntApp><EventTimeline /></AntApp>);
+    await screen.findByText('磁盘满了怎么查');
+    expect(screen.queryByText('实时连接断开，内容可能不是最新')).toBeNull();
+  });
+
+  it('运行中会话真实断连仍显示提示', async () => {
+    useSessionStore.setState({
+      connected: false,
+      reconnectCount: 1,
+      session: { ...(useSessionStore.getState().session as object), status: 'running' } as never,
+    });
+    render(<AntApp><EventTimeline /></AntApp>);
+    await screen.findByText('磁盘满了怎么查');
+    expect(await screen.findByText('实时连接断开，内容可能不是最新')).toBeTruthy();
+  });
+});
