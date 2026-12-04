@@ -22,6 +22,12 @@ vi.mock('../../api/rsi', () => ({
   })),
   createRSITask: vi.fn(async () => ({ id: 3 })),
   advanceRSITask: vi.fn(async () => ({ id: 1, state: 'verifying' })),
+  getRSITask: vi.fn(async (id: number) => ({
+    id, title: '提升 io-analysis 根因命中率', problem: '三例磁盘故障归因偏差',
+    target_kind: 'expert', target_ref: 'specialists/io-analysis', state: 'drafting',
+    draft_ref: 'expert@v2-draft', trial_scope: 'team:ops',
+    created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-03T02:00:00Z', created_by: 'admin',
+  })),
 }));
 
 import { listRSITasks, createRSITask, advanceRSITask } from '../../api/rsi';
@@ -105,5 +111,15 @@ describe('RSIView（M5-C2）', () => {
     renderPage();
     expect(await screen.findByText('改进任务加载失败')).toBeTruthy();
     expect(screen.getAllByText('网关 502').length).toBeGreaterThan(0);
+  });
+
+  it('详情抽屉消费 getRSITask：草稿/试用范围/哈希/创建人显形（frontend #8）', async () => {
+    renderPage();
+    await screen.findByText('提升 io-analysis 根因命中率');
+    fireEvent.click(screen.getAllByRole('button', { name: /^详\s*情$/ })[0]);
+    await waitFor(() => expect(screen.getByText('改进任务 #1')).toBeTruthy());
+    expect(screen.getByText('expert@v2-draft')).toBeTruthy();
+    expect(screen.getByText('team:ops')).toBeTruthy();
+    expect(screen.getByText('admin')).toBeTruthy();
   });
 });
