@@ -85,6 +85,12 @@ export function RequirementsView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm<{ title: string; priority?: string; team_slug?: string; chain_slug?: string }>();
+  // 编辑台账（frontend #7）：后端 UpdateRequirementReq 已支持 title/priority/owner，
+  // 此前 UI 只发 status ⇒ 负责人不可改派、标题/优先级建单后不可纠错。状态仍走看板
+  // 拖拽（legalTransition 409 单源），本弹窗只管台账字段。
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editForm] = Form.useForm<{ title: string; priority?: string; owner?: string }>();
   // 工作流模板目录（M4 模板市场，spec §6.3）：平台模板（team_id 空）+ 本队链 + 包链；
   // 停用模板不进候选。创建时选中即自动派发一次 LOOP；详情抽屉可手动再派发/换绑。
   const [chains, setChains] = useState<ChainTemplateView[]>([]);
@@ -272,6 +278,39 @@ export function RequirementsView() {
       message.error(errMsg(e, '创建失败'));
     } finally {
       setCreating(false);
+    }
+  };
+
+  // 编辑台账字段（frontend #7）：空 owner=取消指派；状态不在此改（看板拖拽单源）。
+  const openEdit = () => {
+    if (!detail) return;
+    editForm.setFieldsValue({
+      title: detail.title,
+      priority: detail.priority,
+      owner: detail.owner ?? '',
+    });
+    setEditOpen(true);
+  };
+
+  const doEdit = async () => {
+    if (!detail) return;
+    try {
+      const v = await editForm.validateFields();
+      setEditing(true);
+      await updateRequirement({
+        requirement_id: detail.requirement_id,
+        title: v.title.trim(),
+        priority: v.priority ?? '',
+        owner: v.owner?.trim() ?? '',
+      });
+      message.success('已保存');
+      setEditOpen(false);
+      await refresh();
+    } catch (e) {
+      if (e && typeof e === 'object' && 'errorFields' in e) return; // 表单校验错：留在弹窗
+      message.error(errMsg(e, '保存失败'));
+    } finally {
+      setEditing(false);
     }
   };
 
@@ -533,6 +572,7 @@ export function RequirementsView() {
               <div style={{ marginTop: 6 }}>
                 <Tag color={STATUS_META[detail.status]?.color}>{STATUS_META[detail.status]?.label ?? detail.status}</Tag>
                 <Tag color={PRIORITY_META[detail.priority]?.color}>{PRIORITY_META[detail.priority]?.label ?? detail.priority}</Tag>
+                {detail.owner ? <Tag color="purple">负责人 {detail.owner}</Tag> : null}
                 {detail.run_state ? <Tag color={RUN_STATE_META[detail.run_state]?.color}>{RUN_STATE_META[detail.run_state]?.label ?? detail.run_state}</Tag> : null}
                 {detail.chain_slug ? <Tag color="geekblue">模板 {chainNameOf(detail.chain_slug)}</Tag> : null}
               </div>
@@ -570,6 +610,7 @@ export function RequirementsView() {
               </Space.Compact>
             </div>
             <Space>
+              <Button onClick={openEdit}>编辑</Button>
               <Button
                 onClick={() => {
                   dispatchForm.setFieldsValue({ chain_slug: detail.chain_slug, input: detail.title });
@@ -588,6 +629,31 @@ export function RequirementsView() {
           </Space>
         ) : null}
       </Drawer>
+      <Modal
+        title={detail ? `编辑需求 #${detail.requirement_id}` : '编辑需求'}
+        open={editOpen}
+        onOk={() => void doEdit()}
+        onCancel={() => setEditOpen(false)}
+        okText="保存"
+        confirmLoading={editing}
+        destroyOnHidden
+      >
+        <Form form={editForm} layout="vertical" preserve={false}>
+          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }, { max: 200 }]}>
+            <Input placeholder="一句话描述需求" maxLength={200} />
+          </Form.Item>
+          <Form.Item name="priority" label="优先级">
+            <Select options={Object.entries(PRIORITY_META).map(([k, m]) => ({ value: k, label: m.label }))} />
+          </Form.Item>
+          <Form.Item
+            name="owner"
+            label="负责人"
+            extra="填用户名；留空=取消指派。状态仍由看板拖拽推进（done 仅经交付）。"
+          >
+            <Input placeholder="如 admin（留空=取消指派）" maxLength={64} />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Modal
         title={detail ? `派发工作流 · 需求 #${detail.requirement_id}` : '派发工作流'}
         open={dispatchOpen}

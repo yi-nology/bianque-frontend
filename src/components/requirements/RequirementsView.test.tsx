@@ -246,3 +246,21 @@ describe('RequirementsView 模板绑定与派发（M4 模板市场）', () => {
     expect(mockDispatch.mock.calls[0][1]).toMatchObject({ chain_slug: 'workflow/custom/disk', input: '磁盘告警复盘' });
   });
 });
+
+describe('RequirementsView 编辑台账（frontend #7）', () => {
+  it('详情编辑标题/优先级/负责人并调 update 端点', async () => {
+    mockGetReq.mockResolvedValue(row({ requirement_id: 7, owner: '' }) as never);
+    window.location.hash = '#/requirements/7';
+    renderPage();
+    await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^编\s*辑$/ }));
+    await waitFor(() => expect(screen.getByLabelText('负责人')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('标题'), { target: { value: '磁盘告警复盘（改派）' } });
+    fireEvent.change(screen.getByLabelText('负责人'), { target: { value: 'alice' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^保\s*存$/ }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0][0]).toMatchObject({
+      requirement_id: 7, title: '磁盘告警复盘（改派）', owner: 'alice',
+    });
+  });
+});

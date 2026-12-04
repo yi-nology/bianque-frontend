@@ -3,10 +3,10 @@
 //   → verifying 草稿引用；→ trial 回放验证运行；→ published 版本+线上哈希；→ rolled_back 原因。
 // 后端状态机闭集/并发 CAS 在 rsi.Svc（前端只做入口提示，不重复判定合法性——非法迁移
 // 仍由后端 409 收敛，避免两端各写一份状态机漂移）。
-import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
-import { advanceRSITask, createRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
+import { advanceRSITask, createRSITask, getRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
 import { errMsg } from '../../api/client';
 import { EmptyState, ErrorState } from '../shared/StateViews';
 import { fmtDateTime } from '../../utils/datetime';
@@ -70,6 +70,21 @@ export function RSIView() {
   const [advanceBusy, setAdvanceBusy] = useState(false);
   const [createForm] = Form.useForm<CreateForm>();
   const [advanceForm] = Form.useForm<AdvanceForm>();
+  // 详情抽屉（frontend #8）：此前 getRSITask 全仓无消费，页面上只能看到表格截断的
+  // 版本/哈希。详情面只读（推进仍走弹窗，状态机合法性单源在后端）。
+  const [detail, setDetail] = useState<RSITaskView | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const openDetail = async (row: RSITaskView) => {
+    setDetailLoading(true);
+    try {
+      setDetail(await getRSITask(row.id));
+    } catch (e) {
+      message.error(errMsg(e, '详情加载失败'));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -181,13 +196,17 @@ export function RSIView() {
     },
     { title: '更新时间', dataIndex: 'updated_at', width: 170, render: (v?: string) => fmtDateTime(v) },
     {
-      title: '操作', width: 110,
-      render: (_, r) =>
-        RSI_TRANSITIONS[r.state]?.length ? (
-          <Button size="small" onClick={() => openAdvance(r)}>推进</Button>
-        ) : (
-          <Typography.Text type="secondary">终态</Typography.Text>
-        ),
+      title: '操作', width: 160,
+      render: (_, r) => (
+        <Space size={4}>
+          <Button size="small" onClick={() => void openDetail(r)}>详情</Button>
+          {RSI_TRANSITIONS[r.state]?.length ? (
+            <Button size="small" type="primary" onClick={() => openAdvance(r)}>推进</Button>
+          ) : (
+            <Typography.Text type="secondary">终态</Typography.Text>
+          )}
+        </Space>
+      ),
     },
   ];
 
@@ -217,6 +236,52 @@ export function RSIView() {
           scroll={{ x: 1100 }}
         />
       )}
+
+      <Drawer
+        width={560}
+        open={detail != null}
+        onClose={() => setDetail(null)}
+        title={detail ? `改进任务 #${detail.id}` : ''}
+        loading={detailLoading}
+      >
+        {detail ? (
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <div>
+              <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 6 }}>{detail.title}</Typography.Title>
+              <Space size={6} wrap>
+                {stateTag(detail.state)}
+                <Tag>{KIND_META[detail.target_kind] ?? detail.target_kind}</Tag>
+                <Typography.Text code style={{ fontSize: 12 }}>{detail.target_ref}</Typography.Text>
+              </Space>
+            </div>
+            <Descriptions
+              size="small"
+              column={1}
+              bordered
+              items={[
+                { key: 'problem', label: '问题描述', children: detail.problem || '—' },
+                { key: 'draft', label: '修改稿引用', children: detail.draft_ref || '—' },
+                { key: 'verify', label: '回放验证运行', children: detail.verify_eval_run_id || '—' },
+                { key: 'scope', label: '试用范围', children: detail.trial_scope || '—' },
+                { key: 'version', label: '发布版本', children: detail.published_version || '—' },
+                {
+                  key: 'hash',
+                  label: '线上内容哈希',
+                  children: detail.live_hash ? <span className="mono">{detail.live_hash}</span> : '—',
+                },
+                { key: 'rollback', label: '回滚原因', children: detail.rollback_reason || '—' },
+                { key: 'creator', label: '创建人', children: detail.created_by || '—' },
+                { key: 'created', label: '创建时间', children: fmtDateTime(detail.created_at) },
+                { key: 'updated', label: '更新时间', children: fmtDateTime(detail.updated_at) },
+              ]}
+            />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              状态机：提议 → 起草 → 验证 → 试用 → 发布 → 观察（回滚为终态）。推进动作仍走列表「推进」弹窗——
+              修改稿/回放运行/版本+线上哈希/回滚原因按目标态强制。
+            </Typography.Text>
+          </Space>
+        ) : null}
+      </Drawer>
 
       <Modal
         title="新建改进任务"
