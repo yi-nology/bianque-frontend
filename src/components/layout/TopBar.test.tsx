@@ -49,6 +49,15 @@ describe('TopBar 断连胶囊布局', () => {
     render(<TopBar view="overview" showDisconnect={false} />);
     expect(document.querySelector('.conn-chip')).toBeNull();
   });
+
+  it('连接正常（connected=true）即使 showDisconnect 也不渲染胶囊', () => {
+    // 2026-12-04 修：此前 hook 在 connected=true 时返回 true，TopBar 正向消费
+    // ⇒ 连接正常反而常亮「连接断开」。反向判据钉住语义。
+    useSessionStore.setState({ connected: true, reconnectCount: 0 });
+    render(<TopBar view="sessions" showDisconnect />);
+    expect(document.querySelector('.conn-chip')).toBeNull();
+    useSessionStore.setState({ connected: false, reconnectCount: 0 });
+  });
 });
 
 // 批次四百四十九：顶栏身份区（ADMIN / 用户名 / 修改密码 / 退出）整块删除——

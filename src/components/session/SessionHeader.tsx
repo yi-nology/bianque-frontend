@@ -368,7 +368,9 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
         </div>
         <div className="session-topbar-meta">
           {/* 断连指示放次行元信息首位：不挤主行行动按钮群，出现/消失不再推移「提炼/链拓扑」 */}
-          {!connChipVisible && <ConnectionChip />}
+          {/* 终态会话不亮断连胶囊：SSE 在回合结束后关闭是预期（后端重发版后完成态
+              会话亮「连接断开」的实弹根因）；只有非终态才代表真实断流。 */}
+          {connChipVisible && !isTerminalStatus(session.status) && <ConnectionChip />}
           <UnknownEventsChip />
           {/* 目标身份（批次623 从主行下移）：host/cluster 属「身份类元信息」，与标题
               争主行宽度只会让标题更早截断；待确认态同样归此。 */}
