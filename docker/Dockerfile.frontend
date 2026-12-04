@@ -12,12 +12,12 @@
 #   pnpm build
 #   docker build -f deploy/compose/Dockerfile.frontend -t bianque-web:<ver> .
 #
-# 基镜像钉死小版本（同后端 Dockerfile 的钉版纪律：浮动 tag = 不可复现交付）。
-# 内网可达时可用麒麟源 cr.kylinos.cn/basekylin/openresty:1.31.1.1-minimal-ky10sp3_2403
-# 覆盖（43 集群该镜像已在位，离线可换）。
-FROM openresty/openresty:1.27.2.2-alpine
+# 基镜像：openresty 官方 alpine 浮标（1.27.2.2-alpine 在 Docker Hub 不存在，
+# 实弹 not found）；待 registry 可查后改钉 digest。内网可达时可用麒麟源
+# cr.kylinos.cn/basekylin/openresty:1.31.1.1-minimal-ky10sp3_2403 覆盖（43 已在位）。
+FROM openresty/openresty:alpine
 
-LABEL bq.runtime.base="openresty/openresty:1.27.2.2-alpine"
+LABEL bq.runtime.base="openresty/openresty:alpine"
 LABEL bq.runtime.role="frontend"
 
 # 静态产物 + 站点配置
