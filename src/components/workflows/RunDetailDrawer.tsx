@@ -8,12 +8,12 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
 import { errMsg } from '../../api/client';
-import { getSession, listEventsBefore, rerunSessionNode } from '../../api/sessions';
+import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
 import { costLabel } from '../../utils/usage';
 import { StatusBadge } from '../shared/StatusBadge';
-import type { SessionDetailView } from '../../types/api';
+import type { SessionDetailView, SessionNodeView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
 
 export interface RunLike {
@@ -36,6 +36,9 @@ interface RunNode {
   status: string;
   at: string;
   extra: Record<string, unknown>;
+  // 节点检查器补充（bq_chain_node_result）：续跑凭据与「有产物」标记。
+  ref?: string;
+  hasArtifact?: boolean;
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'needs_review']);
@@ -85,6 +88,28 @@ function extraText(extra: Record<string, unknown>): string {
     parts.push(`${k}=${s.length > 80 ? `${s.slice(0, 80)}…` : s}`);
   }
   return parts.join(' · ');
+}
+
+// 节点报告（protocol.Report 线格式）解析：坏 JSON/非对象一律 null，前端给原文兜底，
+// 不把畸形报告渲染成「空结论」。纯函数导出供用例直接判。
+export interface NodeReport {
+  agent_name?: string;
+  domain?: string;
+  symptom?: string;
+  conclusion?: string;
+  impact?: string;
+  evidence?: Array<{ tool?: string; snippet?: string; interpretation?: string }>;
+  recommendation?: { steps?: string[] };
+}
+
+export function parseNodeReport(report?: string): NodeReport | null {
+  if (!report) return null;
+  try {
+    const v = JSON.parse(report) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as NodeReport) : null;
+  } catch {
+    return null;
+  }
 }
 
 // 事件窗口：长会话一次只取最近 500 条时，chain_node 可能整批落在窗口外（实弹：
@@ -141,6 +166,11 @@ export function RunDetailDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [rerunning, setRerunning] = useState('');
+  // 节点检查器（LoopForge 对标）：选中节点 + 产物全文/错误（404=非产出节点）。
+  const [inspect, setInspect] = useState<RunNode | null>(null);
+  const [artifact, setArtifact] = useState<SessionNodeView | null>(null);
+  const [artifactErr, setArtifactErr] = useState('');
+  const [artifactLoading, setArtifactLoading] = useState(false);
 
   const sid = run?.session_id ?? '';
   const load = useCallback(async () => {
@@ -148,9 +178,25 @@ export function RunDetailDrawer({
     setLoading(true);
     setError('');
     try {
-      const [d, hist] = await Promise.all([getSession(sid), loadRunEvents(sid)]);
+      const [d, hist, arts] = await Promise.all([
+        getSession(sid),
+        loadRunEvents(sid),
+        // artifact 清单是增强面：老后端/暂时失败不阻断运行详情主数据。
+        listSessionNodes(sid).catch(() => null),
+      ]);
+      const eventNodes = collectNodes(hist.events);
+      const byID = new Map((arts?.nodes ?? []).map((a) => [a.node_id, a]));
+      const seen = new Set(eventNodes.map((n) => n.id));
+      for (const a of arts?.nodes ?? []) {
+        if (seen.has(a.node_id)) continue;
+        // 事件窗口可能截断：有产物但无 chain_node 事件的节点也补进表（来源=产物表）。
+        eventNodes.push({ id: a.node_id, type: '', status: a.status, at: a.updated_at, extra: {}, ref: a.ref, hasArtifact: true });
+      }
       setDetail(d);
-      setNodes(collectNodes(hist.events));
+      setNodes(eventNodes.map((n) => {
+        const a = byID.get(n.id);
+        return a ? { ...n, ref: a.ref, hasArtifact: true, status: n.status || a.status } : n;
+      }));
       setEvents(hist.events);
       setScanned(hist.scanned);
       setHistoryTruncated(hist.truncated);
@@ -229,15 +275,47 @@ export function RunDetailDrawer({
     }
   };
 
+  const inspectNode = async (r: RunNode) => {
+    setInspect(r);
+    setArtifact(null);
+    setArtifactErr('');
+    if (!sid) return;
+    setArtifactLoading(true);
+    try {
+      setArtifact(await getSessionNode(sid, r.id));
+    } catch (e) {
+      // 404 是正常形态：condition/approval/notify 等节点不产报告。
+      setArtifactErr(errMsg(e, '该节点没有持久产物'));
+    } finally {
+      setArtifactLoading(false);
+    }
+  };
+
+  const nodeEventRows = useMemo(() => {
+    if (!inspect) return [] as WireEvent[];
+    return events
+      .filter((e) => {
+        const p = (e.payload ?? {}) as Record<string, unknown>;
+        return String(p.node_id ?? p.path ?? '') === inspect.id;
+      })
+      .slice(-80)
+      .reverse();
+  }, [events, inspect]);
+
+  const report = useMemo(() => parseNodeReport(artifact?.report), [artifact]);
+
   const columns: ColumnsType<RunNode> = [
     {
       title: '节点',
       dataIndex: 'id',
-      width: 200,
-      render: (v: string) => (
-        <Typography.Text className="mono" style={{ fontSize: 12 }} ellipsis={{ tooltip: v }}>
-          {v}
-        </Typography.Text>
+      width: 220,
+      render: (v: string, r: RunNode) => (
+        <Space size={4}>
+          <Typography.Text className="mono" style={{ fontSize: 12 }} ellipsis={{ tooltip: v }}>
+            {v}
+          </Typography.Text>
+          {r.hasArtifact ? <Tag color="blue">产物</Tag> : null}
+        </Space>
       ),
     },
     { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag>{v || '—'}</Tag> },
@@ -258,27 +336,33 @@ export function RunDetailDrawer({
     },
     {
       title: '',
-      width: 76,
-      render: (_, r) =>
-        terminal ? (
-          <Popconfirm
-            title={`重开节点 ${r.id}？`}
-            description="复用已完成上游产物，重跑本节点及下游（原结果留痕）"
-            okText="重开"
-            cancelText="取消"
-            onConfirm={() => void rerun(r.id)}
-          >
-            <Button size="small" type="link" style={{ padding: 0 }} loading={rerunning === r.id}>
-              重跑
-            </Button>
-          </Popconfirm>
-        ) : (
-          <Tooltip title="会话终态后可重跑节点">
-            <Button size="small" type="link" style={{ padding: 0 }} disabled>
-              重跑
-            </Button>
-          </Tooltip>
-        ),
+      width: 128,
+      render: (_, r) => (
+        <Space size={8}>
+          <Button size="small" type="link" style={{ padding: 0 }} onClick={() => void inspectNode(r)}>
+            检查
+          </Button>
+          {terminal ? (
+            <Popconfirm
+              title={`重开节点 ${r.id}？`}
+              description="复用已完成上游产物，重跑本节点及下游（原结果留痕）"
+              okText="重开"
+              cancelText="取消"
+              onConfirm={() => void rerun(r.id)}
+            >
+              <Button size="small" type="link" style={{ padding: 0 }} loading={rerunning === r.id}>
+                重跑
+              </Button>
+            </Popconfirm>
+          ) : (
+            <Tooltip title="会话终态后可重跑节点">
+              <Button size="small" type="link" style={{ padding: 0 }} disabled>
+                重跑
+              </Button>
+            </Tooltip>
+          )}
+        </Space>
+      ),
     },
   ];
 
@@ -427,6 +511,134 @@ export function RunDetailDrawer({
           },
         ]}
       />
+      <Drawer
+        width={560}
+        open={!!inspect}
+        onClose={() => {
+          setInspect(null);
+          setArtifact(null);
+          setArtifactErr('');
+        }}
+        title={inspect ? `节点 · ${inspect.id}` : '节点'}
+        extra={
+          inspect && sid ? (
+            <Button size="small" onClick={() => void inspectNode(inspect)} loading={artifactLoading}>
+              重新加载
+            </Button>
+          ) : null
+        }
+      >
+        {inspect ? (
+          <>
+            <Descriptions
+              size="small"
+              column={2}
+              bordered
+              items={[
+                { key: 'id', label: '节点', children: inspect.id, span: 2 },
+                { key: 'type', label: '类型', children: inspect.type || '—' },
+                { key: 'status', label: '状态', children: <StatusBadge kind="node" status={inspect.status} /> },
+                { key: 'ref', label: '凭据', children: inspect.ref || '—' },
+                { key: 'at', label: '最近事件', children: fmtDateTime(inspect.at) },
+              ]}
+            />
+            {artifactLoading ? (
+              <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+                产物加载中…
+              </Typography.Text>
+            ) : null}
+            {!artifactLoading && artifactErr ? (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginTop: 12 }}
+                message="该节点没有持久产物"
+                description={`${artifactErr}（条件/审批/通知类节点不产报告；运行未收尾时产物也尚未落库）`}
+              />
+            ) : null}
+            {!artifactLoading && artifact ? (
+              <div className="run-node-report">
+                <Typography.Title level={5} style={{ marginTop: 16 }}>
+                  产物报告
+                </Typography.Title>
+                {report ? (
+                  <>
+                    {report.conclusion ? (
+                      <section>
+                        <Typography.Text strong>结论</Typography.Text>
+                        <p className="run-node-report-text">{report.conclusion}</p>
+                      </section>
+                    ) : null}
+                    {report.symptom ? (
+                      <section>
+                        <Typography.Text strong>症状</Typography.Text>
+                        <p className="run-node-report-text">{report.symptom}</p>
+                      </section>
+                    ) : null}
+                    {report.impact ? (
+                      <section>
+                        <Typography.Text strong>影响</Typography.Text>
+                        <p className="run-node-report-text">{report.impact}</p>
+                      </section>
+                    ) : null}
+                    {report.recommendation?.steps?.length ? (
+                      <section>
+                        <Typography.Text strong>建议步骤</Typography.Text>
+                        <ol className="run-node-report-text">
+                          {report.recommendation.steps.map((step, i) => (
+                            <li key={i}>{step}</li>
+                          ))}
+                        </ol>
+                      </section>
+                    ) : null}
+                    {report.evidence?.length ? (
+                      <section>
+                        <Typography.Text strong>证据（{report.evidence.length}）</Typography.Text>
+                        <ul className="run-node-evidence">
+                          {report.evidence.map((e, i) => (
+                            <li key={i}>
+                              {e.tool ? <code>{e.tool}</code> : null}
+                              <span>{e.snippet || e.interpretation || '—'}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
+                    <details className="run-node-raw">
+                      <summary>原始 JSON</summary>
+                      <pre className="run-node-extra">{JSON.stringify(report, null, 2)}</pre>
+                    </details>
+                  </>
+                ) : (
+                  <pre className="run-node-extra">{artifact.report || '（报告为空）'}</pre>
+                )}
+              </div>
+            ) : null}
+            <div className="run-node-events">
+              <Typography.Title level={5} style={{ marginTop: 16 }}>
+                节点事件（{nodeEventRows.length}）
+              </Typography.Title>
+              {nodeEventRows.length === 0 ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  事件窗口内没有该节点的事件（事件可能已截断或该节点仅产报告）。
+                </Typography.Text>
+              ) : (
+                <div className="run-trace" role="list">
+                  {nodeEventRows.map((e) => (
+                    <div className="run-trace-row" role="listitem" key={e.id}>
+                      <span className="run-trace-time">{fmtDateTime(e.occurred_at)}</span>
+                      <span className={`run-trace-type run-trace-type--${e.level || 'info'}`}>{e.type}</span>
+                      <span className="run-trace-text" title={eventPreview(e)}>
+                        {eventPreview(e) || '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        ) : null}
+      </Drawer>
     </Drawer>
   );
 }
