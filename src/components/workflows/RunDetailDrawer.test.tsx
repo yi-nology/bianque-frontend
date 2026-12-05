@@ -10,11 +10,12 @@ vi.mock('../../api/sessions', () => ({
   getSession: vi.fn(),
   listEventsBefore: vi.fn(),
   listSessionNodes: vi.fn(),
+  listSessionNodeEvents: vi.fn(),
   getSessionNode: vi.fn(),
   rerunSessionNode: vi.fn(),
 }));
 
-import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { copyText } from '../../utils/clipboard';
 import { RunDetailDrawer, eventAgent, eventPreview, nodeDuration, nodeScopedEvents, parseNodeReport } from './RunDetailDrawer';
 
@@ -165,6 +166,40 @@ describe('RunDetailDrawer 节点检查器', () => {
     await waitFor(() => expect(copyText).toHaveBeenCalled());
     expect(String(vi.mocked(copyText).mock.calls[0][0])).toContain('磁盘使用率');
     expect(vi.mocked(getSessionNode)).toHaveBeenCalledWith('s1', 'n1');
+  });
+
+  it('有事件区间时窗口模式走后端精确端点，并显示区间标识', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: { session_id: 's1', case_id: 'c1', status: 'succeeded', title: '区间', host: 'h1' },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([
+      ev(1, { node_id: 'n1', node_type: 'agent', status: 'succeeded' }),
+    ] as never);
+    vi.mocked(listSessionNodes).mockResolvedValue({
+      session_id: 's1',
+      nodes: [{ node_id: 'n1', chain_slug: 'wf/x', ref: 'expert:a', status: 'succeeded', updated_at: '2026-12-05T01:00:00Z' }],
+    } as never);
+    vi.mocked(getSessionNode).mockResolvedValue({
+      node_id: 'n1', chain_slug: 'wf/x', ref: 'expert:a', status: 'succeeded', updated_at: '2026-12-05T01:00:00Z',
+      event_id_start: 10, event_id_end: 20, report: JSON.stringify({ conclusion: 'c' }),
+    } as never);
+    vi.mocked(listSessionNodeEvents).mockResolvedValue([
+      { id: 12, type: 'tool_result', level: 'info', session_id: 's1', payload: { text: 'remote-node-event' }, occurred_at: '2026-12-05T01:00:00Z' },
+    ] as never);
+
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByText('n1')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /检\s*查/ }));
+    await screen.findByText('产物报告');
+    fireEvent.click(screen.getByRole('checkbox', { name: /含窗口活动/ }));
+    await waitFor(() => expect(listSessionNodeEvents).toHaveBeenCalledWith('s1', 'n1', 0, 2000));
+    expect(await screen.findByText('remote-node-event')).toBeTruthy();
+    expect(screen.getByText(/后端精确区间 \[10, 20\]/)).toBeTruthy();
   });
 
   it('无产物节点：显式提示，不渲染空报告', async () => {

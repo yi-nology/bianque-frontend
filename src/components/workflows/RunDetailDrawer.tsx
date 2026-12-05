@@ -8,7 +8,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
 import { errMsg } from '../../api/client';
-import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
 import { copyText } from '../../utils/clipboard';
@@ -209,7 +209,12 @@ export function RunDetailDrawer({
   const [artifact, setArtifact] = useState<SessionNodeView | null>(null);
   const [artifactErr, setArtifactErr] = useState('');
   const [artifactLoading, setArtifactLoading] = useState(false);
-  const [nodeWindow, setNodeWindow] = useState(false); // 含生命周期窗口内的过程事件（近似归因）
+  const [nodeWindow, setNodeWindow] = useState(false); // 含生命周期窗口内的过程事件
+  // 后端精确区间事件（产物行 event_id_start/end）：有区间时窗口模式走服务端过滤，
+  // 无区间（历史产物）回落本地近似窗口——界面明确区分，不冒充精确。
+  const [nodeEventPage, setNodeEventPage] = useState<WireEvent[] | null>(null);
+  const [nodeEventLoading, setNodeEventLoading] = useState(false);
+  const [nodeEventErr, setNodeEventErr] = useState('');
 
   const sid = run?.session_id ?? '';
   const load = useCallback(async () => {
@@ -330,10 +335,42 @@ export function RunDetailDrawer({
     }
   };
 
+  const nodeRange = artifact?.event_id_start && artifact?.event_id_end && artifact.event_id_end >= artifact.event_id_start
+    ? { start: artifact.event_id_start, end: artifact.event_id_end }
+    : null;
+
+  useEffect(() => {
+    if (!inspect || !nodeWindow) {
+      setNodeEventPage(null);
+      setNodeEventErr('');
+      return;
+    }
+    if (!sid || !nodeRange) return; // 无区间：本地近似窗口兜底
+    let cancelled = false;
+    setNodeEventLoading(true);
+    listSessionNodeEvents(sid, inspect.id, 0, 2000)
+      .then((rows) => {
+        if (!cancelled) setNodeEventPage(rows);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setNodeEventPage(null);
+          setNodeEventErr(errMsg(e, '节点事件加载失败（已回落本地窗口）'));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setNodeEventLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inspect, nodeWindow, sid, nodeRange?.start, nodeRange?.end]);
+
   const nodeEventRows = useMemo(() => {
     if (!inspect) return [] as WireEvent[];
+    if (nodeWindow && nodeEventPage) return nodeEventPage.slice(-200).reverse();
     return nodeScopedEvents(events, inspect.id, nodeWindow).slice(-80).reverse();
-  }, [events, inspect, nodeWindow]);
+  }, [events, inspect, nodeWindow, nodeEventPage]);
 
   const report = useMemo(() => parseNodeReport(artifact?.report), [artifact]);
   // 节点产物里的可视化附件（LoopForge 节点产物同款）：与终报图表共用归一化/渲染链，
@@ -689,10 +726,26 @@ export function RunDetailDrawer({
                 <Typography.Title level={5} style={{ marginTop: 16 }}>
                   节点事件（{nodeEventRows.length}）
                 </Typography.Title>
-                <Checkbox checked={nodeWindow} onChange={(e) => setNodeWindow(e.target.checked)}>
-                  含窗口活动（近似）
-                </Checkbox>
+                <Space size={6}>
+                  <Checkbox checked={nodeWindow} onChange={(e) => setNodeWindow(e.target.checked)}>
+                    含窗口活动
+                  </Checkbox>
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    {nodeWindow
+                      ? nodeRange && nodeEventPage
+                        ? `后端精确区间 [${nodeRange.start}, ${nodeRange.end}]${nodeEventPage.length >= 2000 ? '（前 2000 条）' : ''}`
+                        : nodeEventLoading
+                          ? '区间加载中…'
+                          : nodeRange
+                            ? '区间加载失败，按本地窗口近似'
+                            : '历史产物无区间，按本地窗口近似'
+                      : '仅链级事件'}
+                  </Typography.Text>
+                </Space>
               </div>
+              {nodeEventErr ? (
+                <Alert type="warning" showIcon message={nodeEventErr} style={{ marginBottom: 8 }} />
+              ) : null}
               {nodeEventRows.length === 0 ? (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   事件窗口内没有该节点的事件（事件可能已截断或该节点仅产报告）。
