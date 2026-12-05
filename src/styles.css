@@ -5369,3 +5369,9 @@ ol.run-node-report-text {
   gap: 8px;
   margin-top: 8px;
 }
+.run-node-report-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}

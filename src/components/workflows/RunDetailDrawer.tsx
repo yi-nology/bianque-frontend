@@ -11,6 +11,7 @@ import { errMsg } from '../../api/client';
 import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
+import { copyText } from '../../utils/clipboard';
 import { normalizeCharts } from '../../utils/charts';
 import { costLabel } from '../../utils/usage';
 import { ChartBlock } from '../charts/ChartBlock';
@@ -564,9 +565,24 @@ export function RunDetailDrawer({
             ) : null}
             {!artifactLoading && artifact ? (
               <div className="run-node-report">
-                <Typography.Title level={5} style={{ marginTop: 16 }}>
-                  产物报告
-                </Typography.Title>
+                <div className="run-node-report-head">
+                  <Typography.Title level={5} style={{ marginTop: 16 }}>
+                    产物报告
+                  </Typography.Title>
+                  <Button
+                    size="small"
+                    type="link"
+                    style={{ padding: 0 }}
+                    disabled={!artifact.report}
+                    onClick={() => {
+                      void copyText(artifact.report ?? '')
+                        .then(() => message.success('报告 JSON 已复制'))
+                        .catch(() => message.error('复制失败（浏览器未授权剪贴板）'));
+                    }}
+                  >
+                    复制 JSON
+                  </Button>
+                </div>
                 {report ? (
                   <>
                     {report.conclusion ? (

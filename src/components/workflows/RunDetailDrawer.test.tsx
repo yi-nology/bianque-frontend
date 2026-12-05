@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 
+vi.mock('../../utils/clipboard', () => ({ copyText: vi.fn(() => Promise.resolve()) }));
+
 vi.mock('../../api/sessions', () => ({
   getSession: vi.fn(),
   listEventsBefore: vi.fn(),
@@ -13,6 +15,7 @@ vi.mock('../../api/sessions', () => ({
 }));
 
 import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { copyText } from '../../utils/clipboard';
 import { RunDetailDrawer, eventAgent, eventPreview, parseNodeReport } from './RunDetailDrawer';
 
 const ev = (id: number, payload: Record<string, unknown>) => ({
@@ -157,6 +160,10 @@ describe('RunDetailDrawer 节点检查器', () => {
     expect(screen.getByText('清理旧日志')).toBeTruthy();
     // 产物图表（LoopForge 节点产物）：与终报图表共用 ChartBlock 渲染链
     expect(screen.getByText('磁盘分布')).toBeTruthy();
+    // 报告复制（产物交付面）：复制的是 report 原始 JSON
+    fireEvent.click(screen.getByRole('button', { name: /复制 JSON/ }));
+    await waitFor(() => expect(copyText).toHaveBeenCalled());
+    expect(String(vi.mocked(copyText).mock.calls[0][0])).toContain('磁盘使用率');
     expect(vi.mocked(getSessionNode)).toHaveBeenCalledWith('s1', 'n1');
   });
 
