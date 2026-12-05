@@ -9,12 +9,18 @@ import { App as AntApp } from 'antd';
 import { useState } from 'react';
 import { ApprovalCard } from './ApprovalCard';
 import * as approvalsApi from '../../api/approvals';
+import * as sessionsApi from '../../api/sessions';
 import { ApiError } from '../../api/client';
 import type { ApprovalView } from '../../types/api';
 
 vi.mock('../../api/approvals', () => ({
   decide: vi.fn(),
   getApproval: vi.fn(),
+  rework: vi.fn(),
+}));
+
+vi.mock('../../api/sessions', () => ({
+  listSessionChainNodes: vi.fn(() => Promise.resolve({ session_id: 's1', nodes: [] })),
 }));
 
 const base = {
@@ -126,5 +132,34 @@ describe('ApprovalCard 委派联调（批C6）', () => {
     );
     expect(screen.getByText('部分放行：第 1、2 步')).toBeTruthy();
     expect(screen.queryByText('转交审批')).toBeNull();
+  });
+});
+
+describe('ApprovalCard 退回重跑（#26，chain_gate）', () => {
+  it('链闸门卡显示退回入口：默认最后节点，提交 decision=rework + target_node', async () => {
+    vi.mocked(sessionsApi.listSessionChainNodes).mockResolvedValue({
+      session_id: 's1',
+      nodes: [
+        { node_id: 'n1', status: 'succeeded' },
+        { node_id: 'n2', status: 'waiting' },
+      ],
+    });
+    vi.mocked(approvalsApi.rework).mockResolvedValue({ status: 'rejected' });
+    vi.mocked(approvalsApi.getApproval).mockResolvedValue({
+      ...base, approval_id: 'ap-rw-1', request_type: 'chain_gate', status: 'rejected', decided_by: 'alice',
+    } as ApprovalView);
+    render(<AntApp><ApprovalCard approval={{ ...base, approval_id: 'ap-rw-1', request_type: 'chain_gate' } as ApprovalView} /></AntApp>);
+
+    fireEvent.click(await screen.findByRole('button', { name: /退回重跑/ }));
+    const ta = await screen.findByPlaceholderText(/退回说明/);
+    fireEvent.change(ta, { target: { value: '上游数据不对' } });
+    await waitFor(() => expect(screen.getByText('n2 · waiting')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+    await waitFor(() => expect(approvalsApi.rework).toHaveBeenCalledWith('ap-rw-1', 'n2', '上游数据不对'));
+  });
+
+  it('非 chain_gate 不出退回入口', async () => {
+    render(<AntApp><ApprovalCard approval={{ ...base, request_type: 'restart_service' } as ApprovalView} /></AntApp>);
+    expect(screen.queryByRole('button', { name: /退回重跑/ })).toBeNull();
   });
 });

@@ -7,7 +7,6 @@ import { setUnauthorizedHandler } from './api/client';
 import { handleUnauthorized } from './api/unauthorized';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SideNav } from './components/layout/SideNav';
-import { IconRail } from './components/layout/IconRail';
 import { SessionHistory } from './components/layout/SessionList';
 import { SessionView } from './components/session/SessionView';
 import { TopBar } from './components/layout/TopBar';
@@ -187,7 +186,6 @@ export default function App() {
   return (
     <Layout style={{ height: '100vh' }}>
       <CommandPalette />
-      <IconRail view={view} onNavigate={(v) => navigate(v)} />
       <SideNav
         view={view}
         onNavigate={(v) => navigate(v)}

@@ -100,6 +100,8 @@ export const EVENT_KINDS = [
   'mandate_weak',
   'nowait_blocked',
   'schema_violation',
+  'session_paused',
+  'session_resumed',
 ] as const;
 
 export type EventKind = (typeof EVENT_KINDS)[number];

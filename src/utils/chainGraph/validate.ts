@@ -4,6 +4,7 @@
 import type { ChainSpecVM, GraphCaseVM, GraphEdgeVM, GraphNodeVM, GraphWhenVM } from './types';
 import {
   GRAPH_CASE_DEFAULT,
+  GRAPH_JOINS,
   GRAPH_NODE_ID_RE,
   GRAPH_DEPTH_MAX,
   GRAPH_NODE_MAX,
@@ -233,16 +234,27 @@ function graphReachable(edges: GraphEdgeVM[], roots: string[]): Set<string> {
 // field 必须含 "."（变量路径，op 走通用词表）；v2 短名已退役。
 export function validateGraphWhen(w: GraphWhenVM): string {
   if (!w.field) return '判定域缺 field';
+  if (w.pointer && !w.pointer.startsWith('/'))
+    return `pointer ${goQuote(w.pointer)} 非法（RFC 6901：必须以 / 开头，如 /severity）`;
+  // report：图模型里的「最近一份报告」整包判定域；其余必须走变量路径。
+  if (w.field === 'report') {
+    if (!w.pointer) return '判定域 report 需要 pointer（如 /severity；整包不可比较）';
+    return validateGraphWhenOp(w.op);
+  }
   if (!w.field.includes('.'))
     return `判定域 ${goQuote(w.field)} 必须引用变量路径（如 n1.output.confidence；v2 短名已退役）`;
-  switch (w.op) {
+  return validateGraphWhenOp(w.op);
+}
+
+function validateGraphWhenOp(op: string): string {
+  switch (op) {
     case 'eq':
     case 'ne':
     case 'in':
     case 'contains':
       return '';
     default:
-      return `变量路径判定域只支持 eq/ne/in/contains（实际 ${goQuote(w.op)}）`;
+      return `变量路径判定域只支持 eq/ne/in/contains（实际 ${goQuote(op)}）`;
   }
 }
 
@@ -330,6 +342,8 @@ export function validateGraphNode(n: GraphNodeVM, at: string): string[] {
     if (n.retry.backoff_ms < 0) probs.push(`${at}: retry.backoff_ms 不能为负`);
   }
   if ((n.timeout_sec ?? 0) < 0) probs.push(`${at}: timeout_sec 不能为负`);
+  if (n.join && !GRAPH_JOINS.includes(n.join as (typeof GRAPH_JOINS)[number]))
+    probs.push(`${at}: 非法 join ${goQuote(n.join)}（${GRAPH_JOINS.join('|')}）`);
   return probs;
 }
 

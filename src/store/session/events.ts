@@ -248,6 +248,12 @@ export function eventsDomain(
         case 'step_finished':
           refetchDetail(set, get);
           break;
+        case 'session_paused':
+        case 'session_resumed':
+          // 工作流暂停/继续（#28）：状态位权威源是详情，事件到达即回拉（他端操作也能
+          // 让本端按钮态跟着变）。
+          refetchDetail(set, get);
+          break;
         case 'session_finished':
           // needs_review：链路完成但存在失败环节/验证低置信，会话头部标"待人工复核"（后端置位）
           if (ev.payload?.needs_review === true) {

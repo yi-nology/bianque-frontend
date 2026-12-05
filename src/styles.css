@@ -4630,54 +4630,6 @@ details[open] .round-report-preview {
   padding: 8px 24px 18px;
 }
 
-/* ── IconRail（M2a 两级壳，spec section 8.2）：56px 常驻业务导航列 ──
-   悬停只改色（交互公约）；选中=品牌淡底+品牌色（与 .nav-item.active 同族）。 */
-.icon-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 56px;
-  padding: 10px 0 12px;
-  gap: 4px;
-  border-right: 1px solid var(--border);
-  background: var(--sider-bg);
-  flex-shrink: 0;
-}
-
-.icon-rail-brand {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  margin-bottom: 6px;
-}
-
-.icon-rail-item {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: none;
-  border-radius: var(--fn-radius-md);
-  background: transparent;
-  color: inherit;
-  font-size: 17px;
-  cursor: pointer;
-  transition: background-color var(--fn-transition), color var(--fn-transition);
-}
-
-.icon-rail-item:hover {
-  background: var(--fn-sidebar-item-hover);
-}
-
-.icon-rail-item.active {
-  background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
-  color: var(--fn-color-brand);
-}
-
-.icon-rail-settings {
-  margin-top: auto; /* 底部齿轮（spec IA：底部设置入口） */
-}
-
 /* ── 需求看板（M2c 列式；拖动列挂账）：五列横滚，列内卡片纵滚 ── */
 .kanban-board {
   display: flex;

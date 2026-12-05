@@ -34,7 +34,7 @@ import { useSessionStore } from '../../store/sessionStore';
 import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import type { SessionSummaryView } from '../../types/api';
-import { formatTokens } from '../../utils/usage';
+import { costLabel, formatTokens } from '../../utils/usage';
 import { lsGetJSON, lsSetJSON } from '../../utils/localStorage';
 import { isTerminalStatus } from '../../utils/sessionStatus';
 import { SessionStatusTag } from '../shared/StatusTag';
@@ -376,9 +376,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                               case_id {s.case_id}
                               {s.llm_calls > 0 &&
                                 ` · ${formatTokens(s.prompt_tokens + s.completion_tokens)} tok${
-                                  s.cost_usd > 0
-                                    ? ` · ≈$${s.cost_usd < 0.01 ? s.cost_usd.toFixed(4) : s.cost_usd.toFixed(2)}`
-                                    : ''
+                                  costLabel(s.cost_usd, s.cost_status) ? ` · ${costLabel(s.cost_usd, s.cost_status)}` : ''
                                 }`}
                             </span>
                           }

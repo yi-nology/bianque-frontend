@@ -26,7 +26,8 @@
 // 发送管线（输入历史 + send/takeover/draft 协同）拆到 ./composerSend；本文件保留
 // 状态机接线、动作命令执行体（需组件上下文的 message/modal）与 Sender 装配。
 import {
-  BranchesOutlined, DeleteOutlined, PauseCircleOutlined, PaperClipOutlined, SafetyCertificateOutlined,
+  BranchesOutlined, DeleteOutlined, PauseCircleOutlined, PauseOutlined, PaperClipOutlined,
+  PlayCircleOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { Attachments, Sender } from '@ant-design/x';
 import { App as AntApp, Button, Input, Popconfirm, Popover, Tooltip, Typography, Upload } from 'antd';
@@ -132,11 +133,16 @@ export function Composer(props: {
   terminal?: boolean;
   running?: boolean;
   targetPending?: boolean;
+  // 工作流暂停/继续（#28）：paused=当前处于暂停态；canPause=entry=chain 才显示暂停钮。
+  paused?: boolean;
+  canPause?: boolean;
   onSubmit: (text: string, fileIds: string[]) => Promise<boolean> | boolean | void;
   onTakeover?: (text: string, fileIds: string[]) => Promise<boolean> | boolean | void;
   onStop?: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
 }) {
-  const { sessionID, session, convMode, policyMode, terminal, running, targetPending, onSubmit, onTakeover, onStop } = props;
+  const { sessionID, session, convMode, policyMode, terminal, running, targetPending, onSubmit, onTakeover, onStop, paused, canPause, onPause, onResume } = props;
   const { message, modal } = AntApp.useApp();
   const retryDetail = useSessionStore((s) => s.retryDetail);
   // 可用面（批 680）：@ 候选与「我的插件」同口径——本人关闭/天花板内的专家不展示。
@@ -881,8 +887,27 @@ export function Composer(props: {
                   {value.length} 字
                 </Typography.Text>
               )}
+              {paused && (
+                <>
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    已暂停 · 波次边界让行
+                  </Typography.Text>
+                  <Tooltip title="继续同一轮（已完成节点的产物保留）">
+                    <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onResume?.()}>
+                      继续
+                    </Button>
+                  </Tooltip>
+                </>
+              )}
               {running && (
                 <>
+                  {canPause && (
+                    <Tooltip title="当前节点跑完后在波次边界暂停（仅工作流）；已完成节点的产物保留，可继续">
+                      <Button size="small" icon={<PauseOutlined />} onClick={() => onPause?.()}>
+                        暂停
+                      </Button>
+                    </Tooltip>
+                  )}
                   <Popconfirm
                     title="停止当前编排？"
                     description="进行中的编排将被中断并落 cancelled 终态"

@@ -6,7 +6,7 @@
 import { App as AntApp } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Skeleton, Typography } from 'antd';
-import { cancelSession } from '../../api/sessions';
+import { cancelSession, pauseSession, resumeSession } from '../../api/sessions';
 import { isErrorCode, errMsg } from '../../api/client';
 import { useInjectInput } from '../../hooks/useInjectInput';
 import { useSessionStore } from '../../store/sessionStore';
@@ -60,6 +60,30 @@ export function SessionView() {
         return;
       }
       message.error(errMsg(e, '停止失败'));
+    }
+  };
+
+  // 工作流暂停/继续（#28）：状态落 DB 后回拉详情（SSE 也会推 session_paused/resumed，
+  // 但详情是状态位权威源，不依赖事件到达时序）。
+  const pauseRun = async (): Promise<void> => {
+    if (!selectedId) return;
+    try {
+      await pauseSession(selectedId);
+      message.success('已请求暂停：当前节点跑完后在波次边界让行');
+      retryDetail();
+    } catch (e) {
+      message.error(errMsg(e, '暂停失败（仅运行中的工作流可暂停）'));
+    }
+  };
+
+  const resumeRun = async (): Promise<void> => {
+    if (!selectedId) return;
+    try {
+      await resumeSession(selectedId);
+      message.success('已继续，正在恢复同一轮');
+      retryDetail();
+    } catch (e) {
+      message.error(errMsg(e, '继续失败'));
     }
   };
 
@@ -155,10 +179,14 @@ export function SessionView() {
         policyMode={session.policy_mode}
         terminal={isTerminalStatus(session.status)}
         running={session.status === 'running'}
+        paused={session.status === 'paused'}
+        canPause={session.entry === 'chain'}
         targetPending={session.target_pending ?? false}
         onSubmit={(t, fids) => void submitInput(t, false, fids)}
         onTakeover={(t, fids) => void submitInput(t, true, fids)}
         onStop={() => void stopSession()}
+        onPause={() => void pauseRun()}
+        onResume={() => void resumeRun()}
       />
     </WorkbenchDock>
   );

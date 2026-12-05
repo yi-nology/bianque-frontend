@@ -1,7 +1,7 @@
 // 用量账本纯函数单测：llm_usage 增量累计（成本/缓存/按模型维度）/ 非 llm_usage 事件透传 /
 // 异常 payload 防御 / 服务端汇总与事件账本分离展示（max 不相加）/ token 紧凑格式化。
 import { describe, expect, it } from 'vitest';
-import { accumulateUsage, costVerdict, displayUsage, emptyUsage, formatTokens, sessionUsageTally } from './usage';
+import { accumulateUsage, costLabel, costVerdict, displayUsage, emptyUsage, formatTokens, sessionUsageTally } from './usage';
 import type { SessionView } from '../types/api';
 import type { UsageTally, WireEvent } from '../types/domain';
 
@@ -201,5 +201,25 @@ describe('formatTokens', () => {
     expect(formatTokens(999)).toBe('999');
     expect(formatTokens(12345)).toBe('12.3k');
     expect(formatTokens(2_500_000)).toBe('2.50M');
+  });
+});
+
+describe('costLabel（#29 成本 unknown 语义）', () => {
+  it('unknown ⇒ 成本未知（不显示 $0）', () => {
+    expect(costLabel(0, 'unknown')).toBe('成本未知');
+    expect(costLabel(0.02, 'unknown')).toBe('成本未知');
+  });
+  it('partial ⇒ 金额只是下限（部分未定价）', () => {
+    expect(costLabel(0.03, 'partial')).toBe('≥$0.03（部分未定价）');
+    expect(costLabel(0, 'partial')).toBe('成本未知（未定价）');
+  });
+  it('estimated ⇒ 有金额给 ≈，0 单价免费模型明确显示 $0', () => {
+    expect(costLabel(0.12, 'estimated')).toBe('≈$0.12');
+    expect(costLabel(0.001, 'estimated')).toBe('≈$0.0010');
+    expect(costLabel(0, 'estimated')).toBe('$0');
+  });
+  it('无 status（老后端）回落存量：有金额才显示', () => {
+    expect(costLabel(0)).toBe('');
+    expect(costLabel(0.5)).toBe('≈$0.50');
   });
 });

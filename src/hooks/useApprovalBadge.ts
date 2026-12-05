@@ -1,4 +1,4 @@
-// useApprovalBadge -- 待审批徽标共享轮询（M2a 两级壳：IconRail 与 SideNav 同源，
+// useApprovalBadge -- 待审批徽标共享轮询（M2 壳收敛后唯一导航徽标消费点：
 // 防两处独立 10s 轮询双打接口）。与审批中心同源口径：listApprovals('pending',1,0).total。
 // 页面隐藏时跳过（document.hidden，SideNav 原语义）；卸载防 setState。
 import { useEffect, useState } from 'react';

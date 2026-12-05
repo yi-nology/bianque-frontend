@@ -6,6 +6,7 @@ export type SessionStatus =
   | 'created'
   | 'running'
   | 'waiting_approval'
+  | 'paused'
   | 'succeeded'
   | 'failed'
   | 'timed_out'

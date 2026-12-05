@@ -18,7 +18,7 @@ import type { SessionGet, SessionSet, SessionState } from './types';
 export function queueDomain(
   set: SessionSet,
   get: SessionGet,
-): Pick<SessionState, 'queueItems' | 'queueLoading' | 'queueError' | 'loadQueue' | 'promoteQueue' | 'removeQueue'> {
+): Pick<SessionState, 'queueItems' | 'queueLoading' | 'queueError' | 'loadQueue' | 'promoteQueue' | 'removeQueue' | 'editQueue'> {
   return {
     queueItems: [],
     queueLoading: false,
@@ -47,6 +47,12 @@ export function queueDomain(
 
     removeQueue: async (sid, inputID) => {
       await sessionsApi.deleteQueueItem(sid, inputID);
+      await get().loadQueue(sid);
+    },
+
+    // 编辑/引导（#10）：先落新文本；steer=true 服务端同一行接管 + ErrSteered 中止当前轮。
+    editQueue: async (sid, inputID, text, steer) => {
+      await sessionsApi.updateQueueItem(sid, inputID, text, steer);
       await get().loadQueue(sid);
     },
   };
