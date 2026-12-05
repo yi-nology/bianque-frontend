@@ -659,3 +659,30 @@ export interface RerunNodeView {
   anomalies: string[];
 }
 
+// ── 运行详情节点检查器（LoopForge 对标第二波）──
+// 数据面 = bq_chain_node_result（节点产物持久表，节点级重跑的地基）。清单端点只出
+// 元数据（大报告不进列表）；详情端点才回 report 原始 JSON（protocol.Report 线格式，
+// 前端按结论/证据/影响分栏渲染）。事件型节点（condition/approval/notify 等不产
+// 报告）不在本清单内——前端节点表仍以 chain_node 事件流为准，本端点负责补「产物」。
+export interface SessionNodeView {
+  node_id: string;
+  chain_slug: string;
+  // 续跑凭据（专家 slug / 工具引用）
+  ref: string;
+  status: string;
+  // RFC3339
+  updated_at: string;
+  // protocol.Report JSON（仅详情端点）
+  report?: string;
+}
+
+export interface SessionNodesView {
+  session_id: string;
+  nodes: SessionNodeView[];
+}
+
+export interface SessionNodeReq {
+  session_id: string;
+  node_id: string;
+}
+

@@ -31,6 +31,8 @@ import type {
   RerunNodeView,
   SessionDetailView,
   SessionIDReq,
+  SessionNodeView,
+  SessionNodesView,
   SessionPauseView,
   SessionQueueView,
   SessionSnapshotView,
@@ -109,6 +111,16 @@ export function createSession(
 export function rerunSessionNode(sessionID: string, nodeID: string, mode: 'reopen' | 'force'): Promise<RerunNodeView> {
   const body = { session_id: sessionID, node_id: nodeID, mode } satisfies Partial<RerunNodeReq>;
   return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/rerun-node`, body);
+}
+
+// 节点产物清单（LoopForge 节点检查器）：只出元数据，报告全文走单节点端点。
+export function listSessionNodes(sessionID: string): Promise<SessionNodesView> {
+  return get(`${BASE}/sessions/${encodeURIComponent(sessionID)}/nodes`);
+}
+
+// 单节点产物全文（protocol.Report JSON）；无产物时后端 404（非产出节点/未收尾）。
+export function getSessionNode(sessionID: string, nodeID: string): Promise<SessionNodeView> {
+  return get(`${BASE}/sessions/${encodeURIComponent(sessionID)}/nodes/${encodeURIComponent(nodeID)}`);
 }
 
 export function getSession(sessionID: string): Promise<SessionDetailView> {

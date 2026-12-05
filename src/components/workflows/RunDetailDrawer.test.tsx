@@ -1,17 +1,19 @@
 // 运行详情抽屉（frontend #6）：chain_node 事件 → 节点表；终态可重跑。
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 
 vi.mock('../../api/sessions', () => ({
   getSession: vi.fn(),
   listEventsBefore: vi.fn(),
+  listSessionNodes: vi.fn(),
+  getSessionNode: vi.fn(),
   rerunSessionNode: vi.fn(),
 }));
 
-import { getSession, listEventsBefore, rerunSessionNode } from '../../api/sessions';
-import { RunDetailDrawer, eventAgent, eventPreview } from './RunDetailDrawer';
+import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { RunDetailDrawer, eventAgent, eventPreview, parseNodeReport } from './RunDetailDrawer';
 
 const ev = (id: number, payload: Record<string, unknown>) => ({
   id,
@@ -25,6 +27,11 @@ const ev = (id: number, payload: Record<string, unknown>) => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  // 产物清单是增强面：缺省空清单，单测只给需要节点的用例注入。
+  vi.mocked(listSessionNodes).mockResolvedValue({ session_id: 's1', nodes: [] } as never);
 });
 
 describe('RunDetailDrawer', () => {
@@ -110,6 +117,71 @@ describe('RunDetailDrawer', () => {
     // 轨迹 tab：事件摘要行（LoopForge 运行详情同款）
     fireEvent.click(screen.getByRole('tab', { name: /轨迹/ }));
     expect((await screen.findAllByText('chain_node')).length).toBeGreaterThan(0);
+  });
+});
+
+// 节点检查器（LoopForge 对标第二波）：产物报告分栏 + 无产物显式提示。
+describe('RunDetailDrawer 节点检查器', () => {
+  it('点「检查」拉单节点产物并按结论/证据渲染', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: { session_id: 's1', case_id: 'c1', status: 'succeeded', title: '磁盘巡检', host: 'h1' },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([
+      ev(1, { node_id: 'n1', node_type: 'agent', status: 'succeeded' }),
+    ] as never);
+    vi.mocked(listSessionNodes).mockResolvedValue({
+      session_id: 's1',
+      nodes: [{ node_id: 'n1', chain_slug: 'wf/x', ref: 'expert:io', status: 'succeeded', updated_at: '2026-12-05T01:00:00Z' }],
+    } as never);
+    vi.mocked(getSessionNode).mockResolvedValue({
+      node_id: 'n1', chain_slug: 'wf/x', ref: 'expert:io', status: 'succeeded', updated_at: '2026-12-05T01:00:00Z',
+      report: JSON.stringify({
+        conclusion: '磁盘使用率 92%，需清理',
+        symptom: '检测对象：/var',
+        evidence: [{ tool: 'df', snippet: '/var 92%', interpretation: '接近阈值' }],
+        recommendation: { steps: ['清理旧日志', '扩容'] },
+      }),
+    } as never);
+
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByText('n1')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /检\s*查/ }));
+    await waitFor(() => expect(screen.getByText('磁盘使用率 92%，需清理')).toBeTruthy());
+    expect(screen.getByText('/var 92%')).toBeTruthy();
+    expect(screen.getByText('清理旧日志')).toBeTruthy();
+    expect(vi.mocked(getSessionNode)).toHaveBeenCalledWith('s1', 'n1');
+  });
+
+  it('无产物节点：显式提示，不渲染空报告', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: { session_id: 's1', case_id: 'c1', status: 'succeeded', title: '审批链', host: '' },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([
+      ev(1, { node_id: 'gate', node_type: 'approval', status: 'approved' }),
+    ] as never);
+    vi.mocked(getSessionNode).mockRejectedValue(new Error('节点无持久产物'));
+
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByText('gate')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /检\s*查/ }));
+    expect(await screen.findByText('该节点没有持久产物')).toBeTruthy();
+  });
+
+  it('parseNodeReport：坏 JSON/数组一律 null，合法对象出字段', () => {
+    expect(parseNodeReport('')).toBeNull();
+    expect(parseNodeReport('not-json')).toBeNull();
+    expect(parseNodeReport('[1,2]')).toBeNull();
+    expect(parseNodeReport('{"conclusion":"ok"}')?.conclusion).toBe('ok');
   });
 });
 
