@@ -54,6 +54,10 @@ export interface SessionView {
   model_profile?: string;
   // 会话创建者身份（批610定时来源徽标；user:<名>=人工/automation:<id>=定时任务/alerts:=告警——同 model.Creator* 前缀族）
   creator?: string;
+  // #29：未配价调用数（>0 ⇒ cost_usd 只是已配价部分）
+  cost_unpriced_calls?: number;
+  // #29 成本口径：estimated|partial|unknown（空=无 LLM 调用）
+  cost_status?: string;
 }
 
 // ── 会话对话模式（批次四十，对标 ZCode runtime_mode）──
@@ -157,6 +161,10 @@ export interface SessionSummaryView {
   expert_slug?: string;
   // 未读标记（批六四八）：终态落定后没打开过（报告等回看）；运行中恒 false；匿名/鉴权关恒 false
   unread?: boolean;
+  // #29：未配价调用数
+  cost_unpriced_calls?: number;
+  // #29：estimated|partial|unknown（空=无调用）
+  cost_status?: string;
 }
 
 // MarkSessionReadView 打开即落已读游标（批六四八）的空载荷回包（信封统一，无数据面）。
@@ -263,6 +271,13 @@ export interface CancelSessionView {
   accepted: boolean;
 }
 
+// ── 运行暂停/继续（#28，仅工作流 entry=chain；波次边界协作让行）──
+export interface SessionPauseView {
+  session_id: string;
+  // paused|running
+  status: string;
+}
+
 // ── 手动压缩（批次三十六，对标 ZCode /compact）──
 export interface CompactSessionReq {
   session_id: string;
@@ -295,6 +310,15 @@ export interface SessionQueueView {
 export interface QueueItemReq {
   session_id: string;
   input_id: number;
+}
+
+// 队列条目编辑/引导（P2-3 编辑面）：text 必填（trim 后 1..8000 字节）；
+// steer=true 表示「编辑并立即执行」（同一行接管 + ErrSteered 协作中止当前轮）。
+export interface UpdateQueueItemReq {
+  session_id: string;
+  input_id: number;
+  text: string;
+  steer: boolean;
 }
 
 export interface PromoteQueueItemView {

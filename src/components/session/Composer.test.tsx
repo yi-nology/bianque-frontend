@@ -445,3 +445,32 @@ describe('Composer Esc 中断快捷键（批次六百三十九，ZCode escapeSto
     expect(onStop).not.toHaveBeenCalled();
   });
 });
+
+describe('工作流暂停/继续（#28，entry=chain）', () => {
+  it('运行中+canPause：渲染一颗暂停钮并回调 onPause', () => {
+    const onPause = vi.fn();
+    const { r } = mount({ running: true, canPause: true, onPause });
+    const btns = Array.from(r.container.querySelectorAll('button')).filter((b) => (b.textContent ?? '').trim() === '暂停');
+    expect(btns).toHaveLength(1);
+    fireEvent.click(btns[0]);
+    expect(onPause).toHaveBeenCalledTimes(1);
+  });
+
+  it('非工作流（canPause=false）：不渲染暂停钮', () => {
+    const { r } = mount({ running: true });
+    const btns = Array.from(r.container.querySelectorAll('button')).filter((b) => (b.textContent ?? '').trim() === '暂停');
+    expect(btns).toHaveLength(0);
+  });
+
+  it('paused：显示继续钮并回调 onResume（此时不再渲染停止/暂停簇）', () => {
+    const onResume = vi.fn();
+    const { r } = mount({ running: false, paused: true, canPause: true, onResume });
+    expect(within(r.container).getByText(/已暂停/)).toBeTruthy();
+    const resumes = Array.from(r.container.querySelectorAll('button')).filter((b) => (b.textContent ?? '').trim() === '继续');
+    expect(resumes).toHaveLength(1);
+    fireEvent.click(resumes[0]);
+    expect(onResume).toHaveBeenCalledTimes(1);
+    const stops = Array.from(r.container.querySelectorAll('button')).filter((b) => (b.textContent ?? '').trim() === '停止');
+    expect(stops).toHaveLength(0);
+  });
+});

@@ -57,11 +57,12 @@ import { BianqueEmpty } from '../shared/BianqueEmpty';
 import { SessionStatusTag } from '../shared/StatusTag';
 import { errMsg } from '../../api/client';
 import { fmtDateTime } from '../../utils/datetime';
-import { formatTokens } from '../../utils/usage';
+import { costLabel, formatTokens } from '../../utils/usage';
 import { useListResource } from '../../hooks/useListResource';
 import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import { ChainDagEditor } from './ChainDagEditor';
 import { ChainTopologyDrawer } from './ChainTopologyDrawer';
+import { RunDetailDrawer, type RunLike } from '../workflows/RunDetailDrawer';
 import { ChainTriggersDrawer } from './ChainTriggersDrawer';
 import { ChainEmbedModal } from './ChainEmbedModal';
 import { chainEmbeddable } from '../../utils/extapiEmbed';
@@ -129,6 +130,8 @@ export function ChainsView() {
   // 运行历史「拓扑」直达：selectSession 让该会话事件流经 store（SSE+回放），抽屉实况渲染。
   // 不切页——工作流页保持挂载，抽屉关掉可继续看记录或「打开」进时间线。
   const [topoFor, setTopoFor] = useState<{ slug: string; sessionId: string } | null>(null);
+  // 运行详情抽屉（frontend #6）：节点级状态/重跑。
+  const [detailRun, setDetailRun] = useState<RunLike | null>(null);
   const [triggersFor, setTriggersFor] = useState<ChainTemplateView | null>(null);
   const [embedFor, setEmbedFor] = useState<ChainTemplateView | null>(null);
   const selectSession = useSessionStore((s) => s.selectSession);
@@ -551,16 +554,19 @@ export function ChainsView() {
                   <Tooltip title={`${r.llm_calls} 次 LLM 调用`}>
                     <Typography.Text className="mono" type="secondary" style={{ fontSize: 11 }}>
                       {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
-                      {r.cost_usd > 0 && ` · ≈$${r.cost_usd < 0.01 ? r.cost_usd.toFixed(4) : r.cost_usd.toFixed(2)}`}
+                      {costLabel(r.cost_usd, r.cost_status) && ` · ${costLabel(r.cost_usd, r.cost_status)}`}
                     </Typography.Text>
                   </Tooltip>
                 ) : null,
             },
             {
               title: '',
-              width: 150,
+              width: 182,
               render: (_, r) => (
                 <Space size={4}>
+                  <Button size="small" type="link" style={{ padding: 0 }} onClick={() => setDetailRun(r)}>
+                    详情
+                  </Button>
                   <Button
                     size="small"
                     type="link"
@@ -656,6 +662,7 @@ export function ChainsView() {
         </Space>
       </Drawer>
       <ChainVersionsDrawer chainID={versionFor?.id ?? ''} open={!!versionFor} onClose={() => setVersionFor(null)} />
+      <RunDetailDrawer open={!!detailRun} run={detailRun} onClose={() => setDetailRun(null)} />
     </div>
   );
 }

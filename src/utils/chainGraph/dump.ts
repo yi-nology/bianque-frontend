@@ -56,6 +56,7 @@ function dumpGraphNode(n: GraphNodeVM): Record<string, unknown> {
   if (n.default_value !== undefined) out.default_value = n.default_value;
   if (n.retry !== undefined) out.retry = { max_attempts: n.retry.max_attempts, backoff_ms: n.retry.backoff_ms };
   if (n.timeout_sec !== undefined) out.timeout_sec = n.timeout_sec;
+  if (n.join !== undefined) out.join = n.join;
   return out;
 }
 
@@ -65,6 +66,7 @@ function dumpGraphCase(c: GraphCaseVM): Record<string, unknown> {
   if (c.when !== undefined) {
     const w: Record<string, unknown> = { field: c.when.field, op: c.when.op };
     if (c.when.value !== undefined) w.value = c.when.value;
+    if (c.when.pointer !== undefined && c.when.pointer !== '') w.pointer = c.when.pointer;
     out.when = w;
   }
   return out;

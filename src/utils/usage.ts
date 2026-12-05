@@ -156,6 +156,28 @@ export function formatTokens(n: number): string {
   return `${(n / 1000_000).toFixed(2)}M`;
 }
 
+// costLabel 服务端成本口径 → 人话（#29）：未知不能显示成 $0。
+//
+// status 由后端 costStatusOf 单源给出：
+//   estimated = 全部调用已配价（0 单价免费模型也是明确意图，显示 $0）
+//   partial   = 部分未配价 ⇒ 金额只是下限（≥$x）
+//   unknown   = 全未配价 ⇒ 没有可用金额（成本未知）
+// 空 status（老后端/无调用）回落「有金额才显示」的存量语义。
+export function costLabel(costUsd: number, status?: string | null): string {
+  const n = Number.isFinite(costUsd) ? costUsd : 0;
+  const amt = n < 0.01 ? n.toFixed(4) : n.toFixed(2);
+  switch (status) {
+    case 'unknown':
+      return '成本未知';
+    case 'partial':
+      return n > 0 ? `≥$${amt}（部分未定价）` : '成本未知（未定价）';
+    case 'estimated':
+      return n > 0 ? `≈$${amt}` : '$0';
+    default:
+      return n > 0 ? `≈$${amt}` : '';
+  }
+}
+
 // UsageDigest 值相等（VM 每次重建引用全变，memo comparator 用；undefined 与 undefined 相等）。
 // unpricedCalls 也要比：漏比会让「该模型没配价」这个判据在 memo 后面静默不更新——
 // 表现是运维看到的成本口径与实际记账不一致，且没有任何报错。

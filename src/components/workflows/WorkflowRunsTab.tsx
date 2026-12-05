@@ -13,10 +13,11 @@ import { SessionStatusTag } from '../shared/StatusTag';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
 import { errMsg } from '../../api/client';
 import { fmtDateTime } from '../../utils/datetime';
-import { formatTokens } from '../../utils/usage';
+import { costLabel, formatTokens } from '../../utils/usage';
 import { RUN_STATUS_TAG } from '../../utils/vocab';
 import { sourceTagOf } from '../../utils/workflowTriggers';
 import { ChainTopologyDrawer } from '../chains/ChainTopologyDrawer';
+import { RunDetailDrawer, type RunLike } from './RunDetailDrawer';
 
 // 簿记异常态（触发失败/重叠跳过——没建成会话的拍；run_pending 是进行中不算异常）。
 const BOOKKEEPING_ABNORMAL = new Set(['skipped_overlap', 'failed_enqueue']);
@@ -48,6 +49,8 @@ export function WorkflowRunsTab() {
   // 运行中自动刷新（批618）：只在本页有 running 行时每 12s 静默刷新（不闪 loading）。
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [topoFor, setTopoFor] = useState<{ slug: string; sessionId: string } | null>(null);
+  // 运行详情抽屉（frontend #6）：节点级状态/重跑；数据面=会话 + chain_node 事件。
+  const [detailRun, setDetailRun] = useState<RunLike | null>(null);
 
   const load = useCallback(
     (silent = false) => {
@@ -194,16 +197,19 @@ export function WorkflowRunsTab() {
                     <Tooltip title={`${r.llm_calls} 次 LLM 调用`}>
                       <Typography.Text className="mono" type="secondary" style={{ fontSize: 11 }}>
                         {formatTokens(r.prompt_tokens + r.completion_tokens)} tok
-                        {r.cost_usd > 0 && ` · ≈$${r.cost_usd < 0.01 ? r.cost_usd.toFixed(4) : r.cost_usd.toFixed(2)}`}
+                        {costLabel(r.cost_usd, r.cost_status) && ` · ${costLabel(r.cost_usd, r.cost_status)}`}
                       </Typography.Text>
                     </Tooltip>
                   ) : null,
               },
               {
                 title: '',
-                width: 140,
+                width: 172,
                 render: (_, r) => (
                   <Space size={4}>
+                    <Button size="small" type="link" style={{ padding: 0 }} onClick={() => setDetailRun(r)}>
+                      详情
+                    </Button>
                     {r.pinned_expert && (
                       <Button
                         size="small"
@@ -264,6 +270,7 @@ export function WorkflowRunsTab() {
         sessionId={topoFor?.sessionId ?? ''}
         onClose={() => setTopoFor(null)}
       />
+      <RunDetailDrawer open={!!detailRun} run={detailRun} onClose={() => setDetailRun(null)} />
     </div>
   );
 }

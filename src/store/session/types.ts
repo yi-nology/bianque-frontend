@@ -62,6 +62,7 @@ export interface SessionState {
   loadQueue(sid: string): Promise<void>;
   promoteQueue(sid: string, inputID: number): Promise<void>;
   removeQueue(sid: string, inputID: number): Promise<void>;
+  editQueue(sid: string, inputID: number, text: string, steer: boolean): Promise<void>;
   loadMoreSessions(): Promise<void>;
   selectSession(id: string | null): void;
   clearSelected(): void;

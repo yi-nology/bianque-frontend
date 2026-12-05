@@ -97,6 +97,10 @@ export interface ChainRunView {
   pinned_expert: string;
   // 触发来源 Creator（user:<id>/automation:<id>/alerts:webhook，批次一百七十七）
   source: string;
+  // #29：未配价调用数
+  cost_unpriced_calls?: number;
+  // #29：estimated|partial|unknown（空=无调用）
+  cost_status?: string;
 }
 
 export interface ChainRunsView {
@@ -251,6 +255,8 @@ export interface ChainRevisionView {
   note?: string;
   created_by?: string;
   created_at: string;
+  // #9 版本 diff：该修订 YAML 全文（只版本面透出）
+  spec_yaml?: string;
 }
 
 export interface ChainVersionsView {

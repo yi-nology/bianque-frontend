@@ -51,6 +51,9 @@ export interface GraphWhenVM {
   field: string;
   op: string;
   value: unknown;
+  // JSON Pointer（RFC 6901，如 /severity）：非空时先按 field 取值再下钻。
+  // 图模型习惯 field=n1.output.json（上游报告整包）+ pointer=/severity。
+  pointer?: string;
 }
 
 export interface GraphCaseVM {
@@ -86,6 +89,7 @@ export interface GraphNodeVM {
   default_value?: unknown;
   retry?: GraphRetryVM;
   timeout_sec?: number;
+  join?: string; // all|any（多入边汇聚规则；缺省 all）
 }
 
 export interface GraphEdgeVM {
@@ -114,6 +118,8 @@ export const CHAIN_REF_SLUG_RE = /^workflow\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z
 export const GRAPH_NODE_TYPES = ['agent', 'tool', 'condition', 'approval', 'notify', 'execute', 'chain'] as const;
 // 节点级错误策略全集（Go ErrPolicy* 常量）。
 export const GRAPH_ON_ERRORS = ['terminate', 'continue-on-error', 'default-value', 'fail-branch'] as const;
+// 多入边汇聚规则（Go GraphJoin* 常量）：all=全部入边激活（缺省），any=任一激活。
+export const GRAPH_JOINS = ['all', 'any'] as const;
 // 通用端口（Go GraphPortOut / GraphPortFail）：out=普通出边，fail=错误分支端口。
 export const GRAPH_PORT_OUT = 'out';
 export const GRAPH_PORT_FAIL = 'fail';

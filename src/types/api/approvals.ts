@@ -42,6 +42,22 @@ export interface DecideReq {
   delegate_to?: string;
   // 批F1：仅 request_type=plan 的 pending 单受理——
   execute?: boolean;
+  // true=批准并执行（引擎走 ExecuteAndVerify）；
+  // false/缺省=仅认可方案（现状 FinalizePlanOnly）；
+  // 非 plan 单传 true → 400 + REQ_INVALID
+  target_node?: string;
+}
+
+// ── 审批节点级退回重跑（#26，仅 chain_gate）──
+export interface ChainNodeTargetView {
+  node_id: string;
+  // 最近一次 chain_node 事件状态
+  status: string;
+}
+
+export interface ChainNodeTargetsView {
+  session_id: string;
+  nodes: ChainNodeTargetView[];
 }
 
 export interface DecideView {

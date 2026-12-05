@@ -5,14 +5,15 @@
 // 决策成功后拉全量视图回写 store；L4 首次批准仍 pending 时提示二次确认。
 // 批C6：403 APPROVAL_FORBIDDEN 且服务端判定可委派 ⇒ 内联展开转交区（isErrorCode
 // 机器码分派，批A4），提交 decision='delegate' 后回读 getApproval 刷新 + delegated_to 徽标。
-import { App as AntApp, Badge, Button, Card, Collapse, Input, Radio, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Badge, Button, Card, Collapse, Input, Modal, Radio, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { DesktopOutlined } from '@ant-design/icons';
 import { memo, useMemo, useState } from 'react';
 import * as approvalsApi from '../../api/approvals';
+import { listSessionChainNodes } from '../../api/sessions';
 import { errMsg, isErrorCode } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
-import type { ApprovalView } from '../../types/api';
+import type { ApprovalView, ChainNodeTargetView } from '../../types/api';
 import { PlanApprovalCard } from './PlanApprovalCard';
 import { PlanReportView } from './PlanReportView';
 import { RiskTag } from '../shared/RiskTag';
@@ -114,6 +115,54 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
       message.error(errMsg(e, '决策失败'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // ── 退回重跑（#26，仅链内人工闸门 chain_gate）──
+  // 目标候选=会话已执行 chain_node（最近状态）；驳回当前闸门并以选中节点为起点续跑
+  // （后端复用上游已完成节点产物）。权限面与 reject 同链（同一 decide 端点）。
+  const [reworkOpen, setReworkOpen] = useState(false);
+  const [reworkTargets, setReworkTargets] = useState<ChainNodeTargetView[] | null>(null);
+  const [reworkTarget, setReworkTarget] = useState('');
+  const [reworkNote, setReworkNote] = useState('');
+  const [reworkBusy, setReworkBusy] = useState(false);
+  const canRework = pending && !readonly && a.request_type === 'chain_gate' && !!a.session_id;
+  const openRework = async (): Promise<void> => {
+    setReworkOpen(true);
+    setReworkTargets(null);
+    setReworkNote('');
+    try {
+      const r = await listSessionChainNodes(a.session_id);
+      const nodes = r.nodes ?? [];
+      setReworkTargets(nodes);
+      // 默认最后一条（闸门节点常为 waiting；用户可改选任一上游节点）。
+      setReworkTarget(nodes.length > 0 ? nodes[nodes.length - 1].node_id : '');
+    } catch (e) {
+      setReworkTargets([]);
+      message.error(errMsg(e, '链节点列表加载失败'));
+    }
+  };
+  const submitRework = async (): Promise<void> => {
+    if (!reworkTarget) {
+      message.warning('请选择退回重跑的起点节点');
+      return;
+    }
+    setReworkBusy(true);
+    try {
+      await approvalsApi.rework(a.approval_id, reworkTarget, reworkNote.trim());
+      message.success(`已退回重跑：闸门已驳回，将以节点 ${reworkTarget} 为起点续跑`);
+      setReworkOpen(false);
+      try {
+        const fresh = await approvalsApi.getApproval(a.approval_id);
+        upsertApproval(fresh);
+        onDecided?.(fresh);
+      } catch {
+        /* 决策已生效，视图刷新失败不误报 */
+      }
+    } catch (e) {
+      message.error(errMsg(e, '退回重跑失败'));
+    } finally {
+      setReworkBusy(false);
     }
   };
 
@@ -254,6 +303,16 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
                 驳回
               </Button>
             </Space.Compact>
+            {canRework && (
+              <div style={{ marginBottom: 8 }}>
+                <Button size="small" type="dashed" onClick={() => void openRework()}>
+                  退回重跑…
+                </Button>
+                <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>
+                  驳回本闸门，并从选定的上游节点重新执行（已完成节点产物复用）
+                </Typography.Text>
+              </div>
+            )}
             {/* 内联转交区（批C6）：仅 403 APPROVAL_FORBIDDEN 且 data.can_delegate 展开已由
                 catch 侧保证；此处 l4 守卫为渲染面兜底（委派校验链「非 L4」前端同域收紧） */}
             {!l4 && delegateCandidates && (
@@ -302,6 +361,42 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
             issuePreset="结论依据不足"
           />
         )}
+        <Modal
+          open={reworkOpen}
+          title="退回重跑（从上游节点重新执行）"
+          okText="确认退回"
+          cancelText="取消"
+          confirmLoading={reworkBusy}
+          onOk={() => void submitRework()}
+          onCancel={() => setReworkOpen(false)}
+          destroyOnHidden
+        >
+          <Space direction="vertical" size={10} style={{ width: '100%' }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              当前闸门会被驳回，链终止后以选中节点为起点续跑；该节点之前的已完成节点产物直接复用。
+            </Typography.Text>
+            <Select
+              style={{ width: '100%' }}
+              placeholder={reworkTargets === null ? '节点加载中…' : '选择退回重跑的起点节点'}
+              loading={reworkTargets === null}
+              value={reworkTarget || undefined}
+              onChange={(v) => setReworkTarget(v)}
+              options={(reworkTargets ?? []).map((n) => ({
+                value: n.node_id,
+                label: `${n.node_id} · ${n.status || '未知'}`,
+              }))}
+              notFoundContent="没有已执行的链节点（非链式运行或事件缺失）"
+            />
+            <Input.TextArea
+              placeholder="退回说明（可选）：写入下一轮输入，告诉执行方要修什么"
+              value={reworkNote}
+              onChange={(e) => setReworkNote(e.target.value)}
+              autoSize={{ minRows: 2, maxRows: 5 }}
+              maxLength={2000}
+              showCount
+            />
+          </Space>
+        </Modal>
       </Space>
     </Card>
   );

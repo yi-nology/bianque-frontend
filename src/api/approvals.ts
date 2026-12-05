@@ -48,3 +48,13 @@ export function decide(
     ...(execute !== undefined ? { execute } : {}),
   } satisfies Partial<DecideReq>);
 }
+
+// rework 审批退回重跑（#26，仅 chain_gate）：驳回当前闸门并以 targetNode 为起点续跑
+// （后端复用上游已完成节点产物；权限面与 reject 同链）。沿用 decide 端点（decision=rework）。
+export function rework(approvalID: string, targetNode: string, note: string): Promise<DecideView> {
+  return post(`${BASE}/approvals/${encodeURIComponent(approvalID)}/decide`, {
+    decision: 'rework',
+    target_node: targetNode,
+    note,
+  } satisfies Partial<DecideReq>);
+}

@@ -23,6 +23,7 @@ import {
   DEFAULT_VALUE_KINDS,
   DEFAULT_VALUE_KIND_LABELS,
   GRAPH_CASE_DEFAULT,
+  GRAPH_JOINS,
   GRAPH_NODE_ID_RE,
   GRAPH_ON_ERRORS,
   chainTypeMeta,
@@ -504,6 +505,13 @@ function GraphConditionPanel({ node, upstream, onChange, onRenameCase, onRemoveC
                   onChange={(v) => setWhen(i, { field: v })}
                   allowClear
                 />
+                <Input
+                  style={{ marginTop: 4 }}
+                  value={c.when?.pointer ?? ''}
+                  placeholder="JSON Pointer（可选，如 /severity；field=n1.output.json 时可下钻整包）"
+                  onChange={(e) => setWhen(i, { pointer: e.target.value })}
+                  allowClear
+                />
                 <Space.Compact block style={{ marginTop: 4 }}>
                   <Select
                     style={{ width: 120 }}
@@ -819,6 +827,17 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
         min={0}
         value={node.timeout_sec ?? 0}
         onChange={(v) => onChange({ timeout_sec: Number(v ?? 0) })}
+      />
+      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+        汇聚规则（多入边）：all=全部入边激活才运行；any=任一入边激活即运行（条件分支汇合）。
+      </Typography.Text>
+      <Select
+        style={{ width: '100%' }}
+        allowClear
+        placeholder="缺省 all（全部入边激活）"
+        value={node.join ?? undefined}
+        options={GRAPH_JOINS.map((j) => ({ value: j, label: j === 'any' ? 'any 任一入边' : 'all 全部入边' }))}
+        onChange={(v) => onChange({ join: v })}
       />
       <Typography.Text type="secondary" style={{ fontSize: 11 }}>
         缺省策略：agent/tool/notify=continue-on-error，condition/approval/execute=terminate（与后端同口径）。

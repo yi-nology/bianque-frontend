@@ -12,6 +12,7 @@ vi.mock('../../api/sessions', async (importOriginal) => {
     listSessionQueue: vi.fn(),
     promoteQueueItem: vi.fn(),
     deleteQueueItem: vi.fn(),
+    updateQueueItem: vi.fn(),
     listModels: vi.fn(),
     setSessionThinking: vi.fn(),
     setSessionModel: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('../../api/sessions', async (importOriginal) => {
 
 import {
   deleteQueueItem, listModels, listSessionQueue, promoteQueueItem, setSessionModel, setSessionThinking,
+  updateQueueItem,
 } from '../../api/sessions';
 import { QueueControl, GoalControl, SessionTuners } from './SessionControls';
 import { useSessionStore } from '../../store/sessionStore';
@@ -66,6 +68,36 @@ describe('QueueControl 排队面', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /立即执行/ })[0]);
     await waitFor(() => expect(promoteQueueItem).toHaveBeenCalledWith('s1', 11));
     expect(deleteQueueItem).not.toHaveBeenCalled();
+  });
+
+  it('编辑抽屉条目：保存只改文本（steer=false）', async () => {
+    vi.mocked(listSessionQueue).mockResolvedValue({
+      session_id: 's1',
+      items: [{ input_id: 21, text: '原文本', takeover: false, created_at: '2026-12-02T10:00:00Z' }],
+    });
+    vi.mocked(updateQueueItem).mockResolvedValue({ session_id: 's1', items: [] } as never);
+    render(<AntApp><QueueControl sessionID="s1" /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: /队\s*列/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^编\s*辑$/ }));
+    const ta = (await screen.findByPlaceholderText(/保存仅更新排队内容/)) as HTMLTextAreaElement;
+    expect(ta.value).toBe('原文本');
+    fireEvent.change(ta, { target: { value: '  新文本  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+    await waitFor(() => expect(updateQueueItem).toHaveBeenCalledWith('s1', 21, '新文本', false));
+  });
+
+  it('编辑抽屉条目：保存并引导走 steer=true（#10）', async () => {
+    vi.mocked(listSessionQueue).mockResolvedValue({
+      session_id: 's1',
+      items: [{ input_id: 21, text: '原文本', takeover: false, created_at: '2026-12-02T10:00:00Z' }],
+    });
+    vi.mocked(updateQueueItem).mockResolvedValue({ session_id: 's1', items: [] } as never);
+    render(<AntApp><QueueControl sessionID="s1" /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: /队\s*列/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^编\s*辑$/ }));
+    fireEvent.change(await screen.findByPlaceholderText(/保存仅更新排队内容/), { target: { value: '引导文本' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并引导' }));
+    await waitFor(() => expect(updateQueueItem).toHaveBeenCalledWith('s1', 21, '引导文本', true));
   });
 });
 

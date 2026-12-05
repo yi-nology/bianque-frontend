@@ -190,7 +190,9 @@
           "chain_triggered",
           "chain_node",
           "chain_condition",
-          "chain_parallel"
+          "chain_parallel",
+          "session_paused",
+          "session_resumed"
         ]
       },
       "count": 2,
@@ -739,7 +741,9 @@
             "chain_triggered",
             "chain_node",
             "chain_condition",
-            "chain_parallel"
+            "chain_parallel",
+            "session_paused",
+            "session_resumed"
           ]
         },
         "count": 1,

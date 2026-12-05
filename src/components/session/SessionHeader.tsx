@@ -50,7 +50,10 @@ function TokenBar({ session }: { session: SessionView }) {
   // 成本口径四态：priced/unpriced/free/unknown（utils/usage.ts 的 costVerdict）。
   // 「没配价」与「免费」必须分开：运维显式配 0 单价的免费模型不是账目缺口，
   // 混报成「未配置定价」会让运维白跑一趟去补价表（台账 §8.17.6 #3）。
-  const verdict = costVerdict(events, server);
+  // #29 服务端口径优先（事件窗可能丢老帧，服务端 cost_unpriced_calls 是持久真值）：
+  // unknown ⇒ 强制走「未配置定价」；partial 由 priced 分支的未计入说明承载。
+  const unpricedCalls = usage.unpricedCalls || session.cost_unpriced_calls || 0;
+  const verdict = session.cost_status === 'unknown' ? 'unpriced' : costVerdict(events, server);
   const total = usage.promptTokens + usage.completionTokens;
   if (usage.llmCalls === 0 && session.llm_calls === 0) return null;
 
@@ -73,7 +76,7 @@ function TokenBar({ session }: { session: SessionView }) {
       {verdict === 'priced' ? (
         <div className="mono" style={{ marginTop: 4 }}>
           成本 ≈ ${usage.costUsd.toFixed(4)}
-          {usage.unpricedCalls > 0 && `（另有 ${usage.unpricedCalls} 次调用未配价，未计入）`}
+          {unpricedCalls > 0 && `（另有 ${unpricedCalls} 次调用未配价，未计入）`}
         </div>
       ) : verdict === 'unpriced' ? (
         <div
@@ -81,7 +84,7 @@ function TokenBar({ session }: { session: SessionView }) {
           style={{ marginTop: 4 }}
           title="模型单价未配置：token 已消耗但成本记 0。到「设置 → LLM」按模型名精确填入输入/输出单价后即显示真实成本"
         >
-          成本：未配置定价（{usage.unpricedCalls} 次调用缺单价，成本暂记 0）
+          成本：未配置定价（{unpricedCalls} 次调用缺单价，成本暂记 0）
         </div>
       ) : verdict === 'free' ? (
         <div

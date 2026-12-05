@@ -127,6 +127,7 @@ function toGraphNodes(v: unknown): GraphNodeVM[] {
       if (r) n.retry = { max_attempts: num(r.max_attempts) ?? 0, backoff_ms: num(r.backoff_ms) ?? 0 };
     }
     if (o.timeout_sec !== undefined) n.timeout_sec = num(o.timeout_sec) ?? 0;
+    if (o.join !== undefined) n.join = str(o.join);
     return n;
   });
 }
@@ -138,7 +139,10 @@ function toGraphCases(v: unknown): GraphCaseVM[] {
     const o = asRecord(raw);
     const c: GraphCaseVM = { id: str(o?.id) };
     const w = asRecord(o?.when);
-    if (w) c.when = { field: str(w.field), op: str(w.op), value: w.value };
+    if (w) {
+      c.when = { field: str(w.field), op: str(w.op), value: w.value };
+      if (w.pointer !== undefined) c.when.pointer = str(w.pointer);
+    }
     return c;
   });
 }

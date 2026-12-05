@@ -1,7 +1,7 @@
 // 会话控制面（spec 2026-09-21-conversation-uplift 前端面）：排队队列抽屉（P2-3）/
 // 会话级思考档位（P2-4）/ 目标驻留标签与取消（P3-1）。
 // 排队气泡的时间线状态机在 utils/timeline.ts（已移除/已取消），这里管队列的管理操作。
-import { App as AntApp, Badge, Button, Dropdown, Drawer, Input, List, Popconfirm, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Badge, Button, Dropdown, Drawer, Input, List, Modal, Popconfirm, Tag, Tooltip, Typography } from 'antd';
 import { AimOutlined, ApartmentOutlined, DeleteOutlined, FieldTimeOutlined, PlayCircleOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useState } from 'react';
 import type { ModelOptionView, QueueItemView, SessionView } from '../../types/api';
@@ -16,6 +16,7 @@ import {
   setSessionGoal,
   setSessionModel,
   setSessionThinking,
+  updateQueueItem,
 } from '../../api/sessions';
 import { errMsg } from '../../api/client';
 import { fmtClock } from '../../utils/datetime';
@@ -70,6 +71,29 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
       message.error(errMsg(e, '执行失败'));
     }
   };
+  // 编辑/引导（#10）：保存=仅改文本；保存并引导=同一行接管 + 协作中止当前轮。
+  const [editing, setEditing] = useState<QueueItemView | null>(null);
+  const [editText, setEditText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const doEdit = async (steer: boolean) => {
+    if (!editing) return;
+    const text = editText.trim();
+    if (!text) {
+      message.warning('内容不能为空');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateQueueItem(sessionID, editing.input_id, text, steer);
+      message.success(steer ? '已保存并引导执行' : '已更新排队内容');
+      setEditing(null);
+      void reload();
+    } catch (e) {
+      message.error(errMsg(e, steer ? '保存并引导失败' : '保存失败'));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <Drawer title="排队输入" width={420} open={open} onClose={close}>
       {!loaded ? null : items.length === 0 ? (
@@ -80,6 +104,16 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
           renderItem={(it, i) => (
             <List.Item
               actions={[
+                <Button
+                  key="edit"
+                  size="small"
+                  onClick={() => {
+                    setEditing(it);
+                    setEditText(it.text);
+                  }}
+                >
+                  编辑
+                </Button>,
                 <Button key="run" size="small" icon={<PlayCircleOutlined />} onClick={() => void doPromote(it.input_id)}>
                   立即执行
                 </Button>,
@@ -102,6 +136,34 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
           )}
         />
       )}
+      <Modal
+        open={!!editing}
+        title="编辑排队输入"
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={saving}
+        onOk={() => void doEdit(false)}
+        onCancel={() => setEditing(null)}
+        destroyOnHidden
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <>
+            <CancelBtn />
+            <OkBtn />
+            <Button type="primary" loading={saving} onClick={() => void doEdit(true)}>
+              保存并引导
+            </Button>
+          </>
+        )}
+      >
+        <Input.TextArea
+          value={editText}
+          onChange={(e) => setEditText(e.target.value)}
+          autoSize={{ minRows: 3, maxRows: 8 }}
+          maxLength={8000}
+          showCount
+          placeholder="保存仅更新排队内容；「保存并引导」会中止当前轮并以新内容立即续跑"
+        />
+      </Modal>
     </Drawer>
   );
 }

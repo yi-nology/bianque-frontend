@@ -11,8 +11,8 @@ const baseView = {
   published_hash: 'a'.repeat(64),
   drifted: false,
   revisions: [
-    { rev: 2, hash: 'b'.repeat(64), state: 'draft', note: '二版', created_by: 'alice', created_at: '2026-12-02T10:00:00Z' },
-    { rev: 1, hash: 'a'.repeat(64), state: 'published', created_by: 'alice', created_at: '2026-12-02T09:00:00Z' },
+    { rev: 2, hash: 'b'.repeat(64), state: 'draft', note: '二版', created_by: 'alice', created_at: '2026-12-02T10:00:00Z', spec_yaml: 'version: 2\nnodes:\n  - id: n1\n' },
+    { rev: 1, hash: 'a'.repeat(64), state: 'published', created_by: 'alice', created_at: '2026-12-02T09:00:00Z', spec_yaml: 'version: 1\nnodes:\n  - id: n1\n' },
   ],
 };
 
@@ -65,5 +65,25 @@ describe('ChainVersionsDrawer（M4-B）', () => {
     vi.mocked(getChainVersions).mockResolvedValueOnce({ ...baseView, drifted: true, live_hash: 'c'.repeat(64) });
     renderDrawer();
     expect(await screen.findByText(/线上运行内容与已发布修订不一致/)).toBeTruthy();
+  });
+});
+describe('ChainVersionsDrawer 版本 diff（#9）', () => {
+  it('默认对比已发布 r1 ↔ 最新 r2：渲染逐行增删与统计', async () => {
+    renderDrawer();
+    await screen.findByText('r2');
+    const pre = await screen.findByTestId('revision-diff');
+    expect(pre.textContent).toContain('− version: 1');
+    expect(pre.textContent).toContain('+ version: 2');
+    expect(screen.getByText('+1')).toBeTruthy();
+    expect(screen.getByText('−1')).toBeTruthy();
+  });
+
+  it('两修订 spec 相同时显示「内容一致」而非空 diff', async () => {
+    vi.mocked(getChainVersions).mockResolvedValueOnce({
+      ...baseView,
+      revisions: baseView.revisions.map((r) => ({ ...r, spec_yaml: 'same: 1\n' })),
+    });
+    renderDrawer();
+    expect(await screen.findByText('两个修订内容一致')).toBeTruthy();
   });
 });

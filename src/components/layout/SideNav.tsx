@@ -124,7 +124,7 @@ export function SideNav(props: {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // 审批徽标：useApprovalBadge 单源轮询（M2a 两级壳——与 IconRail 共用，防双打接口）
+  // 审批徽标：useApprovalBadge 单源轮询（M2 壳收敛后唯一消费面：待审批徽标）
   const waitingCount = useApprovalBadge();
 
   // 组渲染：批次一百二十五后侧栏仅工作台组——adminOnly/匿名隐藏的权限分层随平台/

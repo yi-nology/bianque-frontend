@@ -15,6 +15,7 @@ vi.mock('../../api/sessions', () => ({
   listSessionQueue: vi.fn(),
   deleteQueueItem: vi.fn(),
   promoteQueueItem: vi.fn(),
+  updateQueueItem: vi.fn(),
 }));
 
 const q1: QueueItemView = { input_id: 101, text: '检查 nginx 容器为何反复重启并给出修复建议', takeover: false, created_at: '2026-01-01T00:00:00Z' };
@@ -109,5 +110,42 @@ describe('QueueCard', () => {
     );
     expect(screen.queryByText('提前执行')).toBeNull();
     expect(screen.queryByText('撤回')).toBeNull();
+    expect(screen.queryByText('编辑')).toBeNull();
+  });
+
+  it('编辑：弹窗预填原文，保存只改文本（steer=false）并回刷', async () => {
+    mount([q1]);
+    vi.mocked(sessionsApi.updateQueueItem).mockResolvedValue({ session_id: 's1', items: [q1] });
+    fireEvent.click(screen.getByText('编辑'));
+    const ta = (await screen.findByPlaceholderText(/编辑后保存仅更新排队内容/)) as HTMLTextAreaElement;
+    expect(ta.value).toBe(q1.text);
+    fireEvent.change(ta, { target: { value: '  更新后的排队文本  ' } });
+    fireEvent.click(screen.getByRole('button', { name: '保 存' }));
+    await waitFor(() =>
+      expect(sessionsApi.updateQueueItem).toHaveBeenCalledWith('s1', 101, '更新后的排队文本', false),
+    );
+    await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1'));
+  });
+
+  it('保存并引导：steer=true（服务端同一行接管 + ErrSteered 中止当前轮）', async () => {
+    mount([q1]);
+    vi.mocked(sessionsApi.updateQueueItem).mockResolvedValue({ session_id: 's1', items: [q1] });
+    fireEvent.click(screen.getByText('编辑'));
+    const ta = (await screen.findByPlaceholderText(/编辑后保存仅更新排队内容/)) as HTMLTextAreaElement;
+    fireEvent.change(ta, { target: { value: '引导新文本' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并引导' }));
+    await waitFor(() =>
+      expect(sessionsApi.updateQueueItem).toHaveBeenCalledWith('s1', 101, '引导新文本', true),
+    );
+  });
+
+  it('编辑空内容：拦截不调后端（trim 后必填）', async () => {
+    mount([q1]);
+    fireEvent.click(screen.getByText('编辑'));
+    const ta = await screen.findByPlaceholderText(/编辑后保存仅更新排队内容/);
+    fireEvent.change(ta, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: '保 存' }));
+    expect(await screen.findByText('内容不能为空')).toBeTruthy();
+    expect(sessionsApi.updateQueueItem).not.toHaveBeenCalled();
   });
 });

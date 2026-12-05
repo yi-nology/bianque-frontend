@@ -13,6 +13,7 @@ import type {
   CancelGoalView,
   CancelSessionReq,
   CancelSessionView,
+  ChainNodeTargetsView,
   CompactSessionReq,
   CompactSessionView,
   CreateSessionReq,
@@ -30,6 +31,7 @@ import type {
   RerunNodeView,
   SessionDetailView,
   SessionIDReq,
+  SessionPauseView,
   SessionQueueView,
   SessionSnapshotView,
   SessionSpillsView,
@@ -52,6 +54,7 @@ import type {
   ShareResolveView,
   ShareView,
   SpillContentView,
+  UpdateQueueItemReq,
 } from '../types/api';
 import { BASE, del, get, post } from './client';
 import type { WireEvent } from '../types/domain';
@@ -154,6 +157,17 @@ export function cancelSession(sessionID: string): Promise<CancelSessionView> {
   return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/cancel`, {} satisfies Partial<CancelSessionReq>);
 }
 
+// ── 工作流暂停/继续（#28）──
+// 暂停是协作式的：状态立即落 paused，执行引擎在当前波次节点跑完后不再调度下一波；
+// 继续把状态写回 running，执行副本 1s 内续跑同一轮（跨副本经 DB 状态生效）。
+export function pauseSession(sessionID: string): Promise<SessionPauseView> {
+  return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/pause`, {} satisfies Partial<SessionIDReq>);
+}
+
+export function resumeSession(sessionID: string): Promise<SessionPauseView> {
+  return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/resume`, {} satisfies Partial<SessionIDReq>);
+}
+
 // ── 排队输入管理面（P2-3 真队列）──
 
 export function listSessionQueue(sessionID: string): Promise<SessionQueueView> {
@@ -166,6 +180,26 @@ export function deleteQueueItem(sessionID: string, inputID: number): Promise<Ses
 
 export function promoteQueueItem(sessionID: string, inputID: number): Promise<PromoteQueueItemView> {
   return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/queue/${inputID}/promote`, {} satisfies Partial<QueueItemReq>);
+}
+
+// ── 链节点候选（#26 审批退回重跑的目标选择；chain_node 事件投影）──
+
+export function listSessionChainNodes(sessionID: string): Promise<ChainNodeTargetsView> {
+  return get(`${BASE}/sessions/${encodeURIComponent(sessionID)}/chain-nodes`);
+}
+
+// updateQueueItem 编辑排队条目（#10）：steer=true＝编辑并立即执行（引导——同 promote 的
+// 接管语义，先落新文本再中止当前轮）。返回编辑后的队列快照。
+export function updateQueueItem(
+  sessionID: string,
+  inputID: number,
+  text: string,
+  steer: boolean,
+): Promise<SessionQueueView> {
+  return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/queue/${inputID}/update`, {
+    text,
+    steer,
+  } satisfies Partial<UpdateQueueItemReq>);
 }
 
 // ── spill 溢出存档取回面（批三百零一，控制台面与 read_spill 同净化/分页判据）──

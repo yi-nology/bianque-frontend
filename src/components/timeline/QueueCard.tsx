@@ -8,7 +8,7 @@
 // 温和提示 + 回刷对齐；其余错误 toast 兜底。任何失败都不阻塞列表（catch 内消化，
 // 列表随回刷与后端对齐）。排队的自动消费是后端合同（认领下一轮消费全队列），
 // 本组件无自动 promote（E1 首版的定时器自动面经评审 C-1 撤销）。
-import { App as AntApp, Button, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Button, Input, Modal, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { errMsg, isErrorCode } from '../../api/client';
@@ -36,7 +36,12 @@ export function QueueCard({ sessionID, readonly = false }: { sessionID: string; 
   const loadQueue = useSessionStore((s) => s.loadQueue);
   const promoteQueue = useSessionStore((s) => s.promoteQueue);
   const removeQueue = useSessionStore((s) => s.removeQueue);
+  const editQueue = useSessionStore((s) => s.editQueue);
   const [busyId, setBusyId] = useState<number | null>(null);
+  // 编辑/引导（#10）：编辑弹窗持有条目 + 草稿；保存=仅改文本，保存并引导=同 promote 接管。
+  const [editing, setEditing] = useState<QueueItemView | null>(null);
+  const [editText, setEditText] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
 
   // 空队列不渲染（含 loading 态：排队面拉取是增强面，不值得为它闪占位）
   if (queueItems.length === 0) return null;
@@ -73,6 +78,31 @@ export function QueueCard({ sessionID, readonly = false }: { sessionID: string; 
       dispatchError(e, '撤回失败');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const openEdit = (item: QueueItemView): void => {
+    setEditing(item);
+    setEditText(item.text);
+  };
+
+  // 保存（steer=false）/ 保存并引导（steer=true，编辑后立即以新文本接管续跑）。
+  const onEditSave = async (steer: boolean): Promise<void> => {
+    if (!editing) return;
+    const text = editText.trim();
+    if (!text) {
+      message.warning('内容不能为空');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await editQueue(sessionID, editing.input_id, text, steer);
+      message.success(steer ? '已保存并引导执行' : '已更新排队内容');
+      setEditing(null);
+    } catch (e) {
+      dispatchError(e, steer ? '保存并引导失败' : '保存失败');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -119,6 +149,15 @@ export function QueueCard({ sessionID, readonly = false }: { sessionID: string; 
               <Button
                 size="small"
                 type="link"
+                style={{ padding: 0 }}
+                disabled={busyId !== null && busyId !== item.input_id}
+                onClick={() => openEdit(item)}
+              >
+                编辑
+              </Button>
+              <Button
+                size="small"
+                type="link"
                 loading={busyId === item.input_id}
                 disabled={busyId !== null && busyId !== item.input_id}
                 onClick={() => void onPromote(item)}
@@ -140,6 +179,34 @@ export function QueueCard({ sessionID, readonly = false }: { sessionID: string; 
           )}
         </div>
       ))}
+      <Modal
+        open={!!editing}
+        title="编辑排队消息"
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={editSaving}
+        onOk={() => void onEditSave(false)}
+        onCancel={() => setEditing(null)}
+        destroyOnHidden
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <Space>
+            <CancelBtn />
+            <OkBtn />
+            <Button type="primary" loading={editSaving} onClick={() => void onEditSave(true)}>
+              保存并引导
+            </Button>
+          </Space>
+        )}
+      >
+        <Input.TextArea
+          value={editText}
+          onChange={(e) => setEditText(e.target.value)}
+          autoSize={{ minRows: 3, maxRows: 8 }}
+          maxLength={8000}
+          showCount
+          placeholder="编辑后保存仅更新排队内容；「保存并引导」会中止当前轮并以新内容立即续跑"
+        />
+      </Modal>
     </div>
   );
 }
