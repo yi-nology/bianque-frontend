@@ -674,6 +674,10 @@ export interface SessionNodeView {
   updated_at: string;
   // protocol.Report JSON（仅详情端点）
   report?: string;
+  // 执行窗口起始事件 ID（0=历史产物/未捕获）
+  event_id_start: number;
+  // 执行窗口结束事件 ID
+  event_id_end: number;
 }
 
 export interface SessionNodesView {

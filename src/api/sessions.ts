@@ -113,6 +113,22 @@ export function rerunSessionNode(sessionID: string, nodeID: string, mode: 'reope
   return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/rerun-node`, body);
 }
 
+// 节点执行窗口事件（LoopForge 节点日志面）：后端按产物行的 event_id_start/end
+// 精确过滤；无区间（历史产物）后端 404，调用方回落本地近似窗口。
+export function listSessionNodeEvents(sessionID: string, nodeID: string, after = 0, limit = 500): Promise<WireEvent[]> {
+  return get<WireEvent[]>(
+    `${BASE}/sessions/${encodeURIComponent(sessionID)}/nodes/${encodeURIComponent(nodeID)}/events?after=${after}&limit=${limit}`,
+  ).then((rows) => {
+    const out: WireEvent[] = [];
+    for (const e of rows ?? []) {
+      const id = Number(e.id ?? 0);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      out.push(normalizeWireEvent({ ...e, id }));
+    }
+    return out;
+  });
+}
+
 // 节点产物清单（LoopForge 节点检查器）：只出元数据，报告全文走单节点端点。
 export function listSessionNodes(sessionID: string): Promise<SessionNodesView> {
   return get(`${BASE}/sessions/${encodeURIComponent(sessionID)}/nodes`);
