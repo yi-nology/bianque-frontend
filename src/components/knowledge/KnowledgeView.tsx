@@ -26,6 +26,7 @@ import { useAuthStore } from '../../store/authStore';
 import { errMsg } from '../../api/client';
 import { fmtDateTime } from '../../utils/datetime';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { MetricCards } from '../shared/MetricCards';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { usePageHeaderStore } from '../../store/pageHeaderStore';
 import Markdown from '../timeline/Markdown';
@@ -289,24 +290,46 @@ export function KnowledgeView() {
 
   return (
     <div className="page">
-      {/* 状态显形面：后端形态/语料构成/飞轮治理（对标 Dify 知识库设置概要） */}
-      <Card size="small">
-        <Space wrap size={16} align="center">
-          <Tag color={backend.color}>{status?.enabled ? backend.label : '知识库未启用'}</Tag>
-          {status?.enabled && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              文档 {status.total_docs} 篇（案例 {status.cases_docs} · 手册 {status.manual_docs}）· 知识组 {status.group_count}
-              {status.flywheel_cap > 0 ? `（飞轮同组上限 ${status.flywheel_cap}）` : ''}
-              {status.embedding_model ? ` · ${status.embedding_model}${status.embedding_dim ? `/${status.embedding_dim}d` : ''}` : ''}
-            </Typography.Text>
-          )}
-        </Space>
-        {status && !status.enabled && (
-          <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
-            配置 etc/config-*.yaml 的 knowledge.dir 后重启即启用；会话成功后自动归档为知识案例。
-          </Typography.Text>
-        )}
-      </Card>
+      {/* 状态显形面（LoopForge design.md 知识中心）：4 张指标卡替代单行徽标，
+          连接状态/文档总量/知识组/向量模型一眼收；数据全部来自既有 getKnowledgeStatus。 */}
+      <MetricCards
+        items={[
+          {
+            key: 'status',
+            label: '连接状态',
+            value: status ? (status.enabled ? '已接入' : '未启用') : '—',
+            tone: status ? (status.enabled ? 'ok' : 'bad') : 'neutral',
+            hint: status?.enabled ? backend.label : '知识库未启用',
+          },
+          {
+            key: 'docs',
+            label: '文档总数',
+            value: status ? status.total_docs : '—',
+            hint: status ? `案例 ${status.cases_docs} · 手册 ${status.manual_docs}` : '—',
+          },
+          {
+            key: 'groups',
+            label: '知识组',
+            value: status ? status.group_count : '—',
+            hint: status ? (status.flywheel_cap > 0 ? `飞轮同组上限 ${status.flywheel_cap}` : '飞轮去重关闭') : '—',
+          },
+          {
+            key: 'vector',
+            label: '向量模型',
+            value: status?.embedding_model || '—',
+            hint: status?.embedding_dim ? `${status.embedding_dim}d` : '未配向量面（local/hybrid 回退）',
+          },
+        ]}
+      />
+      {status && !status.enabled && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="知识库未启用"
+          description="配置 etc/config-*.yaml 的 knowledge.dir 后重启即启用；会话成功后自动归档为知识案例。"
+        />
+      )}
 
       {tab === 'recall' && (
         <>

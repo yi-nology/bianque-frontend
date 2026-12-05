@@ -8,11 +8,11 @@
 //   ③ 「方案」列——pending 行原占位文案「展开行进行批准/驳回」是纯浪费（点开前
 //      不知道要批的是什么操作）⇒ 换成 plan_report 的方案动作摘要（recommendation.
 //      action 优先，截断+Tooltip 全文），点开前可判读。
-import { App as AntApp, Button, Input, Pagination, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Input, Modal, Pagination, Segmented, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMemo, useState, useRef } from 'react';
-import { listApprovals } from '../../api/approvals';
+import { decide, listApprovals } from '../../api/approvals';
 import type { ApprovalView } from '../../types/api';
 import { useAssetNav } from '../../store/assetNavStore';
 import { ApprovalCard } from '../timeline/ApprovalCard';
@@ -58,6 +58,13 @@ export function planActionSummary(planReport: string): string | null {
 }
 
 
+// 批量批准资格（前端护栏，最终仍逐单过服务端 decide 全链校验）：L4 高危须逐单
+// 双确认；方案单（request_type=plan）须逐单选择「批准并执行/仅认可」，不可批量代决。
+// 批量驳回是 deny 方向，不限资格（仍逐单走 decide，过期/已决自然失败）。
+export function batchApproveEligible(r: ApprovalView): boolean {
+  return r.risk_level < 4 && r.request_type !== 'plan';
+}
+
 export function ApprovalsView() {
   const { message } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
@@ -79,6 +86,13 @@ export function ApprovalsView() {
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [cardPage, setCardPage] = useState(1);
   const [openCard, setOpenCard] = useState<string | null>(null);
+  // 批量决策（LoopForge 审批面板对齐）：逐单调用同一 decide 端点（权限/L4/方案单
+  // 护栏全部继承），部分失败逐项汇总——不做服务端批量捷径，避免绕过单笔校验。
+  const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
+  const [batchDecision, setBatchDecision] = useState<'approved' | 'rejected' | null>(null);
+  const [batchNote, setBatchNote] = useState('');
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
 
   // 轮询失败只 toast 一次（评审 P1：10s 一条轰炸复发）；成功复位，恢复后再失败可再提示。
   const failedRef = useRef(false);
@@ -127,6 +141,66 @@ export function ApprovalsView() {
   // 客户端过滤（批六五十）：风险速滤先行（cheap），搜索词 AND 命中多字段。
   // 方案摘要每行解析一次进 useMemo——parsePlanReport 对坏 JSON 有 looseParse
   // 双尝试，千行级列表也只在一轮渲染里跑。
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selectedIDs.includes(r.approval_id)),
+    [rows, selectedIDs],
+  );
+  const approveBlocked = selectedRows.some((r) => !batchApproveEligible(r));
+
+  const runBatch = async () => {
+    if (!batchDecision || selectedIDs.length === 0) return;
+    const dec = batchDecision;
+    const ids = [...selectedIDs];
+    setBatchRunning(true);
+    setBatchProgress({ done: 0, total: ids.length });
+    let ok = 0;
+    const fails: string[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        await decide(ids[i], dec, '', batchNote.trim(), '');
+        ok += 1;
+      } catch (e) {
+        fails.push(`${ids[i].slice(-8)}：${errMsg(e, '决策失败')}`);
+      }
+      setBatchProgress({ done: i + 1, total: ids.length });
+    }
+    setBatchRunning(false);
+    setBatchProgress(null);
+    setBatchDecision(null);
+    setBatchNote('');
+    setSelectedIDs([]);
+    await fetchList('pending');
+    if (fails.length) {
+      message.warning(`批量${dec === 'approved' ? '批准' : '驳回'}：成功 ${ok} / 失败 ${fails.length}（${fails.slice(0, 2).join('；')}）`);
+    } else {
+      message.success(`已${dec === 'approved' ? '批准' : '驳回'} ${ok} 单`);
+    }
+  };
+
+  const batchBar = tab === 'pending' && selectedIDs.length > 0 ? (
+    <div className="approvals-batch-bar">
+      <Typography.Text strong>已选 {selectedIDs.length} 单</Typography.Text>
+      <Space size={8}>
+        <Tooltip title={approveBlocked ? '选中含 L4 高危或方案单，请逐单处置' : '逐单调用决策端点，失败项不影响其他单'}>
+          <Button
+            size="small"
+            type="primary"
+            disabled={approveBlocked || batchRunning}
+            onClick={() => setBatchDecision('approved')}
+          >
+            批量批准
+          </Button>
+        </Tooltip>
+        <Button size="small" danger disabled={batchRunning} onClick={() => setBatchDecision('rejected')}>
+          批量驳回
+        </Button>
+        <Button size="small" type="link" onClick={() => setSelectedIDs([])}>
+          清除
+        </Button>
+      </Space>
+    </div>
+  ) : null;
+
   const visibleRows = useMemo(() => {
     let out = rows;
     if (riskFilter === 'high') out = out.filter((r) => r.risk_level >= 3);
@@ -159,7 +233,7 @@ export function ApprovalsView() {
     <div className="page">
       <Tabs
         activeKey={tab}
-        onChange={(k) => { setTab(k); setCardPage(1); setOpenCard(null); }}
+        onChange={(k) => { setTab(k); setCardPage(1); setOpenCard(null); setSelectedIDs([]); setBatchDecision(null); }}
         tabBarExtraContent={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Segmented
@@ -276,11 +350,21 @@ export function ApprovalsView() {
           )}
         </div>
       ) : (
+      <>
+      {batchBar}
       <Table<ApprovalView>
         size="small"
         rowKey="approval_id"
         loading={loading}
         dataSource={visibleRows}
+        rowSelection={
+          tab === 'pending'
+            ? {
+                selectedRowKeys: selectedIDs,
+                onChange: (keys) => setSelectedIDs(keys as string[]),
+              }
+            : undefined
+        }
         // 列宽契约（批次四百六十九）：
         // ① tableLayout="fixed"：rc-table 只在列定义有 ellipsis 时才切 fixed 布局
         //    ⇒ 否则声明宽度只是建议、实际由浏览器按内容分配（此前「决策」列被压到
@@ -443,6 +527,41 @@ export function ApprovalsView() {
           },
         ]}
       />
+      <Modal
+        open={!!batchDecision}
+        title={`批量${batchDecision === 'approved' ? '批准' : '驳回'} ${selectedIDs.length} 单`}
+        okText="确认执行"
+        cancelText="取消"
+        confirmLoading={batchRunning}
+        onOk={() => void runBatch()}
+        onCancel={() => {
+          if (batchRunning) return;
+          setBatchDecision(null);
+          setBatchNote('');
+          setBatchProgress(null);
+        }}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="逐单调用同一决策端点，失败项不影响其他单"
+          description="权限、L4 双确认、方案单等校验全部继承单笔路径；L4/方案单已由批量批准按钮资格拦截。"
+        />
+        <Input.TextArea
+          rows={3}
+          value={batchNote}
+          onChange={(e) => setBatchNote(e.target.value)}
+          placeholder="批量决策备注（可选，会写入每单决策记录）"
+          disabled={batchRunning}
+        />
+        {batchProgress ? (
+          <Typography.Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+            进度 {batchProgress.done}/{batchProgress.total}
+          </Typography.Text>
+        ) : null}
+      </Modal>
+      </>
       )}
       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
         超时未批的审批单自动驳回（默认拒绝，宁可不执行也不乱执行）；L4 高危需短语二次确认。展开任意行查看方案详情与决策操作。

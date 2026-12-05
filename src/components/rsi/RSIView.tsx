@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { advanceRSITask, createRSITask, getRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
 import { errMsg } from '../../api/client';
 import { EmptyState, ErrorState } from '../shared/StateViews';
+import { MetricCards } from '../shared/MetricCards';
 import { fmtDateTime } from '../../utils/datetime';
 
 // 展示词表（后端闭集 model/rsi_task.go 的镜像；颜色只是视觉分档）。
@@ -212,8 +213,23 @@ export function RSIView() {
 
   const currentTo = Form.useWatch('to', advanceForm);
 
+  // 聚合指标（LoopForge design.md RSI 面板语言）：按生命周期分组计数，页面一眼看
+  // 「改进是否在流动」；全部来自既有 list 数据，不新增请求。
+  const inFlight = rows.filter((r) => ['proposed', 'drafting', 'verifying', 'trial'].includes(r.state)).length;
+  const observing = rows.filter((r) => r.state === 'observing').length;
+  const published = rows.filter((r) => r.state === 'published').length;
+  const rolledBack = rows.filter((r) => r.state === 'rolled_back').length;
+
   return (
     <div className="page">
+      <MetricCards
+        items={[
+          { key: 'inflight', label: '进行中', value: inFlight, tone: inFlight > 0 ? 'warn' : 'neutral', hint: '提议 / 起草 / 验证 / 试用' },
+          { key: 'observing', label: '观察中', value: observing, hint: '发布后观察期（可回滚）' },
+          { key: 'published', label: '已发布', value: published, tone: published > 0 ? 'ok' : 'neutral', hint: '线上生效' },
+          { key: 'rolled', label: '已回滚', value: rolledBack, tone: rolledBack > 0 ? 'bad' : 'neutral', hint: '失败改进需复盘' },
+        ]}
+      />
       <Space style={{ marginBottom: 12 }} wrap>
         <Button type="primary" onClick={() => setCreateOpen(true)}>新建改进任务</Button>
         <Button onClick={() => void load()} loading={loading}>刷新</Button>

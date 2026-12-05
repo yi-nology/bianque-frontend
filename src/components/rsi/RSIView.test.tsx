@@ -55,6 +55,11 @@ describe('RSIView（M5-C2）', () => {
     expect(screen.getByText('提议')).toBeTruthy();
     // 终态无推进入口 → 提议/起草各有按钮
     expect(screen.getAllByRole('button', { name: /^推\s*进$/ }).length).toBe(2);
+    // 聚合指标卡：drafting+proposed=进行中 2，其余 0
+    const metric = screen.getByText('进行中').closest('.bq-metric');
+    expect(metric?.textContent).toContain('2');
+    expect(screen.getByText('观察中')).toBeTruthy();
+    expect(screen.getByText('已回滚')).toBeTruthy();
   });
 
   it('新建提交：标题/问题/目标类型/资产/试用范围全量落 create 端点', async () => {

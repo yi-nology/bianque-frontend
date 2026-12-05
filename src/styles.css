@@ -5381,3 +5381,60 @@ ol.run-node-report-text {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* 审批批量决策条（逐单复用 decide 端点；L4/方案单由按钮资格拦截）。 */
+.approvals-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+
+/* 页头指标卡（LoopForge design.md 知识中心/RSI 面板语言）。 */
+.bq-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.bq-metric {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-panel-soft);
+  min-width: 0;
+}
+.bq-metric-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.bq-metric-value {
+  margin-top: 4px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bq-metric-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bq-metric--ok .bq-metric-value { color: var(--fn-color-success, #52c41a); }
+.bq-metric--warn .bq-metric-value { color: var(--fn-color-warning, #faad14); }
+.bq-metric--bad .bq-metric-value { color: var(--fn-color-error, #ff4d4f); }
+@media (max-width: 860px) {
+  .bq-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
