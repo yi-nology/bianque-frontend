@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// 排队中气泡组件测试（批E1）：逐条位次/摘要渲染、「提前执行」promote 后回刷排队面、
-// 「撤回」带 Popconfirm 二次确认、错误经 isErrorCode 机器码分派（CONFLICT 族=事实已变
+// 排队托盘组件测试（Codex/LoopForge 对齐）：逐条摘要渲染、「引导」promote 后回刷排队面、
+// 「删除」带 Popconfirm 二次确认、错误经 isErrorCode 机器码分派（CONFLICT 族=事实已变
 // 温和提示 + 回刷；其余 error toast 兜底）且失败不阻塞列表（批740 ApiError 通道）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -45,38 +45,37 @@ describe('QueueCard', () => {
     expect(screen.queryByTestId('queue-card')).toBeNull();
   });
 
-  it('逐条渲染位次与文本摘要（两行截断由 title 承载全文兜底）', () => {
+  it('逐条渲染单行摘要（无标题行，title 承载全文兜底）', () => {
     mount();
     expect(screen.getByTestId('queue-card')).toBeTruthy();
-    expect(screen.getByText('#1')).toBeTruthy();
-    expect(screen.getByText('#2')).toBeTruthy();
     expect(screen.getByText(/检查 nginx 容器为何反复重启/)).toBeTruthy();
-    expect(screen.getByText(/本轮结束后自动依次执行/)).toBeTruthy();
+    expect(screen.getByText('第二条排队消息')).toBeTruthy();
+    expect(screen.queryByText(/本轮结束后自动依次执行/)).toBeNull();
+    expect(document.querySelectorAll('.bq-queue-row').length).toBe(2);
   });
 
   it('提前执行：promote 调用后回刷排队面', async () => {
     mount();
     vi.mocked(sessionsApi.promoteQueueItem).mockResolvedValue({ session_id: 's1', status: 'running', degraded: false });
     vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q2] });
-    fireEvent.click(screen.getAllByText('提前执行')[0]);
+    fireEvent.click(screen.getAllByText('引导')[0]);
     await waitFor(() => expect(sessionsApi.promoteQueueItem).toHaveBeenCalledWith('s1', 101));
     await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1')); // promote 成功回刷
-    // 首条已消费：原文消失、剩余条目位次前移（q2 从 #2 变 #1）
+    // 首条已消费：原文消失，剩余条目保留
     await waitFor(() => expect(screen.queryByText(/检查 nginx 容器为何反复重启/)).toBeNull());
-    expect(screen.getByText('#1')).toBeTruthy();
-    expect(screen.queryByText('#2')).toBeNull();
+    expect(screen.getByText('第二条排队消息')).toBeTruthy();
   });
 
-  it('撤回带 Popconfirm：确认才删除，成功回刷条目消失', async () => {
+  it('删除带 Popconfirm：确认才删除，成功回刷条目消失', async () => {
     mount();
     vi.mocked(sessionsApi.deleteQueueItem).mockResolvedValue({ session_id: 's1', items: undefined as never });
     vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q2] });
-    fireEvent.click(screen.getAllByText('撤回')[0]);
+    fireEvent.click(screen.getAllByText('删除')[0]);
     // 未确认前不删
     expect(sessionsApi.deleteQueueItem).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByText('确认撤回'));
+    fireEvent.click(await screen.findByText('确认删除'));
     await waitFor(() => expect(sessionsApi.deleteQueueItem).toHaveBeenCalledWith('s1', 101));
-    await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1')); // 撤回成功回刷
+    await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1')); // 删除成功回刷
   });
 
   it('promote 撞 CONFLICT（已消费/已移除）：isErrorCode 分派温和提示并回刷', async () => {
@@ -84,7 +83,7 @@ describe('QueueCard', () => {
     vi.mocked(sessionsApi.promoteQueueItem).mockRejectedValue(
       new ApiError(4090, '条目不可执行（已消费/已移除，或会话不在编排中）', 'CONFLICT'),
     );
-    fireEvent.click(screen.getByText('提前执行'));
+    fireEvent.click(screen.getByText('引导'));
     expect(await screen.findByText('该条目已不在排队中，队列已刷新')).toBeTruthy();
     await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1')); // 回刷对齐事实
   });
@@ -94,22 +93,22 @@ describe('QueueCard', () => {
     vi.mocked(sessionsApi.promoteQueueItem).mockRejectedValue(new ApiError(500, '内网抖了'));
     // 失败即回刷（dispatchError 同步触发）——mock 须在点击前就位并返回全量条目
     vi.mocked(sessionsApi.listSessionQueue).mockResolvedValue({ session_id: 's1', items: [q1, q2] });
-    fireEvent.click(screen.getAllByText('提前执行')[0]);
+    fireEvent.click(screen.getAllByText('引导')[0]);
     expect(await screen.findByText('内网抖了')).toBeTruthy();
     await waitFor(() => expect(sessionsApi.listSessionQueue).toHaveBeenCalledWith('s1'));
-    expect(screen.getByText('#1')).toBeTruthy();
-    expect(screen.getByText('#2')).toBeTruthy();
+    expect(screen.getByText(/检查 nginx 容器为何反复重启/)).toBeTruthy();
+    expect(screen.getByText('第二条排队消息')).toBeTruthy();
   });
 
-  it('只读分享态：无提前执行/撤回按钮', () => {
+  it('只读分享态：无引导/删除/编辑按钮', () => {
     useSessionStore.setState({ selectedId: 's1', queueItems: [q1], queueLoading: false, queueError: false });
     render(
       <AntApp>
         <QueueCard sessionID="s1" readonly />
       </AntApp>,
     );
-    expect(screen.queryByText('提前执行')).toBeNull();
-    expect(screen.queryByText('撤回')).toBeNull();
+    expect(screen.queryByText('引导')).toBeNull();
+    expect(screen.queryByText('删除')).toBeNull();
     expect(screen.queryByText('编辑')).toBeNull();
   });
 

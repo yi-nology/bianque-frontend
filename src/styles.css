@@ -1680,18 +1680,31 @@ html[data-theme='dark'] .chat-assistant-text {
   margin-bottom: auto;
 }
 
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: var(--fn-chat-column-max);
+  margin-bottom: 18px;
+}
+.welcome-logo {
+  flex: none;
+}
+.welcome-brand-text {
+  min-width: 0;
+}
 .welcome-title {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 600;
-  margin: 18px 0 6px;
-  text-align: center;
+  margin: 0 0 4px;
+  text-align: left;
 }
 
 .welcome-sub {
   color: var(--text-secondary);
   font-size: 13px;
-  margin: 0 0 22px;
-  text-align: center;
+  margin: 0;
+  text-align: left;
 }
 
 /* 欢迎台场景建议卡（@ant-design/x Prompts）：限宽两行网格，卡片底色跟面板变量，
@@ -5437,4 +5450,75 @@ ol.run-node-report-text {
 .bq-metric--bad .bq-metric-value { color: var(--fn-color-error, #ff4d4f); }
 @media (max-width: 860px) {
   .bq-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 排队托盘（Codex/LoopForge 对齐）：贴输入框上方、与输入卡同轴；无标题行，
+   每行=排队图标 + 单行消息 + 引导/编辑/删除。 */
+.bq-queue-tray {
+  width: 100%;
+  max-width: var(--fn-chat-column-max);
+  margin: 0 auto 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--fn-border-secondary);
+  border-radius: 14px;
+  background: var(--fn-bg-secondary, var(--bg-secondary));
+}
+.bq-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  min-width: 0;
+}
+.bq-queue-row + .bq-queue-row {
+  border-top: 1px dashed var(--fn-border-secondary);
+}
+.bq-queue-ico {
+  flex: none;
+  font-size: 12px;
+  color: var(--fn-color-brand);
+}
+.bq-queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.bq-queue-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bq-queue-actions .ant-btn {
+  font-size: 12px;
+}
+
+
+/* 欢迎台品牌入场（LoopForge 首页节奏的轻量版）：Logo/标题/副标题/建议/输入依次
+   400ms 淡入上移；只跑一次，主题/输入/悬停不重播；reduced-motion 直达终态。 */
+.welcome-enter {
+  animation: bq-welcome-in 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.welcome-enter--title { animation-delay: 60ms; }
+.welcome-enter--sub { animation-delay: 120ms; }
+.welcome-prompts { animation: bq-welcome-in 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) 180ms both; }
+.welcome-box { animation: bq-welcome-in 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) 220ms both; }
+@keyframes bq-welcome-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-enter, .welcome-prompts, .welcome-box {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 640px) {
+  .welcome-brand { flex-direction: column; text-align: center; gap: 10px; }
+  .welcome-title, .welcome-sub { text-align: center; }
 }

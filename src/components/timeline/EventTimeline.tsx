@@ -19,7 +19,6 @@ import { failureReasonOf } from './timelineItems';
 import { LiveActivity, StaleNote } from './statusIndicators';
 import { RoundNav } from './RoundNav';
 import { SessionFindBar, useSessionFind } from './useSessionFind';
-import { QueueCard } from './QueueCard';
 import { TodoProgressPanel } from '../session/TodoProgressPanel';
 import { useTimelineFeed } from './timelineFeed';
 import { StreamTimelineView, ThoughtsTimelineView, TreeTimelineView } from './timelineViews';
@@ -329,13 +328,6 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
             waitingSince={feed.waitingSince}
             connected={connected}
           />
-        )}
-        {/* 排队中气泡（批E1）：末轮报告卡之后——运行中注入的输入在此一目了然（位次/
-            摘要），「提前执行/撤回」就地操作；空队列组件自身不渲染。排队面挂**内容之后
-            活动胶囊之前**：它表达的是「下一轮有什么」，优先级低于生成中指示。
-            key=sessionId（M-1）：切会话强制重挂，busyId 操作锁不跨会话残留。 */}
-        {sessionId && (
-          <QueueCard key={sessionId} sessionID={sessionId} readonly={readonly} />
         )}
         {/* 底部会话状态**唯一出口**（本次）：有流式正文 ⇒ 流式卡（卡头带相位词+计时）；
             否则 ⇒ 活动胶囊条。旧实现这里是 GeneratingSlot + 尾随 LiveOutputStream 两条

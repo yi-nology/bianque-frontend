@@ -45,6 +45,7 @@ import { useComposerUploads } from './useComposerUploads';
 import { useComposerHistory } from './useComposerHistory';
 import { useComposerActions } from './useComposerActions';
 import { ComposerFooter } from './composerFooter';
+import { QueueCard } from '../timeline/QueueCard';
 import { AtPanel, SlashPanel } from './composerPanels';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
@@ -238,6 +239,9 @@ export function Composer(props: {
       onDrop={onDrop}
       onPaste={onPaste}
     >
+      {/* 排队托盘贴输入框上方（Codex/LoopForge 形态）：运行中注入的输入就地可见、可
+          引导/编辑/删除；空队列组件自身不渲染，不占位。 */}
+      {sessionID ? <QueueCard key={sessionID} sessionID={sessionID} /> : null}
       <Sender
         placeholder={
           // 目标占位符只在系统真在等目标时出现（批次二百六十一显示契约）：终端态会话的

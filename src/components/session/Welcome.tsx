@@ -88,13 +88,22 @@ export function Welcome(props: {
 
   return (
     <div className="welcome">
-      <BianqueEmpty />
-      <h1 className="welcome-title">
-        {greetingOf(hour)}。今天排查什么？
-      </h1>
-      <p className="welcome-sub">
-        今天是 {dateLabel} · 描述报障/巡检/问答或通用任务，回车发起；目标与业务类型由平台识别确认
-      </p>
+      {/* 品牌入场（LoopForge 首页）：左 Logo、右标题/副标题；文字宽度首帧预留，
+          入场只做遮罩淡入+上移，不逐字改 DOM、不产生宽度跳动；reduced-motion 直达
+          最终态。主题切换/输入/悬停不重播（动画只在挂载时跑）。 */}
+      <div className="welcome-brand">
+        <div className="welcome-logo welcome-enter welcome-enter--logo">
+          <BianqueEmpty />
+        </div>
+        <div className="welcome-brand-text">
+          <h1 className="welcome-title welcome-enter welcome-enter--title">
+            {greetingOf(hour)}。今天排查什么？
+          </h1>
+          <p className="welcome-sub welcome-enter welcome-enter--sub">
+            今天是 {dateLabel} · 描述问题即可，目标与业务类型由平台识别
+          </p>
+        </div>
+      </div>
       <Prompts
         className="welcome-prompts"
         wrap
