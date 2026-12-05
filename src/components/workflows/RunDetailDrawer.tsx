@@ -12,7 +12,7 @@ import { getSession, listEventsBefore, rerunSessionNode } from '../../api/sessio
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
 import { costLabel } from '../../utils/usage';
-import { SessionStatusTag } from '../shared/StatusTag';
+import { StatusBadge } from '../shared/StatusBadge';
 import type { SessionDetailView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
 
@@ -39,25 +39,6 @@ interface RunNode {
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'needs_review']);
-
-const NODE_STATUS_META: Record<string, { color: string; label: string }> = {
-  succeeded: { color: 'success', label: '成功' },
-  failed: { color: 'error', label: '失败' },
-  degraded: { color: 'warning', label: '降级' },
-  running: { color: 'processing', label: '运行中' },
-  waiting: { color: 'gold', label: '待决策' },
-  waiting_approval: { color: 'gold', label: '待审批' },
-  approved: { color: 'success', label: '已批准' },
-  rejected: { color: 'error', label: '已驳回' },
-  expired: { color: 'orange', label: '已超时' },
-  skipped: { color: 'default', label: '跳过' },
-  created: { color: 'default', label: '已创建' },
-};
-
-function nodeTag(status: string): JSX.Element {
-  const m = NODE_STATUS_META[status] ?? { color: 'default', label: status || '未知' };
-  return <Tag color={m.color}>{m.label}</Tag>;
-}
 
 // 从事件流抽节点快照：同一 node_id/path 以最后一条为准（事件按 id 升序）。
 function collectNodes(events: WireEvent[]): RunNode[] {
@@ -182,6 +163,13 @@ export function RunDetailDrawer({
     };
   }, [detail, run, sid]);
 
+  const progress = useMemo(() => {
+    const total = nodes.length;
+    const done = nodes.filter((n) => n.status === 'succeeded' || n.status === 'skipped').length;
+    const running = nodes.filter((n) => n.status === 'running').length;
+    return { total, done, running };
+  }, [nodes]);
+
   const rerun = async (nodeID: string) => {
     if (!sid) return;
     setRerunning(nodeID);
@@ -208,7 +196,7 @@ export function RunDetailDrawer({
       ),
     },
     { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag>{v || '—'}</Tag> },
-    { title: '状态', dataIndex: 'status', width: 96, render: (v: string) => nodeTag(v) },
+    { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusBadge kind="node" status={v} /> },
     { title: '时间', dataIndex: 'at', width: 150, render: (v: string) => fmtDateTime(v) },
     {
       title: '附加',
@@ -282,7 +270,7 @@ export function RunDetailDrawer({
         bordered
         items={[
           { key: 'title', label: '标题', children: meta.title, span: 2 },
-          { key: 'status', label: '状态', children: <SessionStatusTag status={meta.status} /> },
+          { key: 'status', label: '状态', children: <StatusBadge status={meta.status} /> },
           { key: 'host', label: '目标', children: meta.host },
           { key: 'llm', label: 'LLM 调用', children: String(meta.llmCalls) },
           { key: 'tokens', label: 'Tokens', children: String(meta.tokens) },
@@ -294,9 +282,17 @@ export function RunDetailDrawer({
           { key: 'updated', label: '更新时间', children: meta.updatedAt ? fmtDateTime(meta.updatedAt) : '—' },
         ]}
       />
-      <Typography.Title level={5} style={{ marginTop: 18 }}>
-        节点执行（{nodes.length}）
-      </Typography.Title>
+      <div className="run-detail-nodes-head">
+        <Typography.Title level={5} style={{ margin: 0 }}>
+          节点执行（{nodes.length}）
+        </Typography.Title>
+        {nodes.length > 0 ? (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            完成 {progress.done}/{progress.total}
+            {progress.running > 0 ? ` · 执行中 ${progress.running}` : ''}
+          </Typography.Text>
+        ) : null}
+      </div>
       {historyTruncated ? (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           节点表基于最近 {scanned} 条事件；更早的节点未加载（可打开会话查看完整时间线）。
@@ -322,6 +318,11 @@ export function RunDetailDrawer({
           dataSource={nodes}
           pagination={false}
           scroll={{ x: 720 }}
+          expandable={{
+            expandedRowRender: (r) => (
+              <pre className="run-node-extra">{Object.keys(r.extra).length ? JSON.stringify(r.extra, null, 2) : '（无附加字段）'}</pre>
+            ),
+          }}
         />
       )}
     </Drawer>

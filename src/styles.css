@@ -4895,3 +4895,266 @@ details[open] .round-report-preview {
   flex: 1 1 320px;
   min-width: min(100%, 320px);
 }
+
+/* ── 运行记录面板（2026-12 对标 LoopForge design.md「运行记录列表」）──
+   一体化面板：面板头（标题/指标/刷新）→ 筛选头 → 无列头网格行 → 分页底栏。
+   行 hover 只变底色与操作显隐，不移动布局（design.md 硬规则）。 */
+.runs-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+}
+.runs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.runs-head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.runs-head-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.runs-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.runs-head-side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.runs-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.runs-metric-label {
+  font-size: 11px;
+  color: var(--text-tertiary, var(--text-secondary));
+}
+.runs-metric-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.runs-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.runs-list {
+  display: flex;
+  flex-direction: column;
+}
+.run-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 104px minmax(120px, 180px) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  outline: none;
+}
+.run-row:last-child {
+  border-bottom: none;
+}
+.run-row:hover,
+.run-row:focus-visible {
+  background: var(--bg-panel-soft, var(--bg-panel));
+}
+.run-row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--fn-focus-ring, var(--primary));
+}
+.run-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+.run-main {
+  min-width: 0;
+}
+.run-title {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.run-meta code {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.run-source {
+  margin-inline-end: 0;
+  font-size: 10px;
+  line-height: 16px;
+}
+.run-usage {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 160ms var(--fn-ease, ease);
+}
+.run-row:hover .run-actions,
+.run-row:focus-within .run-actions {
+  opacity: 1;
+}
+.runs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.runs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+}
+@media (max-width: 860px) {
+  .run-row {
+    grid-template-columns: 28px minmax(0, 1fr) 96px;
+  }
+  .run-usage,
+  .run-actions {
+    display: none;
+  }
+  .runs-head-side .runs-metric {
+    display: none;
+  }
+}
+
+/* ── 状态徽标（对标 LoopForge .hui-badge + .hui-lamp）：跨页面同一套状态语言。── */
+.bq-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.bq-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.bq-state--neutral { color: var(--text-secondary); background: var(--bg-secondary); border-color: var(--border); }
+.bq-state--info { color: var(--fn-color-info); background: color-mix(in srgb, var(--fn-color-info) 8%, transparent); border-color: color-mix(in srgb, var(--fn-color-info) 24%, transparent); }
+.bq-state--success { color: var(--fn-color-success); background: color-mix(in srgb, var(--fn-color-success) 8%, transparent); border-color: color-mix(in srgb, var(--fn-color-success) 24%, transparent); }
+.bq-state--warning { color: var(--fn-color-warning); background: color-mix(in srgb, var(--fn-color-warning) 10%, transparent); border-color: color-mix(in srgb, var(--fn-color-warning) 26%, transparent); }
+.bq-state--danger { color: var(--fn-color-danger); background: color-mix(in srgb, var(--fn-color-danger) 8%, transparent); border-color: color-mix(in srgb, var(--fn-color-danger) 24%, transparent); }
+.bq-state--accent { color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); border-color: color-mix(in srgb, var(--primary) 24%, transparent); }
+.bq-lamp {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.bq-lamp::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.28;
+  animation: bq-lamp-pulse 1.6s ease-in-out infinite;
+}
+@keyframes bq-lamp-pulse {
+  0%, 100% { transform: scale(0.7); opacity: 0.32; }
+  50% { transform: scale(1.25); opacity: 0.06; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bq-lamp::after { animation: none; opacity: 0.16; }
+}
+.run-detail-nodes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  margin-bottom: 8px;
+}
+.run-node-extra {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.runs-head-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.runs-head-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
