@@ -5159,6 +5159,166 @@ details[open] .round-report-preview {
   white-space: nowrap;
 }
 
+/* 运行详情：当前活动（仅 running 扫光；reduced-motion 静态）与轨迹列表。 */
+.run-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+  overflow: hidden;
+}
+.run-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fn-color-info, #1677ff);
+  flex: none;
+  animation: bq-lamp-pulse 1.6s ease-in-out infinite;
+}
+.run-activity-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text) 45%, var(--text-secondary) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: run-activity-sweep 2.4s linear infinite;
+}
+@keyframes run-activity-sweep {
+  0% { background-position: 120% 0; }
+  100% { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-activity-dot { animation: none; }
+  .run-activity-text {
+    animation: none;
+    background: none;
+    color: var(--text-secondary);
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+  }
+}
+.run-trace {
+  display: flex;
+  flex-direction: column;
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.run-trace-row {
+  display: grid;
+  grid-template-columns: 128px 118px minmax(90px, 150px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.run-trace-row:last-child { border-bottom: none; }
+.run-trace-time { color: var(--text-tertiary, var(--text-secondary)); font-variant-numeric: tabular-nums; }
+.run-trace-type { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-trace-type--error { color: var(--fn-color-error, #ff4d4f); }
+.run-trace-type--warn { color: var(--fn-color-warning, #faad14); }
+.run-trace-agent { font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-trace-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .run-trace-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .run-trace-agent, .run-trace-text { display: none; }
+}
+
+/* 运行详情：当前活动（仅 running 扫光；reduced-motion 静态）与轨迹列表。 */
+.run-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+  overflow: hidden;
+}
+.run-activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fn-color-info, #1677ff);
+  flex: none;
+  animation: bq-lamp-pulse 1.6s ease-in-out infinite;
+}
+.run-activity-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(90deg, var(--text-secondary) 0%, var(--text) 45%, var(--text-secondary) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: run-activity-sweep 2.4s linear infinite;
+}
+@keyframes run-activity-sweep {
+  0% { background-position: 120% 0; }
+  100% { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-activity-dot { animation: none; }
+  .run-activity-text {
+    animation: none;
+    background: none;
+    color: var(--text-secondary);
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+  }
+}
+.run-trace {
+  display: flex;
+  flex-direction: column;
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.run-trace-row {
+  display: grid;
+  grid-template-columns: 128px 118px minmax(90px, 150px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.run-trace-row:last-child { border-bottom: none; }
+.run-trace-time { color: var(--text-tertiary, var(--text-secondary)); font-variant-numeric: tabular-nums; }
+.run-trace-type { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-trace-type--error { color: var(--fn-color-error, #ff4d4f); }
+.run-trace-type--warn { color: var(--fn-color-warning, #faad14); }
+.run-trace-agent { font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-trace-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .run-trace-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .run-trace-agent, .run-trace-text { display: none; }
+}
+.run-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+
 /* 节点检查器产物报告（LoopForge 对标第二波）：结论/证据/建议分栏。 */
 .run-node-report section {
   margin-top: 10px;
