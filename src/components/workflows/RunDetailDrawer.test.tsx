@@ -75,4 +75,37 @@ describe('RunDetailDrawer', () => {
     );
     expect(await screen.findByText('没有 chain_node 事件')).toBeTruthy();
   });
+
+  it('长会话向前翻页：节点事件不在最近一页也能列出', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: { session_id: 's1', case_id: 'c1', status: 'succeeded', title: '长链', host: '' },
+      steps: [],
+    } as never);
+    // 最近一页 500 条全是流式帧（无 chain_node）→ 必须继续向前翻页
+    const filler = Array.from({ length: 500 }, (_, i) => ({
+      id: 500 + i,
+      type: 'text_delta',
+      level: 'info',
+      session_id: 's1',
+      payload: { text: 'x' },
+      occurred_at: '2026-12-05T01:00:00Z',
+    }));
+    vi.mocked(listEventsBefore)
+      .mockResolvedValueOnce(filler as never)
+      .mockResolvedValueOnce([
+        ev(1, { node_id: 'n1', node_type: 'agent', status: 'succeeded' }),
+        ev(2, { node_id: 'n2', node_type: 'approval', status: 'approved' }),
+      ] as never);
+
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+
+    await waitFor(() => expect(screen.getByText('n1')).toBeTruthy());
+    expect(screen.getByText('n2')).toBeTruthy();
+    expect(vi.mocked(listEventsBefore)).toHaveBeenNthCalledWith(1, 's1', Number.MAX_SAFE_INTEGER, 500);
+    expect(vi.mocked(listEventsBefore)).toHaveBeenNthCalledWith(2, 's1', 500, 500);
+  });
 });

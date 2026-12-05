@@ -91,6 +91,40 @@ function extraText(extra: Record<string, unknown>): string {
   return parts.join(' · ');
 }
 
+// 事件窗口：长会话一次只取最近 500 条时，chain_node 可能整批落在窗口外（实弹：
+// 50 次 LLM 调用的链运行，首屏 500 条全是尾部流式帧 ⇒ 节点表 0 行，被误读成
+// 「没执行」）。⇒ 按 before 向前翻页，直到取到会话开头或上限；节点快照按全窗口
+// 升序合并（同 node_id 仍取最新）。上限 12 页=6000 条，超出显式标注未加载更早部分。
+const PAGE_LIMIT = 500;
+const MAX_PAGES = 12;
+
+export async function loadRunEvents(sessionID: string): Promise<{
+  events: WireEvent[];
+  scanned: number;
+  truncated: boolean;
+}> {
+  let before = Number.MAX_SAFE_INTEGER;
+  const all: WireEvent[] = [];
+  let reachedStart = false;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const evs = await listEventsBefore(sessionID, before, PAGE_LIMIT);
+    if (evs.length === 0) {
+      reachedStart = true;
+      break;
+    }
+    all.push(...evs);
+    const min = evs[0]?.id ?? 0; // ListEventsBefore 升序
+    if (evs.length < PAGE_LIMIT || min <= 1 || min >= before) {
+      // 页未满 / 已到首条 / before 未前移（后端异常或测试桩）⇒ 不再翻页。
+      reachedStart = true;
+      break;
+    }
+    before = min;
+  }
+  all.sort((a, b) => a.id - b.id);
+  return { events: all, scanned: all.length, truncated: !reachedStart };
+}
+
 export function RunDetailDrawer({
   open,
   run,
@@ -104,6 +138,8 @@ export function RunDetailDrawer({
   const openSession = useAssetNav((s) => s.openSession);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [nodes, setNodes] = useState<RunNode[]>([]);
+  const [scanned, setScanned] = useState(0);
+  const [historyTruncated, setHistoryTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [rerunning, setRerunning] = useState('');
@@ -114,12 +150,11 @@ export function RunDetailDrawer({
     setLoading(true);
     setError('');
     try {
-      const [d, events] = await Promise.all([
-        getSession(sid),
-        listEventsBefore(sid, Number.MAX_SAFE_INTEGER, 500),
-      ]);
+      const [d, hist] = await Promise.all([getSession(sid), loadRunEvents(sid)]);
       setDetail(d);
-      setNodes(collectNodes(events));
+      setNodes(collectNodes(hist.events));
+      setScanned(hist.scanned);
+      setHistoryTruncated(hist.truncated);
     } catch (e) {
       setError(errMsg(e, '运行详情加载失败'));
     } finally {
@@ -262,12 +297,21 @@ export function RunDetailDrawer({
       <Typography.Title level={5} style={{ marginTop: 18 }}>
         节点执行（{nodes.length}）
       </Typography.Title>
+      {historyTruncated ? (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          节点表基于最近 {scanned} 条事件；更早的节点未加载（可打开会话查看完整时间线）。
+        </Typography.Text>
+      ) : null}
       {!loading && nodes.length === 0 ? (
         <Alert
           type="info"
           showIcon
           message="没有 chain_node 事件"
-          description="该运行不是链式执行，或事件流窗口内没有节点事件（总线有损时可能丢帧）。可打开会话查看完整时间线。"
+          description={
+            historyTruncated
+              ? `已扫描最近 ${scanned} 条事件仍未见节点事件（更早事件未加载）。`
+              : `已扫描全部 ${scanned} 条事件：该运行不是链式执行，或事件总线丢帧。可打开会话查看完整时间线。`
+          }
         />
       ) : (
         <Table

@@ -18,6 +18,7 @@ import { lsGetString, lsSetString } from '../../utils/localStorage';
 import { BianqueMark } from '../shared/BianqueMark';
 import { NAV_ICONS } from './navIcons';
 import { UserMenu } from './UserMenu';
+import { APP_BUILD, versionLabel } from '../../utils/version';
 import { useApprovalBadge } from '../../hooks/useApprovalBadge';
 
 const BADGE_POLL_MS = 10_000;
@@ -262,6 +263,14 @@ export function SideNav(props: {
             侧栏底部不再平铺身份文字 + 设置钮 + 主题钮三个元素。登录后展示头像与
             用户名；匿名态给一键登录入口（这里与顶栏动作槽是同一条通道）。 */}
         <UserMenu collapsed={collapsed} onOpenSettings={() => onNavigate('settings')} />
+        {/* 版本常显（含匿名态/折叠态）：页面自证对应哪个镜像；tooltip 给构建提交短号。
+            值由部署仓构建期注入（VITE_APP_VERSION/VITE_APP_BUILD），本地为 vdev。 */}
+        <div
+          className="side-version"
+          title={APP_BUILD ? `构建提交 ${APP_BUILD}` : '本地开发构建（无发布版本注入）'}
+        >
+          {versionLabel()}
+        </div>
       </div>
 
       {!collapsed && (
