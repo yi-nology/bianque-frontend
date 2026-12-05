@@ -76,7 +76,7 @@ export function InvitesView() {
         <Button type="primary" onClick={() => void gen()}>
           生成邀请码
         </Button>
-        <span style={{ color: 'var(--text-tertiary, #999)', fontSize: 12 }}>一个码注册一位用户；注册即不受匿名限额约束</span>
+        <span style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>一个码注册一位用户；注册即不受匿名限额约束</span>
       </Space>
       <Table
         size="small"

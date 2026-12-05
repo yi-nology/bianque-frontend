@@ -55,7 +55,7 @@ export function FeedbackView() {
             <span>{v}</span>
           </Tooltip>
         ) : (
-          <span style={{ color: 'var(--text-tertiary, #999)' }}>—</span>
+          <span style={{ color: 'var(--fn-text-tertiary)' }}>—</span>
         ),
     },
     {
@@ -71,7 +71,7 @@ export function FeedbackView() {
     <div className="page">
       {/* 上限提示（诚实面）：后端 limit 是**回落型**钳制（缺省 50；非正或 >200 回落 50）
           ⇒ 本页展示的是**最近 50 条**。不写这句，读者会把「50 条」当成「全部」。 */}
-      <div style={{ color: 'var(--text-tertiary, #999)', fontSize: 12, marginBottom: 8 }}>
+      <div style={{ color: 'var(--fn-text-tertiary)', fontSize: 12, marginBottom: 8 }}>
         仅显示最近 50 条反馈
       </div>
       <Table

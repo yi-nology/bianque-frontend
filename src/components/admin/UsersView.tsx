@@ -149,7 +149,7 @@ export function UsersView() {
       dataIndex: 'last_login_at',
       width: 180,
       render: (v: string) => (
-        <span style={{ color: 'var(--ant-color-text-tertiary, #999)', fontSize: 12 }}>
+        <span style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
           {v ? new Date(v).toLocaleString() : '从未登录'}
         </span>
       ),
@@ -273,7 +273,7 @@ export function UsersView() {
             void load(kw, 1, pageSize);
           }}
         />
-        <span style={{ color: 'var(--ant-color-text-tertiary, #999)', fontSize: 12 }}>
+        <span style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
           角色变更生效于目标用户下次登录；停用即刻使该账号的登录态失效，账号行仍留在名册中可恢复。
         </span>
       </Space>

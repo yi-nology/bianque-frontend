@@ -39,7 +39,7 @@ import { useWorkbenchStore } from '../../store/workbenchStore';
 import { errMsg } from '../../api/client';
 
 // 大脑入口失败红点色（与 utils/brain STATUS_COLORS.error 同值——错误色单源在那边）
-const STATUS_RED = '#ff4d4f';
+const STATUS_RED = 'var(--fn-color-danger)';
 
 // 用量弱化为次行悬浮项（spec 2026-09-19-console-workbench-simplify）：默认只占一个次级
 // 文本位，prompt/completion/缓存/按模型/按环节/成本明细全部留在悬浮层。

@@ -32,7 +32,7 @@ export function AuditCollapse(props: { items: AuditItemView[]; activeKey: string
                           width: 7,
                           height: 7,
                           borderRadius: '50%',
-                          background: e.level === 'error' ? '#ff4d4f' : e.level === 'warn' ? '#d48806' : '#52c41a',
+                          background: e.level === 'error' ? 'var(--fn-color-danger)' : e.level === 'warn' ? 'var(--fn-color-warning-text)' : 'var(--fn-color-success)',
                         }}
                       />
                       <span className="mono" style={{ color: 'var(--text-secondary)' }}>

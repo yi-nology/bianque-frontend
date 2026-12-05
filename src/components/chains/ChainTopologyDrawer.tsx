@@ -25,11 +25,11 @@ import { useExpertOptions } from '../../hooks/useExpertNames';
 // 图例：节点右上角状态点（与 ChainCanvas RUN_STATE_VISUAL 同色）。
 export const CHAIN_TOPOLOGY_LEGEND: { color: string; label: string }[] = [
   { color: 'var(--fn-color-brand)', label: '执行中' },
-  { color: '#3fb950', label: '成功/已批准' },
-  { color: '#9254de', label: '等待审批' },
-  { color: '#faad14', label: '被拦降级' },
-  { color: '#ff4d4f', label: '失败/驳回/超时' },
-  { color: '#8c8c8c', label: '未执行' },
+  { color: 'var(--fn-color-success)', label: '成功/已批准' },
+  { color: 'var(--fn-color-purple)', label: '等待审批' },
+  { color: 'var(--fn-color-warning)', label: '被拦降级' },
+  { color: 'var(--fn-color-danger)', label: '失败/驳回/超时' },
+  { color: 'var(--fn-text-tertiary)', label: '未执行' },
 ];
 
 // chain_node 事件负载（引擎 pubChainNode：chain/path/node_id/node_type/status + extra）。

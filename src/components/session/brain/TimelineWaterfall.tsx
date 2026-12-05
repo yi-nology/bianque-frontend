@@ -151,7 +151,7 @@ export function TimelineWaterfall({ model, playMs, onSeekMs }: { model: Waterfal
                 <title>{`${l.slug} · ${l.status || '—'} · ${fmtDur(l.endMs - l.startMs)} · ${l.count} 事件${l.anomaly ? ' · 含链节' : ''}`}</title>
               </rect>
               {l.anomaly && (
-                <circle cx={xOf(l.endMs)} cy={y + (WF_LANE_H - 6) / 2 + 3} r={2.6} fill={STATUS_COLORS.error} stroke="#fff" strokeWidth={0.8}>
+                <circle cx={xOf(l.endMs)} cy={y + (WF_LANE_H - 6) / 2 + 3} r={2.6} fill={STATUS_COLORS.error} stroke="var(--fn-color-on-brand)" strokeWidth={0.8}>
                   <title>链节落在此环节</title>
                 </circle>
               )}

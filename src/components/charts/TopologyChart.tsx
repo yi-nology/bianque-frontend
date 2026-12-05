@@ -146,7 +146,7 @@ export function TopologyChart({ spec }: { spec: TopoSpec }) {
                 height={NODE_H}
                 rx={7}
                 style={{ fill: 'var(--bg-panel-soft)' }}
-                stroke={isHovered ? 'var(--primary, #1668dc)' : node.status && node.status !== 'ok' ? STATUS_COLOR[node.status] : 'var(--border)'}
+                stroke={isHovered ? 'var(--fn-color-primary)' : node.status && node.status !== 'ok' ? STATUS_COLOR[node.status] : 'var(--border)'}
                 strokeWidth={isHovered ? 1.8 : node.status && node.status !== 'ok' ? 1.5 : 1}
               >
                 <title>{`${node.label}${node.group && showGroups ? `（${node.group}）` : ''}${node.status ? ` · ${STATUS_TEXT[node.status]}` : ''}`}</title>

@@ -132,8 +132,8 @@ export function ExtApiView() {
           把扁鹊的<strong>工作流</strong>以「右下角小气泡」的形式嵌进别的程序：宿主页面里
           选一条工作流、提一个问题，后续每条消息都在<strong>这次工作流的上下文</strong>里继续追问。
           对外是 <Text code>GET /v1/workflows</Text> / <Text code>POST /v1/runs</Text> /
-          <Text code>GET /v1/runs/&#123;id&#125;/events</Text>（SSE）/
-          <Text code>POST /v1/runs/&#123;id&#125;/questions</Text>（同工作流二次提问）。
+          <Text code>{'GET /v1/runs/{id}/events'}</Text>（SSE）/
+          <Text code>{'POST /v1/runs/{id}/questions'}</Text>（同工作流二次提问）。
         </Paragraph>
         <Descriptions size="small" column={1} bordered>
           <Descriptions.Item label="公开基址">
@@ -275,8 +275,8 @@ export function ExtApiView() {
           </Descriptions.Item>
           <Descriptions.Item label="REST / SSE">
             <Text code>GET /v1/workflows</Text> · <Text code>POST /v1/runs</Text> ·
-            <Text code>GET /v1/runs/&#123;id&#125;/events</Text>（SSE，带游标 after）·
-            <Text code>POST /v1/runs/&#123;id&#125;/questions</Text>。
+            <Text code>{'GET /v1/runs/{id}/events'}</Text>（SSE，带游标 after）·
+            <Text code>{'POST /v1/runs/{id}/questions'}</Text>。
           </Descriptions.Item>
           <Descriptions.Item label="Go 程序">
             仓内零依赖 SDK：<Text code>sdk/bianque</Text>。

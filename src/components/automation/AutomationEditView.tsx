@@ -886,14 +886,14 @@ export function AutomationEditView({
                           {/* 句式条：按句子语序排布，控件 borderless/small 融进句子里 */}
                           <div
                             style={{
-                              border: '1px solid var(--fn-border-secondary, #d9d9d9)',
+                              border: '1px solid var(--fn-border-secondary)',
                               borderRadius: 8,
                               padding: '10px 12px',
                               display: 'flex',
                               flexWrap: 'wrap',
                               gap: 8,
                               alignItems: 'center',
-                              background: 'var(--fn-bg-primary, #fff)',
+                              background: 'var(--fn-bg-primary)',
                             }}
                           >
                             <span style={{ fontSize: 13 }}>每</span>

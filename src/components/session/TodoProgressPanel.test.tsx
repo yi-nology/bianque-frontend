@@ -106,7 +106,7 @@ describe('TodoProgressPanel', () => {
     });
     const bar2 = (container.querySelector('[aria-label="执行进程"]')!.querySelector('div[aria-hidden] > div')) as HTMLElement;
     expect(bar2.style.width).toBe('100%');
-    expect(bar2.style.background).toBe('rgb(82, 196, 26)'); // #52c41a
+    expect(bar2.style.background).toBe('var(--fn-color-success)'); // G4：完成色走 token（明暗两套）
     // 折叠：进度条仍在（折叠可读进度）
     fireEvent.click(container.querySelector('[role="button"]')!);
     expect(container.querySelector('[aria-label="执行进程"]')!.querySelector('div[aria-hidden] > div')).toBeTruthy();

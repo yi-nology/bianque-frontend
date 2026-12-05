@@ -53,7 +53,7 @@ export function ChainTriggersDrawer({
   };
 
   const scheduleRows = triggers.schedules.map((a) => (
-    <Space key={a.id} direction="vertical" size={2} style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--border-secondary, #f0f0f0)', borderRadius: 8 }}>
+    <Space key={a.id} direction="vertical" size={2} style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--fn-border-secondary)', borderRadius: 8 }}>
       <Space size={6} style={{ width: '100%', justifyContent: 'space-between' }}>
         <Space size={6}>
           <Badge status={a.enabled ? (a.status === 'active' ? 'processing' : 'default') : 'warning'} />

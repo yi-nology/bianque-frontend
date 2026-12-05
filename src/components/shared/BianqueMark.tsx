@@ -27,7 +27,7 @@ export function BianqueMark({ size = 22, live = false, plain = false }: { size?:
         className="bq-ecg-run"
         pathLength={100}
         d={MARK_ECG}
-        stroke="#4096FF"
+        stroke="var(--fn-mark-stroke)"
         strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -57,7 +57,7 @@ export function BianquePulse({ size = 32, height = 16 }: { size?: number; height
         className="bq-ecg-run"
         pathLength={100}
         d={ecg}
-        stroke="#4096FF"
+        stroke="var(--fn-mark-stroke)"
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"

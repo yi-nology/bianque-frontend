@@ -172,7 +172,7 @@ export function CreateSessionModal(props: {
       </Form>
       {/* 主机预检（可选，admin-only）：放在 Form 外——受控输入不落表单字段，也不参与提交。 */}
       {isAdmin && (
-        <div style={{ marginTop: 12, padding: 10, border: '1px solid #f0f0f0', borderRadius: 6 }}>
+        <div style={{ marginTop: 12, padding: 10, border: '1px solid var(--fn-border-secondary)', borderRadius: 6 }}>
           <Typography.Text type="secondary" style={{ display: 'block', fontSize: 11, marginBottom: 6 }}>
             主机预检（可选）：发起前先探一次 SSH 可达性，结果仅作参考，不写入会话。
           </Typography.Text>

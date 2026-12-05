@@ -35,12 +35,12 @@ export function AlertsCard(props: { alerts: OverviewAlertsView; days: number; on
                 onClick={() => al.session_id && onOpenSession(al.session_id)}
               >
                 <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: SEVERITY_COLORS[al.severity] ?? '#d9d9d9', flexShrink: 0 }} />
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: SEVERITY_COLORS[al.severity] ?? 'var(--fn-text-quaternary)', flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>
                     {al.title || '(无标题)'}
                   </span>
                   {al.host && (
-                    <span className="mono" style={{ fontSize: 11, color: '#d48806', flexShrink: 0 }}>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', flexShrink: 0 }}>
                       {al.host}
                     </span>
                   )}

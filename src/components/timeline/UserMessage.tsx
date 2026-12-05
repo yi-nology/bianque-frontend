@@ -118,8 +118,8 @@ export const UserMessage = memo(function UserMessage({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-            <AimOutlined style={{ fontSize: 12, color: '#722ed1' }} />
-            <Typography.Text style={{ fontSize: 12, color: '#722ed1' }}>
+            <AimOutlined style={{ fontSize: 12, color: 'var(--fn-color-purple)' }} />
+            <Typography.Text style={{ fontSize: 12, color: 'var(--fn-color-purple)' }}>
               目标续跑 · 第 {goalContinuation} 轮（系统合成消息）
             </Typography.Text>
             {time && (

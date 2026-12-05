@@ -63,7 +63,7 @@ export function TodoRows({ todos }: { todos: TodoItem[] }) {
         return (
           <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '3px 0', lineHeight: '18px' }}>
             {isDone ? (
-              <CheckCircleFilled style={{ color: '#52c41a', fontSize: 12, marginTop: 3, flex: 'none' }} />
+              <CheckCircleFilled style={{ color: 'var(--fn-color-success)', fontSize: 12, marginTop: 3, flex: 'none' }} />
             ) : isActive ? (
               <CaretRightFilled style={{ color: 'var(--fn-color-brand)', fontSize: 12, marginTop: 3, flex: 'none' }} />
             ) : (
@@ -154,7 +154,7 @@ export function TodoProgressPanel() {
           <div
             style={{
               width: `${pct}%`, height: '100%',
-              background: pct >= 100 ? '#52c41a' : 'var(--fn-color-brand)',
+              background: pct >= 100 ? 'var(--fn-color-success)' : 'var(--fn-color-brand)',
               transition: 'width 0.35s ease, background 0.2s',
             }}
           />

@@ -104,10 +104,10 @@ export function LoginDialog() {
             children: (
               <Form layout="vertical" onFinish={onLogin} disabled={busy}>
                 <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-                  <Input size="large" style={INPUT_STYLE} prefix={<UserOutlined style={{ color: 'var(--text-tertiary, #999)' }} />} placeholder="用户名" autoComplete="username" />
+                  <Input size="large" style={INPUT_STYLE} prefix={<UserOutlined style={{ color: 'var(--fn-text-tertiary)' }} />} placeholder="用户名" autoComplete="username" />
                 </Form.Item>
                 <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
-                  <Input.Password size="large" style={INPUT_STYLE} prefix={<LockOutlined style={{ color: 'var(--text-tertiary, #999)' }} />} placeholder="密码" autoComplete="current-password" />
+                  <Input.Password size="large" style={INPUT_STYLE} prefix={<LockOutlined style={{ color: 'var(--fn-text-tertiary)' }} />} placeholder="密码" autoComplete="current-password" />
                 </Form.Item>
                 <Form.Item style={{ marginBottom: 4 }}>
                   <Button type="primary" htmlType="submit" block loading={busy} style={{ height: 40, borderRadius: 8 }}>
@@ -133,7 +133,7 @@ export function LoginDialog() {
                       setAnonEscaped(true);
                       setLoginOpen(false);
                     }}
-                    style={{ fontSize: 12, color: 'var(--text-tertiary, #999)' }}
+                    style={{ fontSize: 12, color: 'var(--fn-text-tertiary)' }}
                   >
                     稍后再登录
                   </a>
@@ -147,13 +147,13 @@ export function LoginDialog() {
             children: (
               <Form layout="vertical" onFinish={onRegister} disabled={busy}>
                 <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }, { min: 3, max: 32, message: '3-32 个字符' }]}>
-                  <Input size="large" style={INPUT_STYLE} prefix={<UserOutlined style={{ color: 'var(--text-tertiary, #999)' }} />} placeholder="用户名（3-32 字符）" autoComplete="username" />
+                  <Input size="large" style={INPUT_STYLE} prefix={<UserOutlined style={{ color: 'var(--fn-text-tertiary)' }} />} placeholder="用户名（3-32 字符）" autoComplete="username" />
                 </Form.Item>
                 <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }, { min: 6, message: '至少 6 位' }]}>
-                  <Input.Password size="large" style={INPUT_STYLE} prefix={<LockOutlined style={{ color: 'var(--text-tertiary, #999)' }} />} placeholder="密码（至少 6 位）" autoComplete="new-password" />
+                  <Input.Password size="large" style={INPUT_STYLE} prefix={<LockOutlined style={{ color: 'var(--fn-text-tertiary)' }} />} placeholder="密码（至少 6 位）" autoComplete="new-password" />
                 </Form.Item>
                 <Form.Item name="invite" rules={[{ required: true, message: '请输入邀请码' }]}>
-                  <Input size="large" style={INPUT_STYLE} prefix={<KeyOutlined style={{ color: 'var(--text-tertiary, #999)' }} />} placeholder="邀请码（向管理员索取）" />
+                  <Input size="large" style={INPUT_STYLE} prefix={<KeyOutlined style={{ color: 'var(--fn-text-tertiary)' }} />} placeholder="邀请码（向管理员索取）" />
                 </Form.Item>
                 <Form.Item style={{ marginBottom: 0 }}>
                   <Button type="primary" htmlType="submit" block loading={busy} style={{ height: 40, borderRadius: 8 }}>

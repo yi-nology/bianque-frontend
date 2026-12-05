@@ -134,7 +134,7 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
           />
         )}
         {hasModes && (
-          <div style={{ marginTop: 10, borderTop: '1px solid #f0f0f0', paddingTop: 8 }}>
+          <div style={{ marginTop: 10, borderTop: '1px solid var(--fn-border-secondary)', paddingTop: 8 }}>
             <Typography.Text type="secondary" style={{ fontSize: 11 }}>
               档位分布（窗口全量；三套档位语义正交，只回答用了多少，不作收敛依据）
             </Typography.Text>

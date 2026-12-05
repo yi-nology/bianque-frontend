@@ -161,7 +161,7 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
   ].filter(Boolean) as { key: string; label: string; children: React.ReactNode }[];
 
   return (
-    <Card size="small" style={{ borderColor: pending ? '#d48806' : undefined }}>
+    <Card size="small" style={{ borderColor: pending ? 'var(--fn-color-warning)' : undefined }}>
       <Space direction="vertical" style={{ width: '100%' }} size={6}>
         <Space wrap size={6}>
           <Badge status={st.color as 'warning'} text={<b>{st.long}</b>} />
@@ -194,7 +194,7 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
             {pending && remainSec !== null && (
               <>
                 {' · 截止 '}
-                <span style={{ color: urgent ? '#ff4d4f' : undefined }}>
+                <span style={{ color: urgent ? 'var(--fn-color-danger)' : undefined }}>
                   剩余 {Math.floor(remainSec / 60)}:{String(remainSec % 60).padStart(2, '0')}
                 </span>
               </>

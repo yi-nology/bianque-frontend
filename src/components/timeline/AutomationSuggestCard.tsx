@@ -37,10 +37,10 @@ export function AutomationSuggestCard({
   return (
     <Card
       size="small"
-      style={{ borderColor: 'var(--brand, #722ed1)', borderStyle: 'dashed' }}
+      style={{ borderColor: 'var(--fn-color-brand)', borderStyle: 'dashed' }}
       title={
         <Space size={6}>
-          <ClockCircleOutlined style={{ color: 'var(--brand, #722ed1)' }} />
+          <ClockCircleOutlined style={{ color: 'var(--fn-color-brand)' }} />
           <span style={{ fontSize: 13 }}>要不要把这个巡检变成定时任务？</span>
         </Space>
       }

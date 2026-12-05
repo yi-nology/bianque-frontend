@@ -122,7 +122,7 @@ export const COMPACT_HINT = '接近窗口上限，建议 /compact';
 // pressureTone 窗口占比三档色（批F3 token 化，G1 预演）：≥85% danger 红、≥70%
 // warning 橙、其余 calm 档（面板=次级文本色；环传品牌色）。色值下沉 --fn-* 主题
 // 变量（octop-tokens.css 明暗各一套），与段位色 --ctx-c* 同一纪律——此前是硬编码
-// antd 亮色 hex（#ff4d4f/#faad14），暗色界面刺眼且换肤不随。
+// antd 亮色红/黄，暗色界面刺眼且换肤不随。
 export function pressureTone(pct: number, calm = 'var(--text-secondary)'): string {
   if (pct >= CONTEXT_PRESSURE_HIGH) return 'var(--fn-color-danger)';
   if (pct >= CONTEXT_PRESSURE_WARN) return 'var(--fn-color-warning)';

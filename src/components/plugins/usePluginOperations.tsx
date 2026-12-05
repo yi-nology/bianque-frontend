@@ -62,7 +62,7 @@ export function usePluginOperations() {
         content: (
           <div>
             <p style={{ marginBottom: 6 }}>{r.error}</p>
-            <p style={{ color: 'var(--ant-color-text-tertiary, #999)', fontSize: 12 }}>
+            <p style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
               「装包 = 放开一批工具」——确认知情后再继续。
             </p>
           </div>
@@ -161,7 +161,7 @@ export function usePluginOperations() {
         content: (
           <div>
             <p style={{ marginBottom: 6 }}>{r.error}</p>
-            <p style={{ color: 'var(--ant-color-text-tertiary, #999)', fontSize: 12 }}>
+            <p style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
               「装包 = 放开一批工具」——确认知情后再继续。
             </p>
           </div>
@@ -199,7 +199,7 @@ export function usePluginOperations() {
         content: (
           <div>
             <p style={{ marginBottom: 6 }}>{r.error}</p>
-            <p style={{ color: 'var(--ant-color-text-tertiary, #999)', fontSize: 12 }}>
+            <p style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
               「装包 = 放开一批工具」——确认知情后再继续。
             </p>
           </div>

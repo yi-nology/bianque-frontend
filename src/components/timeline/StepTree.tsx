@@ -61,7 +61,7 @@ function SubtreeSummary({ vm, onOpen, groupLabel }: { vm: StepTreeVM; onOpen: ()
     <button type="button" className="tree-subtree-summary" onClick={onOpen} aria-expanded={false}>
       <span className="thought-caret" aria-hidden="true" />
       {groupLabel ? `${groupLabel} · ${vm.children.length} 个子环节` : `${vm.children.length} 个子环节`}
-      {st.failed > 0 && <span style={{ color: '#ff4d4f' }}> · {st.failed} 失败</span>}
+      {st.failed > 0 && <span style={{ color: 'var(--fn-color-danger)' }}> · {st.failed} 失败</span>}
       {st.running && <span style={{ color: 'var(--fn-color-brand)' }}> · 进行中</span>}
       {st.span && <span> · 耗时 {st.span}</span>}
       <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>

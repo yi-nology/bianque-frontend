@@ -33,7 +33,7 @@ export function BianqueEmpty(props: { size?: 'default' | 'compact' }) {
         className="bq-ecg-run"
         pathLength={100}
         d={ecg}
-        stroke="#4096FF"
+        stroke="var(--fn-mark-stroke)"
         strokeWidth="3.5"
         strokeLinecap="round"
         strokeLinejoin="round"
