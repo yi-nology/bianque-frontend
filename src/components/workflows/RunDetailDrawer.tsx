@@ -11,7 +11,9 @@ import { errMsg } from '../../api/client';
 import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
+import { normalizeCharts } from '../../utils/charts';
 import { costLabel } from '../../utils/usage';
+import { ChartBlock } from '../charts/ChartBlock';
 import { StatusBadge } from '../shared/StatusBadge';
 import type { SessionDetailView, SessionNodeView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
@@ -100,6 +102,7 @@ export interface NodeReport {
   impact?: string;
   evidence?: Array<{ tool?: string; snippet?: string; interpretation?: string }>;
   recommendation?: { steps?: string[] };
+  charts?: unknown; // protocol.ChartSpec[]（原始形状容错；normalizeCharts 归一后 ChartBlock 渲染）
 }
 
 export function parseNodeReport(report?: string): NodeReport | null {
@@ -303,6 +306,9 @@ export function RunDetailDrawer({
   }, [events, inspect]);
 
   const report = useMemo(() => parseNodeReport(artifact?.report), [artifact]);
+  // 节点产物里的可视化附件（LoopForge 节点产物同款）：与终报图表共用归一化/渲染链，
+  // 畸形 spec 由 normalizeCharts 剔除（宁缺毋滥），不阻断报告正文。
+  const reportCharts = useMemo(() => normalizeCharts(report?.charts), [report]);
 
   const columns: ColumnsType<RunNode> = [
     {
@@ -602,6 +608,16 @@ export function RunDetailDrawer({
                             </li>
                           ))}
                         </ul>
+                      </section>
+                    ) : null}
+                    {reportCharts.length ? (
+                      <section>
+                        <Typography.Text strong>可视化（{reportCharts.length}）</Typography.Text>
+                        <div className="run-node-charts">
+                          {reportCharts.map((spec, i) => (
+                            <ChartBlock key={`${spec.kind}-${i}`} spec={spec} />
+                          ))}
+                        </div>
                       </section>
                     ) : null}
                     <details className="run-node-raw">

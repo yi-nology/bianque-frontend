@@ -5361,3 +5361,11 @@ ol.run-node-report-text {
   cursor: pointer;
   color: var(--text-secondary);
 }
+
+/* 节点检查器产物图表：抽屉窄栏单列排布（与终报图表共用 ChartBlock）。 */
+.run-node-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}

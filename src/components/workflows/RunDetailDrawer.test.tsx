@@ -141,6 +141,7 @@ describe('RunDetailDrawer 节点检查器', () => {
         symptom: '检测对象：/var',
         evidence: [{ tool: 'df', snippet: '/var 92%', interpretation: '接近阈值' }],
         recommendation: { steps: ['清理旧日志', '扩容'] },
+        charts: [{ type: 'pie', title: '磁盘分布', items: [{ label: '/', value: 92 }, { label: '/var', value: 8 }] }],
       }),
     } as never);
 
@@ -154,6 +155,8 @@ describe('RunDetailDrawer 节点检查器', () => {
     await waitFor(() => expect(screen.getByText('磁盘使用率 92%，需清理')).toBeTruthy());
     expect(screen.getByText('/var 92%')).toBeTruthy();
     expect(screen.getByText('清理旧日志')).toBeTruthy();
+    // 产物图表（LoopForge 节点产物）：与终报图表共用 ChartBlock 渲染链
+    expect(screen.getByText('磁盘分布')).toBeTruthy();
     expect(vi.mocked(getSessionNode)).toHaveBeenCalledWith('s1', 'n1');
   });
 
