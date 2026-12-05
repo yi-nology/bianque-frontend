@@ -105,7 +105,7 @@ export function SideNav(props: {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   };
-  const hasRunning = useSessionStore((s) => s.sessions.some((x) => x.status === 'running'));
+  const hasRunning = useSessionStore((s) => s.sessions.some((x) => x.status === 'running' || x.status === 'paused'));
   // 身份 / 主题 / 退出登录三件事已收进底部身份菜单（octop AvatarDropdown 形态），
   // 侧栏本体不再持有这三份状态——UserMenu 里各取一次，避免两处订阅漂移。
 
