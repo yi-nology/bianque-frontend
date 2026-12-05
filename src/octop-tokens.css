@@ -61,6 +61,8 @@ html[data-theme="light"] {
   --fn-text-link: var(--fn-text-brand);
   --fn-logo-color: #e05040;
   --fn-logo-filter: none;
+  /* 扁鹊标线稿色（品牌资产固定蓝，明暗/换肤同值；G4 自组件内联色收编） */
+  --fn-mark-stroke: #4096ff;
   --fn-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* ---- Borders ---- */
@@ -271,6 +273,7 @@ html[data-theme="dark"] {
   --fn-text-link: var(--fn-text-brand);
   --fn-logo-color: #f08b9a;
   --fn-logo-filter: brightness(1.15) saturate(0.9);
+  --fn-mark-stroke: #4096ff;
   --fn-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* ---- Borders ---- */

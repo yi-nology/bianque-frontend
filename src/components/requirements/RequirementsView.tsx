@@ -379,7 +379,7 @@ export function RequirementsView() {
     {
       title: '运行态', dataIndex: 'run_state', width: 100,
       render: (v?: string) =>
-        v && RUN_STATE_META[v] ? <Tag color={RUN_STATE_META[v].color}>{RUN_STATE_META[v].label}</Tag> : <span style={{ color: 'var(--text-tertiary, #999)' }}>—</span>,
+        v && RUN_STATE_META[v] ? <Tag color={RUN_STATE_META[v].color}>{RUN_STATE_META[v].label}</Tag> : <span style={{ color: 'var(--fn-text-tertiary)' }}>—</span>,
     },
     {
       title: '优先级', dataIndex: 'priority', width: 86,
@@ -389,7 +389,7 @@ export function RequirementsView() {
     {
       title: '交付', dataIndex: 'delivery_state', width: 90,
       render: (v?: string) =>
-        v === 'delivered' ? <Tag color="success">已交付</Tag> : v === 'reopened' ? <Tag color="warning">复发</Tag> : <span style={{ color: 'var(--text-tertiary, #999)' }}>—</span>,
+        v === 'delivered' ? <Tag color="success">已交付</Tag> : v === 'reopened' ? <Tag color="warning">复发</Tag> : <span style={{ color: 'var(--fn-text-tertiary)' }}>—</span>,
     },
     { title: '来源', dataIndex: 'source_type', width: 86, render: (v: string) => SOURCE_LABEL[v] ?? v },
     { title: '更新时间', dataIndex: 'updated_at', width: 170, render: (v: string) => fmtDateTime(v) },
@@ -460,7 +460,7 @@ export function RequirementsView() {
             void loadFirst(f);
           }}
         />
-        <span style={{ color: 'var(--text-tertiary, #999)', fontSize: 12 }}>
+        <span style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
           来源三通道（事件源/工单/IM）自动建档；此处为手动通道与全局视图
         </span>
       </Space>
@@ -577,7 +577,7 @@ export function RequirementsView() {
                 {detail.chain_slug ? <Tag color="geekblue">模板 {chainNameOf(detail.chain_slug)}</Tag> : null}
               </div>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-tertiary, #999)' }}>
+            <div style={{ fontSize: 12, color: 'var(--fn-text-tertiary)' }}>
               来源 {SOURCE_LABEL[detail.source_type] ?? detail.source_type} · 创建 {fmtDateTime(detail.created_at)} · 更新 {fmtDateTime(detail.updated_at)}
             </div>
             <div>

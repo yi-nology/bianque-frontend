@@ -28,13 +28,13 @@ import type { LineageNodePos } from '../../utils/lineageLayout';
 // 节点配色与装配图（PluginsView AssemblyGraph）同族：专家=品牌、技能=teal、MCP=purple。
 const KIND_COLOR: Record<string, string> = {
   expert: 'var(--fn-color-brand)',
-  skill: '#13c2c2',
-  server: '#722ed1',
+  skill: 'var(--fn-color-cyan)',
+  server: 'var(--fn-color-purple)',
 };
 const RELATION_COLOR: Record<string, string> = {
-  skill: '#5b8ff6',
-  grants: '#722ed1',
-  requires_mcp: '#13c2c2',
+  skill: 'var(--fn-color-info)',
+  grants: 'var(--fn-color-purple)',
+  requires_mcp: 'var(--fn-color-cyan)',
 };
 // 焦点 kind → 资产页键（useAssetNav.navigate 的 AssetView）。
 const KIND_VIEW: Record<string, 'experts' | 'skills' | 'mcp'> = {
@@ -184,7 +184,7 @@ export function LineageDrawer({ focus, onClose }: { focus: string | null; onClos
                   key={`e${i}`}
                   d={e.path}
                   fill="none"
-                  stroke={RELATION_COLOR[e.relation] ?? '#bfbfbf'}
+                  stroke={RELATION_COLOR[e.relation] ?? 'var(--fn-text-quaternary)'}
                   strokeWidth={e.hot ? 2 : 1.2}
                   strokeOpacity={e.hot ? 0.9 : 0.35}
                 >
@@ -205,7 +205,7 @@ export function LineageDrawer({ focus, onClose }: { focus: string | null; onClos
                     width={NODE_W}
                     height={NODE_H}
                     rx={6}
-                    fill={n.isFocus ? KIND_COLOR[n.kind] : 'var(--fn-bg-container, #fff)'}
+                    fill={n.isFocus ? KIND_COLOR[n.kind] : 'var(--fn-bg-container)'}
                     stroke={KIND_COLOR[n.kind]}
                     strokeWidth={n.isFocus ? 2 : 1.2}
                   />
@@ -215,7 +215,7 @@ export function LineageDrawer({ focus, onClose }: { focus: string | null; onClos
                     textAnchor="middle"
                     fontSize={12}
                     fontWeight={n.isFocus ? 600 : 400}
-                    fill={n.isFocus ? '#fff' : KIND_COLOR[n.kind]}
+                    fill={n.isFocus ? 'var(--fn-color-on-brand)' : KIND_COLOR[n.kind]}
                   >
                     {truncateLabel(n.name)}
                   </text>

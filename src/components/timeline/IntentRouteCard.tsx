@@ -99,9 +99,9 @@ function TraceRow(props: { node: RouteTraceNode; prevLayer?: string; last: boole
       <span className="mono" style={{ flexShrink: 0, fontSize: 11, color: 'var(--text-secondary)' }}>{glyph}</span>
       <span style={{ flexShrink: 0 }}>
         {node.winner ? (
-          <CheckCircleFilled style={{ color: '#52c41a', fontSize: 12 }} />
+          <CheckCircleFilled style={{ color: 'var(--fn-color-success)', fontSize: 12 }} />
         ) : node.hit ? (
-          <WarningOutlined style={{ color: '#faad14', fontSize: 12 }} />
+          <WarningOutlined style={{ color: 'var(--fn-color-warning)', fontSize: 12 }} />
         ) : (
           <MinusCircleOutlined style={{ color: 'var(--text-secondary)', fontSize: 12 }} />
         )}

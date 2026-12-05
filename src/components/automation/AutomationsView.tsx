@@ -40,12 +40,12 @@ const runningNow = new Set<string>();
 
 // 健康色点（批681）：与 automationListModel.HealthDot 单源。
 const DOT_META: Record<HealthDot, { color: string; label: string }> = {
-  ok: { color: '#52c41a', label: '成功' },
-  failed: { color: '#ff4d4f', label: '失败' },
-  review: { color: '#fa8c16', label: '待复核' },
-  skipped: { color: '#bfbfbf', label: '重叠跳过' },
-  pending: { color: '#1677ff', label: '进行中' },
-  enqueue: { color: '#a8071a', label: '建会话失败' },
+  ok: { color: 'var(--fn-color-success)', label: '成功' },
+  failed: { color: 'var(--fn-color-danger)', label: '失败' },
+  review: { color: 'var(--fn-color-warning)', label: '待复核' },
+  skipped: { color: 'var(--fn-text-quaternary)', label: '重叠跳过' },
+  pending: { color: 'var(--fn-color-info)', label: '进行中' },
+  enqueue: { color: 'var(--fn-color-danger)', label: '建会话失败' },
 };
 
 const SORT_OPTIONS: { value: AutomationSort; label: string }[] = [

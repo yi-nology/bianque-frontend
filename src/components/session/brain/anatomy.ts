@@ -38,6 +38,6 @@ export function statusColor(status: string): string {
     : status === 'running' || status === 'waiting_approval'
       ? 'var(--fn-color-brand)'
       : status === 'succeeded'
-        ? '#52c41a'
+        ? 'var(--fn-color-success)'
         : 'var(--text-secondary)';
 }

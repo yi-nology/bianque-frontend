@@ -147,7 +147,7 @@ export function KnowledgeInsightsView({
                 <Progress
                   percent={zeroRate}
                   size="small"
-                  strokeColor={zeroRate >= 50 ? '#ff7a45' : '#3fb950'}
+                  strokeColor={zeroRate >= 50 ? 'var(--chart-c3)' : 'var(--chart-c1)'}
                   format={(p) => `${p}%`}
                 />
               </span>

@@ -423,7 +423,7 @@ function ProbePanel({ pr }: { pr: McpProbeView }) {
   return (
     <div
       style={{
-        border: '1px solid var(--fn-border-tertiary, #f0f0f0)',
+        border: '1px solid var(--fn-border-tertiary)',
         borderRadius: 8,
         padding: '6px 8px',
         marginBottom: 6,
@@ -470,13 +470,13 @@ function ProbePanel({ pr }: { pr: McpProbeView }) {
           )}
           {t.input_schema && (
             <details style={{ marginTop: 2 }}>
-              <summary style={{ fontSize: 10, color: 'var(--fn-text-quaternary, #999)', cursor: 'pointer' }}>
+              <summary style={{ fontSize: 10, color: 'var(--fn-text-quaternary)', cursor: 'pointer' }}>
                 输入 schema
               </summary>
               <pre
                 style={{
                   fontSize: 10, margin: '2px 0 0', padding: 6,
-                  background: 'var(--fn-bg-container, #fff)', borderRadius: 6,
+                  background: 'var(--fn-bg-container)', borderRadius: 6,
                   maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap',
                 }}
               >

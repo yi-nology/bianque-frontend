@@ -35,7 +35,7 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const PROMPT_ITEMS = [
   {
     key: 'incident',
-    icon: <BugOutlined style={{ color: '#ff4d4f' }} />,
+    icon: <BugOutlined style={{ color: 'var(--fn-color-danger)' }} />,
     label: '排查线上故障',
     description: 'web-01 负载飙到 8，接口大量超时，帮忙排查',
   },
@@ -47,13 +47,13 @@ const PROMPT_ITEMS = [
   },
   {
     key: 'security',
-    icon: <SafetyCertificateOutlined style={{ color: '#d48806' }} />,
+    icon: <SafetyCertificateOutlined style={{ color: 'var(--fn-color-warning)' }} />,
     label: '安全基线审计',
     description: '帮我审计一下这台机器的安全配置',
   },
   {
     key: 'qa',
-    icon: <QuestionCircleOutlined style={{ color: '#52c41a' }} />,
+    icon: <QuestionCircleOutlined style={{ color: 'var(--fn-color-success)' }} />,
     label: '运维问答',
     description: 'K8s Pod 频繁重启一般是什么原因？',
   },

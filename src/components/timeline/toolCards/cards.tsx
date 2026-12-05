@@ -21,7 +21,7 @@ export function ProgramRow({ obs }: { obs: Extract<ObservationVM, { type: 'tool-
   return (
     <div>
       <Typography.Text className="mono" style={{ fontSize: 12 }}>
-        <CodeOutlined style={{ color: '#08979c', marginRight: 4 }} />
+        <CodeOutlined style={{ color: 'var(--fn-color-cyan)', marginRight: 4 }} />
         run_program 程序
         {obs.agent && <span style={{ color: 'var(--text-secondary)' }}> · {obs.agent}</span>}
       </Typography.Text>
@@ -69,7 +69,7 @@ export function SkillRow({ obs }: { obs: Extract<ObservationVM, { type: 'tool-ca
   const name = skillNameOf(obs.args);
   return (
     <Typography.Text className="mono" style={{ fontSize: 12 }}>
-      <ReadOutlined style={{ color: '#9254de', marginRight: 4 }} />
+      <ReadOutlined style={{ color: 'var(--fn-color-purple)', marginRight: 4 }} />
       技能{name ? ` ${name}` : ''}
       {obs.agent && <span style={{ color: 'var(--text-secondary)' }}> · {obs.agent}</span>}
     </Typography.Text>
@@ -158,7 +158,7 @@ export function ExecCallCard({ obs }: { obs: ToolCallObs }) {
       <div style={{ background: 'var(--bg-terminal)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 10px' }}>
         {parsed.commands.map((c, i) => (
           <div key={i} className="mono" style={{ fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-            <span style={{ color: '#3fb950' }}>$ </span>
+            <span style={{ color: 'var(--chart-c1)' }}>$ </span>
             {c}
           </div>
         ))}

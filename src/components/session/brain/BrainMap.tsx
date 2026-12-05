@@ -164,7 +164,7 @@ export function BrainMap(props: BrainMapProps) {
             </text>
             {/* 基线偏差徽标：|Δ|≥20% 才打标（±20% 内属正常抖动） */}
             {delta !== null && Math.abs(delta) >= 20 && (
-              <text x={region.x + r + 6} y={region.y - r + 6} fontSize={10} fontWeight={700} fill={delta > 0 ? STATUS_COLORS.error : '#52c41a'}>
+              <text x={region.x + r + 6} y={region.y - r + 6} fontSize={10} fontWeight={700} fill={delta > 0 ? STATUS_COLORS.error : 'var(--fn-color-success)'}>
                 {delta > 0 ? '+' : ''}
                 {delta}%
               </text>

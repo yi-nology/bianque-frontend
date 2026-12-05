@@ -331,10 +331,10 @@ export function CommandPalette() {
           padding: '8px 10px',
           fontSize: 14,
           borderRadius: 8,
-          border: '1px solid var(--border, #ddd)',
+          border: '1px solid var(--fn-border-primary)',
           outline: 'none',
-          background: 'var(--bg, #fff)',
-          color: 'var(--text, #333)',
+          background: 'var(--fn-bg-container)',
+          color: 'var(--fn-text-primary)',
         }}
       />
       <div style={{ margin: '8px 0' }}>
@@ -432,8 +432,8 @@ export function CommandPalette() {
       {/* 快捷键行（批次一百六十九）：scope 前缀语法从标题挪到页脚，新人可发现、老人不占首屏 */}
       <div
         style={{
-          marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border, #eee)',
-          display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, color: 'var(--text-secondary, #999)',
+          marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--fn-border-primary)',
+          display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, color: 'var(--text-secondary)',
         }}
       >
         <span>↑↓ 选择</span>

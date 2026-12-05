@@ -6,9 +6,9 @@ import { Card, Space, Tag, Tooltip, Typography } from 'antd';
 import { CheckCircleFilled, CloseCircleFilled, RobotOutlined, SyncOutlined } from '@ant-design/icons';
 
 const STATUS_LABEL: Record<string, { color: string; label: string }> = {
-  ok: { color: '#52c41a', label: '完成' },
-  error: { color: '#ff4d4f', label: '失败' },
-  timeout: { color: '#ff4d4f', label: '超时' },
+  ok: { color: 'var(--fn-color-success)', label: '完成' },
+  error: { color: 'var(--fn-color-danger)', label: '失败' },
+  timeout: { color: 'var(--fn-color-danger)', label: '超时' },
 };
 
 function fmtLatency(ms?: number): string {
@@ -30,13 +30,13 @@ export function SpawnCard(props: {
 }) {
   const { caller, target, mode, detail, host, cluster, running, status, latencyMs, error } = props;
   const short = target.includes('/') ? target.slice(target.lastIndexOf('/') + 1) : target;
-  const st = status ? STATUS_LABEL[status] ?? { color: '#ff4d4f', label: status } : undefined;
+  const st = status ? STATUS_LABEL[status] ?? { color: 'var(--fn-color-danger)', label: status } : undefined;
   const title = `${caller || '（归属未知）'} → ${target || '（目标缺失）'}${host ? ` · ${host}` : ''}${cluster ? ` · 集群 ${cluster}` : ''}`;
   return (
     <Card size="small">
       <Tooltip title={detail ? `派工内容：${detail}\n归属：${title}${error ? `\n错误：${error}` : ''}` : title}>
         <Space wrap size={6} align="center">
-          <RobotOutlined style={{ color: '#13c2c2' }} />
+          <RobotOutlined style={{ color: 'var(--fn-color-cyan)' }} />
           <span style={{ fontSize: 13 }}>
             派工 <b>{short}</b>
             {mode === 'explore' && <Tag style={{ marginLeft: 6, marginRight: 0, fontSize: 11 }}>勘探</Tag>}
@@ -47,7 +47,7 @@ export function SpawnCard(props: {
             </Tag>
           ) : st ? (
             <Space size={4} align="center">
-              {st.color === '#52c41a' ? (
+              {status === 'ok' ? (
                 <CheckCircleFilled style={{ color: st.color, fontSize: 13 }} />
               ) : (
                 <CloseCircleFilled style={{ color: st.color, fontSize: 13 }} />

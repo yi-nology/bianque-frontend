@@ -8,7 +8,7 @@ import { ACTIVITY_LABELS } from './overviewConstants';
 
 // 活动流行：级别色点 + 类型标签 + 会话标题 + 相对时间，行点击直达会话。
 function ActivityRowView({ e, onOpen }: { e: ActivityItemView; onOpen: (id: string) => void }) {
-  const levelColor = e.level === 'error' ? '#ff4d4f' : e.level === 'warn' ? '#d48806' : '#52c41a';
+  const levelColor = e.level === 'error' ? 'var(--fn-color-danger)' : e.level === 'warn' ? 'var(--fn-color-warning-text)' : 'var(--fn-color-success)';
   return (
     <List.Item style={{ padding: '4px 0', cursor: e.session_id ? 'pointer' : 'default' }} onClick={() => e.session_id && onOpen(e.session_id)}>
       <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -38,7 +38,7 @@ export function ActivityFeed(props: { items: ActivityItemView[]; connected: bool
               <span
                 style={{
                   display: 'inline-block', width: 8, height: 8, borderRadius: '50%', marginLeft: 8,
-                  background: connected ? '#52c41a' : '#d9d9d9', verticalAlign: 'middle',
+                  background: connected ? 'var(--fn-color-success)' : 'var(--fn-text-quaternary)', verticalAlign: 'middle',
                 }}
               />
             </Tooltip>

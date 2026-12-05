@@ -62,7 +62,7 @@ function StepCell({ node }: { node: StepNodeVM }) {
           置信 {node.confidence}
         </span>
       )}
-      {s.error && <span style={{ color: '#ff4d4f', flexShrink: 0 }}>✘</span>}
+      {s.error && <span style={{ color: 'var(--fn-color-danger)', flexShrink: 0 }}>✘</span>}
     </div>
   );
 }

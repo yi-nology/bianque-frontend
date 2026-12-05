@@ -1,4 +1,4 @@
-// 节点级重跑弹窗（M3-C3，spec §5.3 / kernel#561 Reopen/ForceRun）：
+// 节点级重跑弹窗（M3-C3，spec §5.3 / kernel issue 561 Reopen/ForceRun）：
 // 仅终态链会话可用；节点清单从本会话 chain_node 事件投影（node_id/path + 最近状态），
 // reopen=目标+依赖闭包级联、force=仅目标（其余复用节点产物）。
 //

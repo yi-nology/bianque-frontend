@@ -75,7 +75,7 @@ export function BrainRegionPanel(props: BrainRegionPanelProps) {
                   </span>
                 </div>
                 <div style={{ height: 3, background: 'var(--border)', borderRadius: 2, overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.round(share * 100)}%`, height: '100%', background: '#fa8c16' }} />
+                  <div style={{ width: `${Math.round(share * 100)}%`, height: '100%', background: 'var(--fn-color-warning)' }} />
                 </div>
               </div>
             );

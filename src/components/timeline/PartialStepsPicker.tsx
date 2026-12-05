@@ -30,7 +30,7 @@ export function PartialStepsPicker({ steps, selected, onChange }: { steps: strin
       >
         {steps.map((stepText, i) => (
           <Checkbox key={i} value={i + 1} style={{ fontSize: 12, marginLeft: 0 }}>
-            <span style={{ color: '#888' }}>{i + 1}.</span> {stripStepOrdinal(stepText)}
+            <span style={{ color: 'var(--fn-text-tertiary)' }}>{i + 1}.</span> {stripStepOrdinal(stepText)}
           </Checkbox>
         ))}
       </Checkbox.Group>

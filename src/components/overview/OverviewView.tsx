@@ -243,13 +243,13 @@ export function OverviewView() {
             size="small"
             hoverable
             onClick={() => navigate('approvals')}
-            style={{ ...KPI_ROOT, ...(data.approvals_pending > 0 ? { borderColor: '#d48806' } : {}) }}
+            style={{ ...KPI_ROOT, ...(data.approvals_pending > 0 ? { borderColor: 'var(--fn-color-warning-text)' } : {}) }}
             styles={KPI_BODY}
           >
             <Statistic
               title="待审批"
               value={data.approvals_pending}
-              valueStyle={data.approvals_pending > 0 ? { color: '#d48806' } : undefined}
+              valueStyle={data.approvals_pending > 0 ? { color: 'var(--fn-color-warning-text)' } : undefined}
               prefix={data.approvals_pending > 0 ? <ExclamationCircleFilled /> : undefined}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12, marginTop: 'auto' }}>
@@ -287,7 +287,7 @@ export function OverviewView() {
               value={fmtCost(u.cost_usd)}
               suffix={uExt && <DeltaBadge cur={u.cost_usd} prev={uExt.cost_usd_prev} betterWhen="down" />}
             />
-            <Sparkline points={data.trend.map((t) => t.cost_usd)} color="#d48806" />
+            <Sparkline points={data.trend.map((t) => t.cost_usd)} color="var(--fn-color-warning-text)" />
             <Typography.Text type="secondary" style={{ fontSize: 12, marginTop: 'auto' }}>
               今日 {fmtCost(todayCost)} · 日均 {fmtCost(u.cost_usd / days)} · {u.sessions_7d} 会话 ·{' '}
               {(u.prompt_tokens + u.completion_tokens).toLocaleString()} tokens
@@ -329,7 +329,7 @@ export function OverviewView() {
                       {s.title || s.case_id}
                     </span>
                     {s.host && (
-                      <span className="mono" style={{ fontSize: 11, color: '#d48806', flexShrink: 0 }}>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', flexShrink: 0 }}>
                         {s.host}
                       </span>
                     )}

@@ -229,7 +229,7 @@ export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: Webhook
                     <Form.Item name={[f.name, 'value']} noStyle>
                       <Input placeholder="比较值" style={{ width: 160 }} />
                     </Form.Item>
-                    <a onClick={() => remove(f.name)} style={{ color: '#cf1322' }}>
+                    <a onClick={() => remove(f.name)} style={{ color: 'var(--fn-text-danger)' }}>
                       移除
                     </a>
                   </Space>

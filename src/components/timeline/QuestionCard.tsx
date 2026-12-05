@@ -73,7 +73,7 @@ export const QuestionCard = memo(function QuestionCard({ approval: a, readonly =
     : '专家已按自行判断继续';
 
   return (
-    <Card size="small" style={{ borderColor: pending ? '#d48806' : undefined }}>
+    <Card size="small" style={{ borderColor: pending ? 'var(--fn-color-warning)' : undefined }}>
       <Space direction="vertical" style={{ width: '100%' }} size={6}>
         <Space wrap size={6}>
           <Badge status={st.color as 'warning'} text={<b>{st.long}</b>} />
@@ -85,7 +85,7 @@ export const QuestionCard = memo(function QuestionCard({ approval: a, readonly =
             {pending && remainSec !== null && (
               <>
                 {' · 剩余 '}
-                <span style={{ color: remainSec < 60 ? '#ff4d4f' : undefined }}>
+                <span style={{ color: remainSec < 60 ? 'var(--fn-color-danger)' : undefined }}>
                   {Math.floor(remainSec / 60)}:{String(remainSec % 60).padStart(2, '0')}
                 </span>
                 （超窗按假设继续，不会无限等待）

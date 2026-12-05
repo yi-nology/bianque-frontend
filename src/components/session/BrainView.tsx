@@ -647,7 +647,7 @@ export function BrainView({ onJump }: { onJump?: (ev: WireEvent) => void }) {
                     cursor: 'pointer',
                     userSelect: 'none',
                     whiteSpace: 'nowrap',
-                    color: current ? '#fff' : color,
+                    color: current ? 'var(--fn-color-on-brand)' : color,
                     background: current ? color : 'transparent',
                     border: `1px solid ${color}`,
                   }}
@@ -836,7 +836,7 @@ export function BrainView({ onJump }: { onJump?: (ev: WireEvent) => void }) {
                   {formatTokens(v)}×{r.calls}
                 </span>
                 <div style={{ flex: 1, minWidth: 0, height: 5, background: 'var(--border)', borderRadius: 3, overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.round(share * 100)}%`, height: '100%', background: '#52c41a' }} />
+                  <div style={{ width: `${Math.round(share * 100)}%`, height: '100%', background: 'var(--fn-color-success)' }} />
                 </div>
               </div>
             );

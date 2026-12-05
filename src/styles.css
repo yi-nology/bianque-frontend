@@ -180,9 +180,9 @@ body {
   --chart-c6: #ff85c0;
   --chart-c7: #ffa940;
   /* 上下文构成条专用色板（批次四百七十）：14 个上下文段各一色，**明暗自适应**。
-     ⚠️ 此前这段色板是**硬编码在 TSX 里的 antd 亮色 hex**（#722ed1/#f759ab/…）——
+     ⚠️ 此前这段色板是**硬编码在 TSX 里的 antd 亮色字面色** ——
         在暗色界面上是块块高饱和色块（实弹：会话头右侧的构成条像乱码色带），
-        且外框还写死 `border: 1px solid #e5e5e5`（暗色下一道刺眼白框）。
+        且外框还写死浅灰描边（暗色下一道刺眼白框）。
      ⇒ 色值下沉到变量层（与 --chart-c* 同一纪律），暗色取亮一档、亮色取深一档。 */
   --ctx-c0: #8c8c8c; /* 平台灵魂 */
   --ctx-c1: var(--fn-color-brand); /* 专家提示 */
@@ -300,7 +300,7 @@ body {
 
 /* 右侧渐隐提示：内容被裁时显示（滚到底自动消失，由 TableScrollHint 切 class）。
    ⚠️ 渐变终点色必须与**表格所在卡面**同色，否则是「一道亮边」而不是「内容渐隐」
-     （实弹：用 --fn-bg-elevated(#1e1e1e) 渐入 #141414 的卡面 ⇒ 右侧一条亮带，更扎眼）。
+     （实弹：用深色卡面渐入更深的底色 ⇒ 右侧一条亮带，更扎眼）。
      ⇒ 终点取 --fn-bg-container（设置页 .page 卡面实测 rgb(20,20,20)）。
    ⚠️ z-index 高于表格：表格是 position:static，会盖住定位在同层的伪元素。 */
 .bq-table-scroll-hint {
@@ -586,7 +586,7 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d48806;
+  background: var(--fn-color-warning-text);
   flex: none;
 }
 
@@ -845,7 +845,7 @@ body {
 }
 
 .settings-save-state--dirty {
-  color: var(--fn-color-warning, #d97706);
+  color: var(--fn-color-warning);
   font-weight: 500;
 }
 
@@ -980,7 +980,7 @@ body {
   height: 22px;
   border-radius: 6px;
   font-size: 11px;
-  color: #fff;
+  color: var(--fn-color-on-brand);
 }
 
 .appearance-swatch-name {
@@ -2001,12 +2001,12 @@ body {
 }
 /* 弃用迁移黄条（技能名册 deprecated 行内） */
 .deprecation-banner {
-  background: var(--ant-color-warning-bg, #fffbe6);
-  border: 1px solid var(--ant-color-warning-border, #ffe58f);
+  background: var(--fn-bg-warning-light);
+  border: 1px solid var(--fn-color-warning-border);
   border-radius: 6px;
   padding: 2px 8px;
   font-size: 11px;
-  color: var(--ant-color-warning-text, #d48806);
+  color: var(--fn-color-warning-text);
 }
 
 /* ── 链模板 DAG 画布（ChainDagEditor）：节点配色走 --dag-c（CHAIN_TYPE_META 注入），
@@ -2058,8 +2058,8 @@ body {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--dag-c) 35%, transparent), 0 1px 4px rgba(0, 0, 0, 0.18);
 }
 .dag-node--invalid {
-  border-color: #ff4d4f;
-  border-left-color: #ff4d4f;
+  border-color: var(--fn-color-danger);
+  border-left-color: var(--fn-color-danger);
 }
 .dag-node--invalid.dag-node--selected {
   box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.35), 0 1px 4px rgba(0, 0, 0, 0.18);
@@ -2110,17 +2110,17 @@ body {
   stroke-width: 2;
 }
 .dag-edge--then path {
-  stroke: #3fb950;
+  stroke: var(--fn-color-success);
 }
 .dag-edge--else path {
-  stroke: #faad14;
+  stroke: var(--fn-color-warning);
   stroke-dasharray: 5 3;
 }
 .dag-edge--branch path {
-  stroke: #f759ab;
+  stroke: var(--fn-color-brand);
 }
 .dag-edge--join path {
-  stroke: #8c8c8c; /* 与箭头 marker 同色 */ 
+  stroke: var(--fn-text-tertiary); /* 与箭头 marker 同色 */ 
   opacity: 0.55;
 }
 .dag-edge text {
@@ -2145,7 +2145,7 @@ body {
   margin: 4px 0 0;
   padding-left: 16px;
   font-size: 12px;
-  color: #ff4d4f;
+  color: var(--fn-color-danger);
 }
 .dag-problems li {
   margin-bottom: 2px;
@@ -2169,7 +2169,7 @@ body {
   border-color: var(--text-secondary);
 }
 .dag-edge--bypass path {
-  stroke: #faad14;
+  stroke: var(--fn-color-warning);
   stroke-dasharray: 5 3;
 }
 /* 链画布运行态：节点右上角状态点；执行中/等待审批脉动，未执行整体降透明 */
@@ -2201,15 +2201,15 @@ body {
 .dag-node--st-failed,
 .dag-node--st-rejected,
 .dag-node--st-expired {
-  border-color: #ff4d4f;
-  border-left-color: #ff4d4f;
+  border-color: var(--fn-color-danger);
+  border-left-color: var(--fn-color-danger);
 }
 .dag-node--st-waiting {
-  border-color: #9254de;
+  border-color: var(--fn-color-purple);
 }
 .dag-node--st-succeeded,
 .dag-node--st-approved {
-  border-color: color-mix(in srgb, #3fb950 55%, transparent);
+  border-color: color-mix(in srgb, var(--fn-color-success) 55%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .dag-run-dot--pulse {
@@ -2423,19 +2423,19 @@ body.sider-resizing .ant-layout-sider {
   font-size: 11px;
   line-height: 18px;
   white-space: nowrap;
-  color: #ff7875;
+  color: var(--fn-text-danger);
   background: rgba(255, 77, 79, 0.12);
   border: 1px solid rgba(255, 77, 79, 0.35);
   cursor: default;
 }
 [data-theme='light'] .conn-chip {
-  color: #a61d24;
+  color: var(--fn-color-danger);
 }
 .conn-chip-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ff4d4f;
+  background: var(--fn-color-danger);
   flex: none;
   animation: conn-chip-pulse 1.4s ease-in-out infinite;
 }
@@ -3509,7 +3509,7 @@ details[open] .round-report-preview {
 .workbench-rail-btn.is-active {
   background: var(--fn-color-brand);
   border-color: var(--fn-color-brand);
-  color: #fff;
+  color: var(--fn-color-on-brand);
 }
 .workbench-rail-btn:disabled {
   opacity: 0.4;
@@ -3525,7 +3525,7 @@ details[open] .round-report-preview {
   padding: 0 4px;
   border-radius: 8px;
   background: var(--fn-color-danger);
-  color: #fff;
+  color: var(--fn-color-on-brand);
   font-size: 10px;
   line-height: 15px;
   text-align: center;
@@ -3879,8 +3879,8 @@ details[open] .round-report-preview {
 .traj-kind-assistant { background: var(--fn-color-info); }
 .traj-kind-step { background: var(--fn-color-brand); }
 .traj-kind-tool { background: var(--fn-color-warning); }
-.traj-kind-approval { background: #a855f7; }
-.traj-kind-chain { background: #0891b2; }
+.traj-kind-approval { background: var(--fn-color-purple); }
+.traj-kind-chain { background: var(--fn-color-cyan); }
 .traj-kind-system { background: var(--fn-text-quaternary); }
 .traj-timeline-foot {
   margin-top: 4px;
@@ -3948,7 +3948,7 @@ details[open] .round-report-preview {
   font-size: 10px;
   text-align: center;
   border-radius: 3px;
-  color: #fff;
+  color: var(--fn-color-on-brand);
   line-height: 16px;
   height: 16px;
 }
@@ -4010,7 +4010,7 @@ details[open] .round-report-preview {
   height: 16px;
   padding: 0 6px;
   border-radius: 3px;
-  color: #fff;
+  color: var(--fn-color-on-brand);
 }
 .traj-inspector-title {
   font-weight: 600;
@@ -4593,7 +4593,7 @@ details[open] .round-report-preview {
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border: 1px solid color-mix(in srgb, #5b8ff6 25%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fn-color-info) 25%, transparent);
   border-radius: 6px;
   font-size: 12px;
   background: rgba(91, 143, 246, 0.08);
@@ -4670,7 +4670,7 @@ details[open] .round-report-preview {
 
 .kanban-col-count {
   font-size: 12px;
-  color: var(--text-tertiary, #999);
+  color: var(--fn-text-tertiary);
 }
 
 .kanban-col-body {
@@ -4685,7 +4685,7 @@ details[open] .round-report-preview {
   text-align: left;
   border: 1px solid var(--border);
   border-radius: var(--fn-radius-md);
-  background: var(--fn-color-bg-container, #fff);
+  background: var(--fn-bg-container);
   padding: 8px 10px;
   cursor: pointer;
   transition: background-color var(--fn-transition), color var(--fn-transition), border-color var(--fn-transition);
@@ -4727,12 +4727,12 @@ details[open] .round-report-preview {
 
 .kanban-card-owner {
   font-size: 11px;
-  color: var(--text-tertiary, #999);
+  color: var(--fn-text-tertiary);
 }
 
 .kanban-empty {
   font-size: 12px;
-  color: var(--text-tertiary, #999);
+  color: var(--fn-text-tertiary);
   text-align: center;
   padding: 12px 0;
 }

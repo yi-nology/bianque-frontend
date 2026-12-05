@@ -97,7 +97,7 @@ export function ChainLine({ chain, activities, radii }: { chain: FailureChain; a
       {segs.map((s) => (
         <g key={`b${s.idx}`} pointerEvents="none">
           <circle cx={s.x} cy={s.y} r={7} fill={STATUS_COLORS.error} opacity={0.92} />
-          <text x={s.x} y={s.y + 3.5} textAnchor="middle" fontSize={9} fontWeight={700} fill="#fff">
+          <text x={s.x} y={s.y + 3.5} textAnchor="middle" fontSize={9} fontWeight={700} fill="var(--fn-color-on-brand)">
             {s.idx + 1}
           </text>
         </g>

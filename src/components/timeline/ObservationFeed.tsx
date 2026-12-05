@@ -25,7 +25,7 @@ const Markdown = lazy(() => import('./Markdown'));
 // 思考/答复气泡的色调对（容器左边框+底色成对出现，单源防漂移）。
 const BUBBLE_TONE = {
   thought: { border: 'var(--fn-color-brand)', bg: 'color-mix(in srgb, var(--fn-color-brand) 6%, transparent)' },
-  reply: { border: '#3fb950', bg: 'rgba(63,185,80,0.06)' },
+  reply: { border: 'var(--chart-c1)', bg: 'rgba(63,185,80,0.06)' },
 } as const;
 
 // ObsBubble 思考/中间答复气泡单源：容器样式 + N 行展开收起段落（三处消费的复制面）。
@@ -196,10 +196,10 @@ function ExecutionRow({ obs }: { obs: Extract<ObservationVM, { type: 'execution'
   return (
     <div style={{ background: 'var(--bg-terminal)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 10px' }}>
       <div className="mono" style={{ fontSize: 12 }}>
-        <CodeOutlined style={{ color: '#3fb950', marginRight: 6 }} />
-        <span style={{ color: '#3fb950' }}>$</span> {obs.cmd}
+        <CodeOutlined style={{ color: 'var(--chart-c1)', marginRight: 6 }} />
+        <span style={{ color: 'var(--chart-c1)' }}>$</span> {obs.cmd}
         {obs.host && (
-          <span style={{ color: '#d48806' }}> @ {obs.host}</span>
+          <span style={{ color: 'var(--fn-color-warning-text)' }}> @ {obs.host}</span>
         )}
         {obs.seq > 0 && <span style={{ color: 'var(--text-secondary)' }}> · 第 {obs.seq} 步</span>}
       </div>

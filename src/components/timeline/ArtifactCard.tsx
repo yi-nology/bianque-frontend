@@ -31,9 +31,9 @@ export function ArtifactCard({ item }: { item: Extract<TimelineItem, { kind: 'ar
         alignItems: 'center',
         gap: 8,
         padding: '7px 12px',
-        border: '1px solid var(--border-color, #e5e7eb)',
+        border: '1px solid var(--fn-border-primary)',
         borderRadius: 8,
-        background: 'var(--bg-container, #fff)',
+        background: 'var(--fn-bg-container)',
       }}
     >
       <Tag color={meta.color} style={{ marginInlineEnd: 0, borderRadius: 4, fontSize: 11 }}>
