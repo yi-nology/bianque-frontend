@@ -80,7 +80,7 @@ export function WorkflowRunsTab() {
   }, [refetch]);
 
   // 轻轮询：有 running 行且开关开时才起 interval（空转页面不打扰后端）。
-  const hasRunning = runs.some((r) => r.status === 'running');
+  const hasRunning = runs.some((r) => r.status === 'running' || r.status === 'paused');
   useEffect(() => {
     if (!autoRefresh || !hasRunning) return;
     const t = setInterval(() => silentRefetch(), 12000);
