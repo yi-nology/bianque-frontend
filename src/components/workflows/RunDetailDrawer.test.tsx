@@ -16,7 +16,7 @@ vi.mock('../../api/sessions', () => ({
 
 import { getSession, getSessionNode, listEventsBefore, listSessionNodes, rerunSessionNode } from '../../api/sessions';
 import { copyText } from '../../utils/clipboard';
-import { RunDetailDrawer, eventAgent, eventPreview, parseNodeReport } from './RunDetailDrawer';
+import { RunDetailDrawer, eventAgent, eventPreview, nodeDuration, nodeScopedEvents, parseNodeReport } from './RunDetailDrawer';
 
 const ev = (id: number, payload: Record<string, unknown>) => ({
   id,
@@ -192,6 +192,39 @@ describe('RunDetailDrawer 节点检查器', () => {
     expect(parseNodeReport('not-json')).toBeNull();
     expect(parseNodeReport('[1,2]')).toBeNull();
     expect(parseNodeReport('{"conclusion":"ok"}')?.conclusion).toBe('ok');
+  });
+});
+
+describe('nodeDuration', () => {
+  it('毫秒/秒/分钟三档且未知留白', () => {
+    expect(nodeDuration('2026-12-05T01:00:00Z', '2026-12-05T01:00:00.500Z')).toBe('500ms');
+    expect(nodeDuration('2026-12-05T01:00:00Z', '2026-12-05T01:00:01.500Z')).toBe('1.5s');
+    expect(nodeDuration('2026-12-05T01:00:00Z', '2026-12-05T01:01:30Z')).toBe('1m30s');
+    expect(nodeDuration('2026-12-05T01:00:00Z', '2026-12-05T01:00:00Z')).toBe('');
+    expect(nodeDuration(undefined, '2026-12-05T01:00:00Z')).toBe('');
+  });
+});
+
+// 节点事件归因：链级事件直接归属；窗口模式把节点生命周期内的过程事件也归入（近似）。
+describe('nodeScopedEvents', () => {
+  const e = (id: number, type: string, node?: string) => ({
+    id,
+    type,
+    level: 'info',
+    session_id: 's1',
+    payload: node ? { node_id: node, status: 'running' } : { text: 't' },
+    occurred_at: '2026-12-05T01:00:00Z',
+  });
+  const evs = [e(1, 'chain_node', 'n1'), e(2, 'text_delta'), e(3, 'tool_call'), e(4, 'chain_node', 'n1'), e(5, 'text_delta')] as never[];
+
+  it('默认只回链级归属事件', () => {
+    expect(nodeScopedEvents(evs, 'n1', false).map((x) => x.id)).toEqual([1, 4]);
+  });
+  it('窗口模式含区间内过程事件（流式 delta 除外），不含区间外', () => {
+    expect(nodeScopedEvents(evs, 'n1', true).map((x) => x.id)).toEqual([1, 3, 4]);
+  });
+  it('无该节点事件时返回空（不制造假归因）', () => {
+    expect(nodeScopedEvents(evs, 'n2', true)).toEqual([]);
   });
 });
 

@@ -3,7 +3,7 @@
 // 数据面只用现成两端点：getSession（会话元信息）+ events?format=json（chain_node
 // 事件流）。节点 = chain_node 事件按 node_id/path 去重后的最新状态；不新增后端
 // 端点，事件有损/非链式运行显式提示（不假装「没有节点=没有执行」）。
-import { App as AntApp, Alert, Button, Descriptions, Drawer, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Checkbox, Descriptions, Drawer, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
@@ -42,6 +42,7 @@ interface RunNode {
   // 节点检查器补充（bq_chain_node_result）：续跑凭据与「有产物」标记。
   ref?: string;
   hasArtifact?: boolean;
+  firstAt?: string; // 节点首条 chain_node 事件时间（耗时起算）
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'needs_review']);
@@ -62,6 +63,7 @@ function collectNodes(events: WireEvent[]): RunNode[] {
       type: String(p.node_type ?? ''),
       status: String(p.status ?? ''),
       at: e.occurred_at,
+      firstAt: byID.get(id)?.firstAt ?? e.occurred_at,
       extra: rest,
     });
   }
@@ -114,6 +116,38 @@ export function parseNodeReport(report?: string): NodeReport | null {
   } catch {
     return null;
   }
+}
+
+// 节点耗时：首条 chain_node 事件 → 最新事件。单事件节点（无 running 帧）返回空串，
+// 不把 0ms 渲染成「耗时 0s」误导（LoopForge 节点检查器同口径：未知显式留白）。
+export function nodeDuration(firstAt?: string, at?: string): string {
+  if (!firstAt || !at) return '';
+  const ms = Date.parse(at) - Date.parse(firstAt);
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const m = Math.floor(ms / 60_000);
+  const s = Math.round((ms % 60_000) / 1000);
+  return s > 0 ? `${m}m${s}s` : `${m}m`;
+}
+
+// 节点事件归因（LoopForge 节点日志面的前端近似）：链级事件带 node_id/path 可直接归属；
+// agent/text/tool 事件不带节点上下文。按节点自身 chain_node 事件的 id 区间做窗口，
+// 把窗口内的过程事件也归给该节点——并行节点会混入，界面显式标注「近似」。
+export function nodeScopedEvents(events: WireEvent[], nodeID: string, includeWindow: boolean): WireEvent[] {
+  const nodeOf = (e: WireEvent): string => {
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    return String(p.node_id ?? p.path ?? '');
+  };
+  const own = events.filter((e) => nodeOf(e) === nodeID);
+  if (!includeWindow || own.length === 0) return own;
+  const lo = Math.min(...own.map((e) => e.id));
+  const hi = Math.max(...own.map((e) => e.id));
+  return events.filter((e) => {
+    if (nodeOf(e) === nodeID) return true;
+    if (e.id < lo || e.id > hi) return false;
+    return e.type !== 'text_delta' && e.type !== 'reasoning_delta';
+  });
 }
 
 // 事件窗口：长会话一次只取最近 500 条时，chain_node 可能整批落在窗口外（实弹：
@@ -175,6 +209,7 @@ export function RunDetailDrawer({
   const [artifact, setArtifact] = useState<SessionNodeView | null>(null);
   const [artifactErr, setArtifactErr] = useState('');
   const [artifactLoading, setArtifactLoading] = useState(false);
+  const [nodeWindow, setNodeWindow] = useState(false); // 含生命周期窗口内的过程事件（近似归因）
 
   const sid = run?.session_id ?? '';
   const load = useCallback(async () => {
@@ -297,14 +332,8 @@ export function RunDetailDrawer({
 
   const nodeEventRows = useMemo(() => {
     if (!inspect) return [] as WireEvent[];
-    return events
-      .filter((e) => {
-        const p = (e.payload ?? {}) as Record<string, unknown>;
-        return String(p.node_id ?? p.path ?? '') === inspect.id;
-      })
-      .slice(-80)
-      .reverse();
-  }, [events, inspect]);
+    return nodeScopedEvents(events, inspect.id, nodeWindow).slice(-80).reverse();
+  }, [events, inspect, nodeWindow]);
 
   const report = useMemo(() => parseNodeReport(artifact?.report), [artifact]);
   // 节点产物里的可视化附件（LoopForge 节点产物同款）：与终报图表共用归一化/渲染链，
@@ -328,6 +357,15 @@ export function RunDetailDrawer({
     { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag>{v || '—'}</Tag> },
     { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusBadge kind="node" status={v} /> },
     { title: '时间', dataIndex: 'at', width: 150, render: (v: string) => fmtDateTime(v) },
+    {
+      title: '耗时',
+      width: 80,
+      render: (_, r) => (
+        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+          {nodeDuration(r.firstAt, r.at) || '—'}
+        </Typography.Text>
+      ),
+    },
     {
       title: '附加',
       render: (_, r) => {
@@ -647,9 +685,14 @@ export function RunDetailDrawer({
               </div>
             ) : null}
             <div className="run-node-events">
-              <Typography.Title level={5} style={{ marginTop: 16 }}>
-                节点事件（{nodeEventRows.length}）
-              </Typography.Title>
+              <div className="run-node-events-head">
+                <Typography.Title level={5} style={{ marginTop: 16 }}>
+                  节点事件（{nodeEventRows.length}）
+                </Typography.Title>
+                <Checkbox checked={nodeWindow} onChange={(e) => setNodeWindow(e.target.checked)}>
+                  含窗口活动（近似）
+                </Checkbox>
+              </div>
               {nodeEventRows.length === 0 ? (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   事件窗口内没有该节点的事件（事件可能已截断或该节点仅产报告）。

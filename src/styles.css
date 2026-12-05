@@ -5375,3 +5375,9 @@ ol.run-node-report-text {
   justify-content: space-between;
   gap: 12px;
 }
+.run-node-events-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
