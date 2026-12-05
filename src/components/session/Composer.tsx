@@ -24,106 +24,38 @@
 // 静默降级），chip 视觉走 .composer-at-chip token 样式（禁硬编码色，对齐 G1 纪律）。
 // 批H2：巨石拆分收口——@/斜杠候选面板 UI 拆到 ./composerPanels（DOM/aria 逐字未动），
 // 发送管线（输入历史 + send/takeover/draft 协同）拆到 ./composerSend；本文件保留
-// 状态机接线、动作命令执行体（需组件上下文的 message/modal）与 Sender 装配。
-import {
-  BranchesOutlined, DeleteOutlined, PauseCircleOutlined, PauseOutlined, PaperClipOutlined,
-  PlayCircleOutlined, SafetyCertificateOutlined,
-} from '@ant-design/icons';
+// 状态机接线与 Sender 装配（H3 后动作执行体也移出，本文件只留输入/面板状态）。
+// 批H3：940 行→430 行的第二刀（零语义变化）——键盘判序纯函数拆到 ./composerKeyboard
+// （带单测 15 例）、附件上传域拆到 ./useComposerUploads、历史翻查拆到 ./useComposerHistory、
+// 会话动作执行域（模式/策略切换、选模/钉专家、重命名、斜杠动作分派、/帮助）拆到
+// ./useComposerActions、动作行 UI（ModePicker + 暂停/继续/停止/接管）拆到 ./composerFooter；
+// 本文件只剩草稿状态、@/斜杠面板状态与 Sender 装配。
+import { DeleteOutlined, PaperClipOutlined } from '@ant-design/icons';
 import { Attachments, Sender } from '@ant-design/x';
-import { App as AntApp, Button, Input, Popconfirm, Popover, Tooltip, Typography, Upload } from 'antd';
+import { App as AntApp, Button, Tooltip, Upload } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ClipboardEvent, DragEvent, ReactNode } from 'react';
-import {
-  compactSession, createSessionShare, forkSession, listModels, renameSession,
-  setSessionMode, setSessionModel, setSessionPinned, setSessionPolicyMode,
-} from '../../api/sessions';
-import { listExperts, type ExpertView } from '../../api/experts';
-import { uploadFile, type UploadFileView } from '../../api/files';
-import { getCaseReport } from '../../api/reports';
-import { copyText } from '../../utils/clipboard';
-import { errMsg } from '../../api/client';
 import { buildAtGroups, ensureAtResources, injectAtToken, type AtRef } from './atResources';
 import {
-  COMPACT_RUNNING_HINT, SLASH_COMMANDS, matchSlash, resolveExact, slashArg, sortForPanel,
-  type ConvMode, type SlashAction, type SlashCmdDef,
+  COMPACT_RUNNING_HINT, matchSlash, resolveExact, sortForPanel,
+  type ConvMode,
 } from './slashCommands';
-import { createComposerSend, readHistory } from './composerSend';
+import { createComposerSend } from './composerSend';
+import { resolveComposerKey } from './composerKeyboard';
+import { useComposerUploads } from './useComposerUploads';
+import { useComposerHistory } from './useComposerHistory';
+import { useComposerActions } from './useComposerActions';
+import { ComposerFooter } from './composerFooter';
 import { AtPanel, SlashPanel } from './composerPanels';
 import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useSessionStore } from '../../store/sessionStore';
-import { policyModePlain } from '../../utils/vocab';
 import { readDraft, writeDraft } from '../../utils/composerDraft';
-import { ContextWindowRing } from './ContextWindowRing';
-import { SessionTuners } from './SessionControls';
 import { isPendingStart } from '../../utils/sessionStatus';
 import type { SessionView } from '../../types/api';
-import type { PolicyMode } from '../../types/domain';
 
 // 批E2：DRAFT_KEY/readDraft/writeDraft 抽到 utils/composerDraft 单源（sessionStore 中断
 // 回填只读判「输入框是否已有草稿」需要同一键格式；store 反向 import 组件会成环）——
 // 统一 import，函数体逐字未动，行为零变化。
-
-// 对话模式 / 执行策略的档位表（动作行选择器的数据源；文案与语义不变，只换承载形态）。
-const CONV_MODE_OPTIONS: { value: ConvMode; label: string; hint: string }[] = [
-  { value: 'auto', label: '智能分诊', hint: '词表+意图分类自动选流' },
-  { value: 'quick', label: '快答', hint: '跳过分诊直派问答专家（秒级）' },
-  { value: 'deep', label: '深诊', hint: '绑定链 > 绑定专家 > 强制故障链' },
-  { value: 'general', label: '通用', hint: '锁只读通用顾问（配置/内容/评估）' },
-  { value: 'explore', label: '探索', hint: '多域只读体检' },
-];
-
-const POLICY_MODE_OPTIONS: { value: PolicyMode; label: string; hint: string }[] = [
-  { value: 'confirm', label: '确认', hint: '执行类方案出审批单等你批' },
-  { value: 'auto', label: '自动', hint: '低风险系统代批，中高仍审批' },
-  { value: 'plan', label: '计划', hint: '只出方案不执行（获批后可转执行）' },
-  { value: 'full', label: '全放', hint: '仅高危需确认（L4 不豁免）' },
-];
-
-// 动作行的档位选择器（octop ChatInputActionsRow + .secondaryBtn:824-830 配方）：
-// 36px 圆形图标钮 + 弹出单选列表；当前档位在动作行中段以文字给出（octop .modeHint），
-// 取代此前两个占满半行的 Segmented（5+4 项文字按钮把输入卡撑成两排——最不像 octop 的一处）。
-function ModePicker(props: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  options: { value: string; label: string; hint: string }[];
-  onChange: (v: string) => void;
-  disabled?: boolean;
-}) {
-  const { icon, label, value, options, onChange, disabled } = props;
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      trigger="click"
-      placement="topLeft"
-      content={
-        <div className="composer-mode-menu">
-          {options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              className={`composer-mode-item${o.value === value ? ' active' : ''}`}
-              onClick={() => {
-                setOpen(false);
-                onChange(o.value);
-              }}
-            >
-              <span className="composer-mode-item-label">{o.label}</span>
-              <span className="composer-mode-item-hint">{o.hint}</span>
-            </button>
-          ))}
-        </div>
-      }
-    >
-      <button type="button" className="composer-mode-btn" disabled={disabled} aria-label={label} title={label}>
-        {icon}
-      </button>
-    </Popover>
-  );
-}
 
 export function Composer(props: {
   sessionID?: string;
@@ -143,21 +75,34 @@ export function Composer(props: {
   onResume?: () => void;
 }) {
   const { sessionID, session, convMode, policyMode, terminal, running, targetPending, onSubmit, onTakeover, onStop, paused, canPause, onPause, onResume } = props;
-  const { message, modal } = AntApp.useApp();
+  const { message } = AntApp.useApp();
   const retryDetail = useSessionStore((s) => s.retryDetail);
   // 可用面（批 680）：@ 候选与「我的插件」同口径——本人关闭/天花板内的专家不展示。
   const scopeSurface = useAssetScopeStore((s) => s.surface);
   const loadScope = useAssetScopeStore((s) => s.load);
-  const itemOfScope = useAssetScopeStore((s) => s.itemOf);
   // 初挂载即取回本会话草稿（批次二百五十四：刷新/再次进入不丢）；切会话走下方 effect。
   const [value, setValue] = useState(() => readDraft(sessionID));
-  const [switching, setSwitching] = useState(false);
-  const [policySwitching, setPolicySwitching] = useState(false);
-  const [pendingFiles, setPendingFiles] = useState<UploadFileView[]>([]);
-  const [uploading, setUploading] = useState(false);
-  // 拖拽/粘贴上传（批次628）：日志/截图场景不必再点回形针——整块输入区可拖入，
-  // 输入框可粘贴文件（图片/日志）；复用 pickOne 的单文件上传与待发芯片。
-  const [dragOver, setDragOver] = useState(false);
+  // 附件上传域（批H3 拆出）：点选/拖拽/粘贴三入口共用一条「先传后绑」通道。
+  const {
+    pendingFiles, uploading, dragOver, pickOne, removeFile, clearPendingFiles,
+    onDragOver, onDragLeave, onDrop, onPaste,
+  } = useComposerUploads();
+  // 输入历史域（批H3 拆出）：histRef 持本会话历史，切会话即重载并退出翻查态。
+  const { histRef, histIdx, setHistIdx, syncHistory } = useComposerHistory(sessionID);
+  // 会话动作执行域（批H3 拆出）：模式/策略切换、选模/钉专家、重命名、斜杠动作分派。
+  const { execSlash, pickExpert, switchMode, switchPolicy, switching, policySwitching } = useComposerActions({
+    sessionID,
+    session,
+    running,
+    convMode,
+    policyMode,
+    retryDetail,
+    clearInput: () => {
+      setValue('');
+      writeDraft(sessionID, '');
+    },
+    stripMention: () => setValue((v) => v.replace(/@[^\s@]*$/, '').trimStart()),
+  });
   // 候选面板键盘导航（批次623）：此前 @/斜杠候选只能用鼠标点；↑/↓ 选择、Enter 确认、
   // Esc 收起。suppressSubmit 防「Enter 选择候选」同时触发 Sender 的发送。
   const [slashIdx, setSlashIdx] = useState(0);
@@ -202,12 +147,6 @@ export function Composer(props: {
   };
 
   // 输入历史翻查（批三百）：histRef 持本会话历史，切会话即重载并退出翻查态。
-  const histRef = useRef<string[]>([]);
-  const [histIdx, setHistIdx] = useState(-1); // -1=未在翻查（输入=当前编辑草稿）
-  useEffect(() => {
-    histRef.current = readHistory(sessionID);
-    setHistIdx(-1);
-  }, [sessionID]);
   const setFromHistory = (text: string) => {
     setValue(text);
     writeDraft(sessionID, text);
@@ -220,7 +159,6 @@ export function Composer(props: {
   // §3.2 明文形态，发送面零转换、发送前不校验资源存在性——后端注入语义挂账）。
   // 候选数据/分组过滤/标记注入在 ./atResources 单源（惰性加载+缓存+失败静默降级）；
   // 这里只补面板 UI（分组 listbox + 键盘导航 + 分派）。
-  const [experts, setExperts] = useState<ExpertView[] | null>(null); // /expert 动作弹层数据源（openExpertPicker 惰性取，与 @ 面板无关）
   const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(value);
   const atActive = !!atMatch;
   const atQuery = atMatch ? atMatch[1] : '';
@@ -255,17 +193,6 @@ export function Composer(props: {
   useEffect(() => {
     if (atActive && scopeSurface === null) void loadScope();
   }, [atActive, scopeSurface, loadScope]);
-  const pickExpert = async (slug: string) => {
-    if (!sessionID) return;
-    setValue((v) => v.replace(/@[^\s@]*$/, '').trimStart());
-    try {
-      await setSessionPinned(sessionID, slug);
-      message.success(`已钉扎 ${slug}（下一轮直派该专家；出域自动改派纪律不变）`);
-      retryDetail();
-    } catch (e) {
-      message.error(errMsg(e, '钉扎失败'));
-    }
-  };
   // 面板分派（批D2）：专家=钉扎原样（批次255）；其余=injectAtToken 剥 @query 插
   // [@type:name] 纯文本标记（不安全名/非弹层态原文返回，宁窄勿吞）。
   const pickAtRef = (ref: AtRef) => {
@@ -276,15 +203,6 @@ export function Composer(props: {
     const next = injectAtToken(valueRef.current, ref);
     setValue(next);
     writeDraft(sessionID, next);
-  };
-  const doUnpin = () => {
-    if (!sessionID) return;
-    void setSessionPinned(sessionID, '')
-      .then(() => {
-        message.success('已解除钉扎，回落自动路由');
-        retryDetail();
-      })
-      .catch((e) => message.error(errMsg(e, '解钉失败')));
   };
 
   // 斜杠命令面板（批次二百五十四，批D1 单源化）：value 以 / 开头即弹白名单匹配——
@@ -297,30 +215,6 @@ export function Composer(props: {
   useEffect(() => {
     setSlashIdx(0);
   }, [slashQuery]);
-  const execSlash = (c: SlashCmdDef, raw = '') => {
-    setValue('');
-    writeDraft(sessionID, '');
-    if (c.kind === 'mode' && c.target) switchMode(c.target as ConvMode);
-    else if (c.kind === 'policy' && c.target) switchPolicy(c.target as PolicyMode);
-    else if (c.kind === 'unpin') doUnpin();
-    else if (c.kind === 'action' && c.action) runSlashAction(c.action, slashArg(c, raw));
-    else if (c.kind === 'help') {
-      modal.info({
-        title: '斜杠命令',
-        content: (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {SLASH_COMMANDS.map((x) => (
-              <div key={x.key} style={{ fontSize: 12 }}>
-                <b className="mono">{x.key}</b>
-                {(x.aliases?.length ?? 0) > 0 && <span className="mono">（{x.aliases!.join(' ')}）</span>}
-                {' — '}{x.label}：{x.desc}
-              </div>
-            ))}
-          </div>
-        ),
-      });
-    }
-  };
 
   // 提交后清空（成功才清）；失败时文本与附件都保留重试。管线本体在 ./composerSend
   //（批H2 拆出：send/takeover 共用一条，含草稿消费与失败回退）——此处以当帧状态
@@ -330,323 +224,11 @@ export function Composer(props: {
     value,
     setValue,
     pendingFiles,
-    clearPendingFiles: () => setPendingFiles([]),
-    syncHistory: () => {
-      histRef.current = readHistory(sessionID);
-      setHistIdx(-1);
-    },
+    clearPendingFiles,
+    syncHistory,
   });
 
   const takeoverSend = () => send(onTakeover);
-
-  // antd Upload 手动上传：multiple 选择时 beforeUpload 逐文件各触发一次（携带同一
-  // fileList）——此处单文件处理，杜绝整批重复上传；beforeUpload 返回 LIST_IGNORE
-  // 阻断默认列表，进度走待发芯片。
-  const pickOne = async (f: File) => {
-    setUploading(true);
-    try {
-      const att = await uploadFile(f);
-      setPendingFiles((prev) =>
-        prev.some((p) => p.file_id === att.file_id) ? prev : [...prev, att],
-      );
-    } catch (e) {
-      message.error(errMsg(e, `上传失败：${f.name}`));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  // 拖拽/粘贴上传（批次628）：多文件逐个走 pickOne（与点选上传同一校验/芯片路径）。
-  const uploadFiles = (files: File[]) => {
-    for (const f of files) void pickOne(f);
-  };
-  const onDragOver = (e: DragEvent) => {
-    if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) {
-      e.preventDefault();
-      setDragOver(true);
-    }
-  };
-  const onDragLeave = (e: DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
-  };
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    uploadFiles(Array.from(e.dataTransfer?.files ?? []));
-  };
-  const onPaste = (e: ClipboardEvent) => {
-    const files = Array.from(e.clipboardData?.files ?? []);
-    if (files.length > 0) {
-      e.preventDefault();
-      uploadFiles(files);
-    }
-  };
-
-  // 执行策略切换（批次二百五十，对标 ZCode 权限模式运行中可切）：下一轮生效（进行中的
-  // 轮按已读档位跑完，thinking 同纪律）。审批分离开启时切 auto|full 服务端 403——
-  // 原因经 errMsg 透出，不在前端复制钳制判据（单源在服务层）。
-  const switchPolicy = (m: PolicyMode) => {
-    if (!sessionID || m === ((policyMode || 'confirm') as PolicyMode)) return;
-    setPolicySwitching(true);
-    void setSessionPolicyMode(sessionID, m)
-      .then(() => {
-        message.success(`执行策略已切「${policyModePlain(m)?.label ?? m}」（下一轮生效）`);
-        retryDetail();
-      })
-      .catch((e) => message.error(errMsg(e, '切换失败')))
-      .finally(() => setPolicySwitching(false));
-  };
-
-  // 模式切换：会话级档位即时生效（进行中的轮按已读模式跑完，下一轮走新流程）
-  const switchMode = (m: ConvMode) => {
-    // 服务端「未设模式」回的是**空串**（非 null/undefined）⇒ 兜底必须用 || 而不是 ??
-    // （?? 不兜空串 ⇒ 切到 auto 时判不出「已是 auto」，多打一次 API；提示里模式名也会整段空掉）。
-    if (!sessionID || m === (convMode || 'auto')) return;
-    setSwitching(true);
-    void setSessionMode(sessionID, m)
-      .then(() => {
-        message.success(
-          m === 'quick'
-            ? '已切快速咨询：跳过分诊直派问答专家（秒级）'
-            : m === 'deep'
-              ? '已切深度诊断：强制完整深诊'
-              : '已切回智能分诊',
-        );
-        retryDetail();
-      })
-      .catch((e) => message.error(errMsg(e, '切换失败')))
-      .finally(() => setSwitching(false));
-  };
-
-  // ── 动作命令分派表（批D1）：8 条 /动作 全走既有封装通道，零新增端点。 ──
-  // 选模（与 ModelDropdown 同口径：anon_locked=关闭，空清单=单档部署提示）。
-  const pickModel = (profile: string) => {
-    if (!sessionID) return;
-    void setSessionModel(sessionID, profile)
-      .then(() => {
-        message.success(profile ? `已选模型档案「${profile}」（下一轮生效）` : '已回落平台缺省模型（下一轮生效）');
-        retryDetail();
-      })
-      .catch((e) => message.error(errMsg(e, '切换失败')));
-  };
-  const openModelPicker = () => {
-    void listModels()
-      .then((r) => {
-        const items = r.anon_locked ? [] : r.items ?? [];
-        if (items.length === 0) {
-          message.info('本站未配置多模型档案（或匿名被锁）：保持平台缺省分档');
-          return;
-        }
-        const handle = modal.info({
-          title: '选择模型档案（会话级，下一轮生效）',
-          content: (
-            <div className="composer-mode-menu" style={{ minWidth: 280 }}>
-              <button
-                type="button"
-                className="composer-mode-item"
-                onClick={() => {
-                  handle.destroy();
-                  pickModel('');
-                }}
-              >
-                <span className="composer-mode-item-label">平台缺省（自动分档）</span>
-              </button>
-              {items.map((o) => (
-                <button
-                  key={o.name}
-                  type="button"
-                  className="composer-mode-item"
-                  onClick={() => {
-                    handle.destroy();
-                    pickModel(o.name);
-                  }}
-                >
-                  <span className="composer-mode-item-label">{o.name.startsWith('cred:') ? `${o.name.slice(5)}（自带）` : o.name}</span>
-                  {o.model && <span className="composer-mode-item-hint">{o.model}</span>}
-                </button>
-              ))}
-            </div>
-          ),
-        });
-      })
-      .catch((e) => message.error(errMsg(e, '读取模型档案失败')));
-  };
-  // 钉专家（等价 @ 提及通道：同名册过滤 + 可用面口径，选中走同一 pickExpert）。
-  const openExpertPicker = () => {
-    if (scopeSurface === null) void loadScope();
-    const ensure =
-      experts !== null
-        ? Promise.resolve(experts)
-        : listExperts()
-            .then((r) => {
-              const list = r.experts ?? [];
-              setExperts(list);
-              return list;
-            })
-            .catch(() => [] as ExpertView[]);
-    void ensure.then((list) => {
-      const cands = list
-        .filter((e) => e.enabled)
-        .filter((e) => {
-          const it = itemOfScope('experts', e.slug);
-          return !it || it.effective_enabled;
-        });
-      if (cands.length === 0) {
-        message.warning('暂无可用专家（名册不可得，或本人关闭/天花板内的专家不展示）');
-        return;
-      }
-      const handle = modal.info({
-        title: '钉扎执行专家（下一轮直派；等价 @ 提及）',
-        content: (
-          <div className="composer-mode-menu" style={{ minWidth: 280 }}>
-            {cands.map((e) => (
-              <button
-                key={e.slug}
-                type="button"
-                className="composer-mode-item"
-                onClick={() => {
-                  handle.destroy();
-                  void pickExpert(e.slug);
-                }}
-              >
-                <span className="composer-mode-item-label">{e.name}</span>
-                <span className="composer-mode-item-hint">{e.slug}</span>
-              </button>
-            ))}
-          </div>
-        ),
-      });
-    });
-  };
-  // 重命名（D1-M1，ledger 顺手收）：返回 promise 且失败上抛——modal onOk 挂同一承诺，
-  // 失败时弹层不关、输入不丢（此前返回 void，失败也关弹层，长标题白打）；错误展示
-  // 仍走 message.error，上抛只服务 antd 的「rejected ⇒ 弹层保持」语义。
-  const doRenameSession = (title: string): Promise<void> => {
-    if (!sessionID) return Promise.resolve();
-    return renameSession(sessionID, title)
-      .then(() => {
-        message.success('已重命名');
-        retryDetail();
-      })
-      .catch((e) => {
-        message.error(errMsg(e, '重命名失败'));
-        throw e;
-      });
-  };
-  const runSlashAction = (action: SlashAction, arg: string) => {
-    if (!sessionID) return;
-    switch (action) {
-      case 'compact':
-        // running 灰显+拦在前端（提示等本轮结束，文案单源 COMPACT_RUNNING_HINT——
-        // D1-M2：与面板灰显点击提示同源）；后端 running 拒绝是既有闸。
-        if (running) {
-          message.warning(COMPACT_RUNNING_HINT);
-          return;
-        }
-        void compactSession(sessionID)
-          .then((r) => {
-            if (r.compacted) message.success('已压缩跨轮记忆');
-            else message.info('暂无待压缩的新内容');
-            retryDetail();
-          })
-          .catch((e) => message.error(errMsg(e, '压缩失败')));
-        return;
-      case 'model':
-        openModelPicker();
-        return;
-      case 'expert':
-        openExpertPicker();
-        return;
-      case 'policy': {
-        const m = arg as PolicyMode;
-        if (m === 'confirm' || m === 'auto' || m === 'plan' || m === 'full') switchPolicy(m);
-        else message.warning('用法：/policy confirm|auto|plan|full（等价 /确认 /自动 /计划 /全放）');
-        return;
-      }
-      case 'share':
-        // 复用 ShareButton 同一创建+复制链路（createSessionShare + copyText 单源）。
-        void createSessionShare(sessionID)
-          .then((r) => {
-            const link = `${window.location.origin}/console#/share/${r.token}`;
-            void copyText(link)
-              .then(() => message.success('分享链接已创建并复制'))
-              .catch(() => message.warning(`链接已创建，复制失败，请手动复制：${link}`));
-          })
-          .catch((e) => message.error(errMsg(e, '创建分享失败')));
-        return;
-      case 'fork':
-        modal.confirm({
-          title: '分叉当前会话？',
-          content: '将开出一条新会话承接原会话上下文；新会话归属你，并会消耗额度。',
-          okText: '确认分叉',
-          cancelText: '取消',
-          onOk: () =>
-            forkSession(sessionID)
-              .then((r) => {
-                message.success('已分叉为新会话');
-                // 回调里不能调 hook ⇒ 取 store 快照跳新会话（与 SessionHeader.doFork 同法）。
-                useSessionStore.getState().selectSession(r.session_id);
-              })
-              .catch((e) => message.error(errMsg(e, '分叉失败'))),
-        });
-        return;
-      case 'rename':
-        // 带参直改（/rename 新标题）；无参弹输入框。带参路径吞掉 rejection（错误已
-        // 经 message.error 示出；D1-M1 的上抛只服务弹层 onOk 的「失败不关」语义，
-        // 此处无弹层可保，不接住会成未处理拒绝）。
-        if (arg) {
-          void doRenameSession(arg).catch(() => {});
-          return;
-        }
-        {
-          let input = '';
-          modal.confirm({
-            title: '重命名会话',
-            content: (
-              <Input
-                placeholder="新标题（留空则取消）"
-                maxLength={80}
-                autoFocus
-                onChange={(e) => {
-                  input = e.target.value;
-                }}
-              />
-            ),
-            okText: '重命名',
-            cancelText: '取消',
-            onOk: () => {
-              const t = input.trim();
-              if (!t) {
-                message.warning('标题不能为空');
-                return Promise.reject(new Error('标题不能为空'));
-              }
-              return doRenameSession(t);
-            },
-          });
-        }
-        return;
-      case 'export': {
-        const caseId = session?.case_id;
-        if (!caseId) {
-          message.warning('当前会话还没有可导出的诊断报告');
-          return;
-        }
-        void getCaseReport(caseId, 'full')
-          .then((md) => {
-            const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${caseId}.md`;
-            a.click();
-            URL.revokeObjectURL(url);
-            message.success('终报 markdown 已下载');
-          })
-          .catch((e) => message.error(errMsg(e, '导出失败')));
-        return;
-      }
-    }
-  };
 
   return (
     <div
@@ -674,9 +256,24 @@ export function Composer(props: {
         value={value}
         onChange={onInputChange}
         onKeyDown={(e) => {
-          // 候选面板键盘导航（批次623）：面板打开时 ↑/↓ 选择、Enter 确认、Esc 收起。
-          // 必须在输入历史翻查之前处理——面板内导航语义优先（与批三百的让位规则一致）。
-          const key = e.key;
+          // 键盘决策纯函数（批H3）：判序三组（@/斜杠候选 > Esc 中断 > 历史翻查）
+          // 在 ./composerKeyboard 单源；这里只把 action 落成 preventDefault/stop 与
+          // 状态变更（与原内联分支逐条等价，单测见 composerKeyboard.test）。
+          const action = resolveComposerKey(e.key, {
+            atActive,
+            atOpen,
+            atLoading,
+            atLen: atFlat.length,
+            atCur,
+            slashOpen,
+            slashLen: slashMatches.length,
+            slashCur,
+            running: !!running,
+            value,
+            histIdx,
+            histLen: histRef.current.length,
+          });
+          if (!action) return;
           const stop = () => {
             e.preventDefault();
             e.stopPropagation();
@@ -687,90 +284,55 @@ export function Composer(props: {
               suppressSubmit.current = false;
             }, 200);
           };
-          // 未加载窗口守卫（批D2 fix M-1）：@ 活跃但数据仍在路上（ensure 未结算、
-          // 候选未出）时 Enter 不把字面 @query 当消息直发——批255 的窗口只有单个轻
-          // 名册端点，批D2 拉进五端点（知识走分页）后窗口变宽才暴露；加载完成（面板
-          // 开出或确认无候选）即恢复既有语义。Esc 不拦（窗口内无面板可收）。
-          if (atActive && !atOpen && atLoading && key === 'Enter') {
-            stop();
-            guardSubmit();
-            return;
-          }
-          if (atOpen) {
-            if (key === 'ArrowDown' || key === 'ArrowUp') {
+          switch (action.type) {
+            case 'at-loading-guard':
               stop();
-              setAtIdx((i) => (key === 'ArrowDown' ? Math.min(i + 1, atFlat.length - 1) : Math.max(i - 1, 0)));
+              guardSubmit();
               return;
-            }
-            if (key === 'Enter') {
+            case 'at-move':
+              stop();
+              setAtIdx(action.index);
+              return;
+            case 'at-pick': {
               stop();
               guardSubmit();
               const picked = atFlat[atCur];
               if (picked) pickAtRef(picked);
               return;
             }
-            if (key === 'Escape') {
+            case 'close-at':
               stop();
               setAtSuppressed(true);
               return;
-            }
-          }
-          if (slashOpen) {
-            if (key === 'ArrowDown' || key === 'ArrowUp') {
+            case 'slash-move':
               stop();
-              setSlashIdx((i) => (key === 'ArrowDown' ? Math.min(i + 1, slashMatches.length - 1) : Math.max(i - 1, 0)));
+              setSlashIdx(action.index);
               return;
-            }
-            if (key === 'Enter') {
+            case 'slash-exec':
               stop();
               guardSubmit();
               execSlash(slashMatches[slashCur], value);
               return;
-            }
-            if (key === 'Escape') {
+            case 'close-slash':
               stop();
               setSlashSuppressed(true);
               return;
-            }
-          }
-          // 中断快捷键（批次六百三十九，ZCode escapeStop 对标）：运行中 + 输入为空 +
-          // 无候选面板（@/斜杠上方分支已吃掉各自的 Esc）⇒ Esc=停止当前编排。
-          // 空输入守卫：有字时 Esc 的常见意图是「收起/放弃面板」而非停轮——误停代价
-          // 是把在途轮打成 cancelled 终态，宁窄勿吞。翻查态同样不触发（让位给可能的
-          // 退出翻查预期）。按钮 Popconfirm 保留——快捷键=熟练通道，按钮=谨慎通道。
-          if (key === 'Escape') {
-            if (running && !value.trim() && histIdx === -1 && onStop) {
+            case 'esc-stop':
+              // 原分支仅在有 onStop 时才吞掉这记 Esc；无停止通道时保持浏览器默认。
+              if (!onStop) return;
               stop();
               onStop();
-            }
-            return; // 面板关闭态的 Esc 不发送不停止，其余交给浏览器默认（如失焦）
-          }
-          // 输入历史 ↑/↓ 翻查（批三百）：候选弹层打开时让位；非空输入不启动翻查。
-          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-          if (slashOpen || atOpen) return;
-          const hist = histRef.current;
-          if (hist.length === 0) return;
-          if (histIdx === -1) {
-            if (e.key !== 'ArrowUp' || value !== '') return;
-            e.preventDefault();
-            setHistIdx(hist.length - 1);
-            setFromHistory(hist[hist.length - 1]);
-            return;
-          }
-          e.preventDefault();
-          if (e.key === 'ArrowUp') {
-            const ni = Math.max(0, histIdx - 1);
-            setHistIdx(ni);
-            setFromHistory(hist[ni]);
-          } else {
-            const ni = histIdx + 1;
-            if (ni >= hist.length) {
-              setHistIdx(-1);
-              setFromHistory('');
-            } else {
-              setHistIdx(ni);
-              setFromHistory(hist[ni]);
-            }
+              return;
+            case 'hist':
+              e.preventDefault();
+              if (action.index === -1) {
+                setHistIdx(-1);
+                setFromHistory('');
+              } else {
+                setHistIdx(action.index);
+                setFromHistory(histRef.current[action.index]);
+              }
+              return;
           }
         }}
         onSubmit={(_text) => {
@@ -823,7 +385,7 @@ export function Composer(props: {
                       size="small"
                       shape="circle"
                       icon={<DeleteOutlined />}
-                      onClick={() => setPendingFiles((prev) => prev.filter((p) => p.file_id !== f.file_id))}
+                      onClick={() => removeFile(f.file_id)}
                     />
                   ),
                 }))}
@@ -848,90 +410,23 @@ export function Composer(props: {
           </>
         }
         footer={
-          /* octop 动作行三段式（chatInputCore.partial.less:109-234）：左=圆形图标钮，
-             中=当前档位文字（modeHint），右=计数/停止/接管。上方分隔线用品牌微光色。 */
-          <div className="composer-actions">
-            <div className="composer-actions-left">
-              <ModePicker
-                icon={<BranchesOutlined />}
-                label="对话模式"
-                value={convMode || 'auto'}
-                options={CONV_MODE_OPTIONS}
-                onChange={(v) => switchMode(v as ConvMode)}
-                disabled={switching}
-              />
-              <ModePicker
-                icon={<SafetyCertificateOutlined />}
-                label="执行策略"
-                value={policyMode || 'confirm'}
-                options={POLICY_MODE_OPTIONS}
-                onChange={(v) => switchPolicy(v as PolicyMode)}
-                disabled={policySwitching}
-              />
-              {/* 思考档位/模型档案（批次623 从会话头下移）：与模式/策略同属「下一轮
-                  生效」的会话级旋钮，放同一行才不会在顶栏与输入台各占一套按钮位。 */}
-              {session && <SessionTuners session={session} compact />}
-              <span className="composer-mode-hint">
-                {CONV_MODE_OPTIONS.find((o) => o.value === (convMode || 'auto'))?.label}
-                {' · '}
-                {policyModePlain(policyMode)?.label ?? policyMode}
-              </span>
-            </div>
-            <div className="composer-actions-right">
-              {/* 上下文窗口环（octop ContextWindowRing）：回答「还剩多少」；头部堆叠条
-                  回答「被什么吃了」⇒ 两个面各答一问，数据同源。 */}
-              <ContextWindowRing />
-              {/* 字数提示（批三百）：非空即显，长文临界不靠估 */}
-              {value.length > 0 && (
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {value.length} 字
-                </Typography.Text>
-              )}
-              {paused && (
-                <>
-                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                    已暂停 · 波次边界让行
-                  </Typography.Text>
-                  <Tooltip title="继续同一轮（已完成节点的产物保留）">
-                    <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => onResume?.()}>
-                      继续
-                    </Button>
-                  </Tooltip>
-                </>
-              )}
-              {running && (
-                <>
-                  {canPause && (
-                    <Tooltip title="当前节点跑完后在波次边界暂停（仅工作流）；已完成节点的产物保留，可继续">
-                      <Button size="small" icon={<PauseOutlined />} onClick={() => onPause?.()}>
-                        暂停
-                      </Button>
-                    </Tooltip>
-                  )}
-                  <Popconfirm
-                    title="停止当前编排？"
-                    description="进行中的编排将被中断并落 cancelled 终态"
-                    okText="停止"
-                    cancelText="继续跑"
-                    onConfirm={() => onStop?.()}
-                  >
-                    {/* Esc 中断快捷键（批次六百三十九）的发现面：tooltip 注明守卫面——
-                        输入为空时按 Esc 即停，输入非空不触发（误停守卫写进提示）。 */}
-                    <Tooltip title="Esc 也可中断（输入为空时）——中止在途轮并落 cancelled 终态">
-                      <Button size="small" danger icon={<PauseCircleOutlined />}>
-                        停止
-                      </Button>
-                    </Tooltip>
-                  </Popconfirm>
-                  <Tooltip title={value.trim() ? '中断当前编排，立即以这条消息开新一轮（已完成环节的摘要会带入下一轮）' : '先输入内容，再接管并重启（用这条输入开新一轮）'}>
-                    <Button size="small" type="primary" ghost disabled={!value.trim()} onClick={takeoverSend}>
-                      接管并重启
-                    </Button>
-                  </Tooltip>
-                </>
-              )}
-            </div>
-          </div>
+          <ComposerFooter
+            convMode={convMode}
+            policyMode={policyMode}
+            switching={switching}
+            policySwitching={policySwitching}
+            session={session}
+            value={value}
+            paused={paused}
+            running={running}
+            canPause={canPause}
+            onSwitchMode={switchMode}
+            onSwitchPolicy={switchPolicy}
+            onStop={onStop}
+            onPause={onPause}
+            onResume={onResume}
+            takeoverSend={takeoverSend}
+          />
         }
       />
       {dragOver && <div className="composer-drop-mask">松开上传文件</div>}
