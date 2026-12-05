@@ -31,7 +31,7 @@ vi.mock('../../api/automations', () => ({
 
 import * as chainsApi from '../../api/chains';
 import * as autoApi from '../../api/automations';
-import { WorkflowRunsTab, chainOptionsOf, filterChainRuns } from './WorkflowRunsTab';
+import { WorkflowRunsTab, chainOptionsOf, filterChainRuns, runCostText, runMetrics, runMatchesFilter } from './WorkflowRunsTab';
 
 beforeEach(() => {
   window.matchMedia = ((q: string) => ({
@@ -91,5 +91,31 @@ describe('空态（批623）', () => {
     vi.mocked(autoApi.listAutomationRuns).mockResolvedValueOnce({ runs: [] } as never);
     render(<WorkflowRunsTab />);
     expect(await screen.findByText(/还没有运行记录/)).toBeTruthy();
+  });
+});
+
+
+// 2026-12 对标 LoopForge：指标与行用量纯函数（成功率只算终态；Token 含运行中）。
+describe('runMetrics / runCostText / runMatchesFilter', () => {
+  const rows = [
+    { status: 'succeeded', prompt_tokens: 100, completion_tokens: 50, llm_calls: 2, cost_usd: 0.01, cost_status: 'estimated' },
+    { status: 'failed', prompt_tokens: 10, completion_tokens: 5, llm_calls: 1, cost_usd: 0, cost_status: 'unknown' },
+    { status: 'running', prompt_tokens: 20, completion_tokens: 5, llm_calls: 1, cost_usd: 0 },
+  ] as never[];
+  it('成功率只统计终态；token 累计含运行中', () => {
+    expect(runMetrics(rows)).toEqual({ rate: '50%', tokens: 190 });
+  });
+  it('无终态时成功率为 —', () => {
+    expect(runMetrics([{ status: 'running', prompt_tokens: 1, completion_tokens: 1 }] as never).rate).toBe('—');
+  });
+  it('行用量按定价口径：未知成本透出「成本未知」而不是 $0', () => {
+    expect(runCostText(rows[1] as never)).toContain('成本未知');
+    expect(runCostText(rows[0] as never)).toContain('≈$0.01');
+    expect(runCostText({ llm_calls: 0 } as never)).toBe('');
+  });
+  it('筛选分组：running 含 paused，failed 含 timed_out', () => {
+    expect(runMatchesFilter({ status: 'paused' } as never, 'running')).toBe(true);
+    expect(runMatchesFilter({ status: 'timed_out' } as never, 'failed')).toBe(true);
+    expect(runMatchesFilter({ status: 'succeeded' } as never, 'waiting')).toBe(false);
   });
 });
