@@ -3,7 +3,7 @@
 // 数据面只用现成两端点：getSession（会话元信息）+ events?format=json（chain_node
 // 事件流）。节点 = chain_node 事件按 node_id/path 去重后的最新状态；不新增后端
 // 端点，事件有损/非链式运行显式提示（不假装「没有节点=没有执行」）。
-import { App as AntApp, Alert, Button, Descriptions, Drawer, Popconfirm, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Descriptions, Drawer, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
@@ -60,6 +60,21 @@ function collectNodes(events: WireEvent[]): RunNode[] {
     });
   }
   return order.map((id) => byID.get(id) as RunNode);
+}
+
+// eventPreview 轨迹行摘要：优先文本/消息/工具/结果，缺省给类型。
+export function eventPreview(e: WireEvent): string {
+  const p = (e.payload ?? {}) as Record<string, unknown>;
+  const cand = [p.text, p.message, p.prompt, p.tool, p.result, p.error];
+  for (const v of cand) {
+    if (typeof v === 'string' && v.trim()) return v.replace(/\s+/g, ' ').trim().slice(0, 160);
+  }
+  return '';
+}
+
+export function eventAgent(e: WireEvent): string {
+  const p = (e.payload ?? {}) as Record<string, unknown>;
+  return typeof p.agent === 'string' ? p.agent : '';
 }
 
 function extraText(extra: Record<string, unknown>): string {
@@ -119,6 +134,8 @@ export function RunDetailDrawer({
   const openSession = useAssetNav((s) => s.openSession);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
   const [nodes, setNodes] = useState<RunNode[]>([]);
+  const [events, setEvents] = useState<WireEvent[]>([]);
+  const [tab, setTab] = useState('nodes');
   const [scanned, setScanned] = useState(0);
   const [historyTruncated, setHistoryTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -134,6 +151,7 @@ export function RunDetailDrawer({
       const [d, hist] = await Promise.all([getSession(sid), loadRunEvents(sid)]);
       setDetail(d);
       setNodes(collectNodes(hist.events));
+      setEvents(hist.events);
       setScanned(hist.scanned);
       setHistoryTruncated(hist.truncated);
     } catch (e) {
@@ -146,6 +164,17 @@ export function RunDetailDrawer({
   useEffect(() => {
     if (open) void load();
   }, [open, load]);
+
+  // 运行中自动刷新（LoopForge 运行详情同款）：6s 静默拉增量窗口，终态即停。
+  useEffect(() => {
+    if (!open || !sid) return;
+    const st = detail?.session?.status ?? run?.status ?? '';
+    if (TERMINAL.has(st)) return;
+    const t = setInterval(() => {
+      void load();
+    }, 6000);
+    return () => clearInterval(t);
+  }, [open, sid, detail?.session?.status, run?.status, load]);
 
   const status = detail?.session?.status ?? run?.status ?? '';
   const terminal = TERMINAL.has(status);
@@ -169,6 +198,22 @@ export function RunDetailDrawer({
     const running = nodes.filter((n) => n.status === 'running').length;
     return { total, done, running };
   }, [nodes]);
+
+  // 当前活动：最近一条带 agent/文本的事件（running 时扫光，终态不显示）。
+  const latestActivity = useMemo(() => {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      const prev = eventPreview(e);
+      const agent = eventAgent(e);
+      if (prev || agent) return { agent, text: prev || e.type, at: e.occurred_at };
+    }
+    return null;
+  }, [events]);
+
+  const traceRows = useMemo(() => {
+    const rows = events.filter((e) => e.type !== 'text_delta' && e.type !== 'reasoning_delta');
+    return rows.slice(-300).reverse();
+  }, [events]);
 
   const rerun = async (nodeID: string) => {
     if (!sid) return;
@@ -264,67 +309,124 @@ export function RunDetailDrawer({
       }
     >
       {error ? <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} /> : null}
-      <Descriptions
+      <div className="run-detail-head">
+        <Typography.Text strong ellipsis={{ tooltip: meta.title }}>
+          {meta.title}
+        </Typography.Text>
+        <StatusBadge status={meta.status} />
+      </div>
+      <Tabs
         size="small"
-        column={2}
-        bordered
+        activeKey={tab}
+        onChange={setTab}
         items={[
-          { key: 'title', label: '标题', children: meta.title, span: 2 },
-          { key: 'status', label: '状态', children: <StatusBadge status={meta.status} /> },
-          { key: 'host', label: '目标', children: meta.host },
-          { key: 'llm', label: 'LLM 调用', children: String(meta.llmCalls) },
-          { key: 'tokens', label: 'Tokens', children: String(meta.tokens) },
           {
-            key: 'cost',
-            label: '成本',
-            children: costLabel(meta.cost, meta.costStatus) || '—',
+            key: 'overview',
+            label: '概览',
+            children: (
+              <>
+                {meta.status === 'running' && latestActivity ? (
+                  <div className="run-activity" role="status" aria-live="polite">
+                    <span className="run-activity-dot" aria-hidden />
+                    <span className="run-activity-text">
+                      {latestActivity.agent ? `${latestActivity.agent} · ` : ''}
+                      {latestActivity.text}
+                    </span>
+                  </div>
+                ) : null}
+                <Descriptions
+                  size="small"
+                  column={2}
+                  bordered
+                  items={[
+                    { key: 'title', label: '标题', children: meta.title, span: 2 },
+                    { key: 'status', label: '状态', children: <StatusBadge status={meta.status} /> },
+                    { key: 'host', label: '目标', children: meta.host },
+                    { key: 'llm', label: 'LLM 调用', children: String(meta.llmCalls) },
+                    { key: 'tokens', label: 'Tokens', children: String(meta.tokens) },
+                    { key: 'cost', label: '成本', children: costLabel(meta.cost, meta.costStatus) || '—' },
+                    { key: 'updated', label: '更新时间', children: meta.updatedAt ? fmtDateTime(meta.updatedAt) : '—' },
+                  ]}
+                />
+                {historyTruncated ? (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    事件窗口基于最近 {scanned} 条；更早部分未加载（可打开会话查看完整时间线）。
+                  </Typography.Text>
+                ) : null}
+              </>
+            ),
           },
-          { key: 'updated', label: '更新时间', children: meta.updatedAt ? fmtDateTime(meta.updatedAt) : '—' },
+          {
+            key: 'nodes',
+            label: `节点 ${nodes.length}`,
+            children: (
+              <>
+                <div className="run-detail-nodes-head">
+                  <Typography.Title level={5} style={{ margin: 0 }}>
+                    节点执行（{nodes.length}）
+                  </Typography.Title>
+                  {nodes.length > 0 ? (
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      完成 {progress.done}/{progress.total}
+                      {progress.running > 0 ? ` · 执行中 ${progress.running}` : ''}
+                    </Typography.Text>
+                  ) : null}
+                </div>
+                {!loading && nodes.length === 0 ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="没有 chain_node 事件"
+                    description={
+                      historyTruncated
+                        ? `已扫描最近 ${scanned} 条事件仍未见节点事件（更早事件未加载）。`
+                        : `已扫描全部 ${scanned} 条事件：该运行不是链式执行，或事件总线丢帧。可打开会话查看完整时间线。`
+                    }
+                  />
+                ) : (
+                  <Table
+                    size="small"
+                    rowKey="id"
+                    loading={loading}
+                    columns={columns}
+                    dataSource={nodes}
+                    pagination={false}
+                    scroll={{ x: 720 }}
+                    expandable={{
+                      expandedRowRender: (r) => (
+                        <pre className="run-node-extra">{Object.keys(r.extra).length ? JSON.stringify(r.extra, null, 2) : '（无附加字段）'}</pre>
+                      ),
+                    }}
+                  />
+                )}
+              </>
+            ),
+          },
+          {
+            key: 'trace',
+            label: '轨迹',
+            children:
+              traceRows.length === 0 ? (
+                <Alert type="info" showIcon message="事件窗口内没有可展示的轨迹" description="该运行可能是刚创建，或事件总线丢帧。打开会话可看完整时间线。" />
+              ) : (
+                <div className="run-trace" role="list">
+                  {traceRows.map((e) => {
+                    const agent = eventAgent(e);
+                    const prev = eventPreview(e);
+                    return (
+                      <div className="run-trace-row" role="listitem" key={e.id}>
+                        <span className="run-trace-time">{fmtDateTime(e.occurred_at)}</span>
+                        <span className={`run-trace-type run-trace-type--${e.level || 'info'}`}>{e.type}</span>
+                        {agent ? <code className="run-trace-agent">{agent}</code> : null}
+                        <span className="run-trace-text" title={prev}>{prev || '—'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ),
+          },
         ]}
       />
-      <div className="run-detail-nodes-head">
-        <Typography.Title level={5} style={{ margin: 0 }}>
-          节点执行（{nodes.length}）
-        </Typography.Title>
-        {nodes.length > 0 ? (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            完成 {progress.done}/{progress.total}
-            {progress.running > 0 ? ` · 执行中 ${progress.running}` : ''}
-          </Typography.Text>
-        ) : null}
-      </div>
-      {historyTruncated ? (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          节点表基于最近 {scanned} 条事件；更早的节点未加载（可打开会话查看完整时间线）。
-        </Typography.Text>
-      ) : null}
-      {!loading && nodes.length === 0 ? (
-        <Alert
-          type="info"
-          showIcon
-          message="没有 chain_node 事件"
-          description={
-            historyTruncated
-              ? `已扫描最近 ${scanned} 条事件仍未见节点事件（更早事件未加载）。`
-              : `已扫描全部 ${scanned} 条事件：该运行不是链式执行，或事件总线丢帧。可打开会话查看完整时间线。`
-          }
-        />
-      ) : (
-        <Table
-          size="small"
-          rowKey="id"
-          loading={loading}
-          columns={columns}
-          dataSource={nodes}
-          pagination={false}
-          scroll={{ x: 720 }}
-          expandable={{
-            expandedRowRender: (r) => (
-              <pre className="run-node-extra">{Object.keys(r.extra).length ? JSON.stringify(r.extra, null, 2) : '（无附加字段）'}</pre>
-            ),
-          }}
-        />
-      )}
     </Drawer>
   );
 }

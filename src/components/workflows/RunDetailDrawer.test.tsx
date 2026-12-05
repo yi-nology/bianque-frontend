@@ -11,7 +11,7 @@ vi.mock('../../api/sessions', () => ({
 }));
 
 import { getSession, listEventsBefore, rerunSessionNode } from '../../api/sessions';
-import { RunDetailDrawer } from './RunDetailDrawer';
+import { RunDetailDrawer, eventAgent, eventPreview } from './RunDetailDrawer';
 
 const ev = (id: number, payload: Record<string, unknown>) => ({
   id,
@@ -107,5 +107,22 @@ describe('RunDetailDrawer', () => {
     expect(screen.getByText('n2')).toBeTruthy();
     expect(vi.mocked(listEventsBefore)).toHaveBeenNthCalledWith(1, 's1', Number.MAX_SAFE_INTEGER, 500);
     expect(vi.mocked(listEventsBefore)).toHaveBeenNthCalledWith(2, 's1', 500, 500);
+    // 轨迹 tab：事件摘要行（LoopForge 运行详情同款）
+    fireEvent.click(screen.getByRole('tab', { name: /轨迹/ }));
+    expect((await screen.findAllByText('chain_node')).length).toBeGreaterThan(0);
+  });
+});
+
+// 轨迹/当前活动（2026-12 对标 LoopForge 运行详情）：事件摘要与 agent 提取纯函数。
+describe('eventPreview / eventAgent', () => {
+  it('优先 text/message/tool/result，空白可跳过，超长截断', () => {
+    expect(eventPreview({ type: 'x', payload: { text: '  hello  world ' } } as never)).toBe('hello world');
+    expect(eventPreview({ type: 'x', payload: {} } as never)).toBe('');
+    const long = 'a'.repeat(400);
+    expect(eventPreview({ type: 'x', payload: { result: long } } as never).length).toBe(160);
+  });
+  it('agent 只在 payload.agent 为字符串时返回', () => {
+    expect(eventAgent({ type: 'x', payload: { agent: 'specialists/io' } } as never)).toBe('specialists/io');
+    expect(eventAgent({ type: 'x', payload: { agent: 1 } } as never)).toBe('');
   });
 });
