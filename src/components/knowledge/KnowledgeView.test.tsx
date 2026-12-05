@@ -92,8 +92,13 @@ describe('KnowledgeView', () => {
   it('状态显形面：hybrid 形态徽标+语料构成+飞轮治理（替代硬编码 TF-IDF 文案）', async () => {
     render(<AntApp><KnowledgeView /></AntApp>);
     await waitFor(() => expect(screen.getByText(/hybrid 检索/)).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/文档 136 篇（案例 132 · 手册 4）/)).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/知识组 107/)).toBeTruthy());
+    // 4 张指标卡（LoopForge design.md）：文档总数/知识组/向量模型 + 脚注
+    await waitFor(() => expect(screen.getByText('案例 132 · 手册 4')).toBeTruthy());
+    expect(screen.getByText('飞轮同组上限 5')).toBeTruthy();
+    expect(screen.getByText('bge-small-zh')).toBeTruthy();
+    expect(screen.getByText('512d')).toBeTruthy();
+    expect(screen.getAllByText('136').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('107').length).toBeGreaterThan(0);
     expect(getKnowledgeStatus).toHaveBeenCalled();
     expect(listKnowledgeDocs).toHaveBeenCalled();
   });

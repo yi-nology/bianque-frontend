@@ -9,9 +9,10 @@ import { ApprovalsView } from './ApprovalsView';
 vi.mock('../../api/approvals', async (orig) => ({
   ...(await orig<typeof import('../../api/approvals')>()),
   listApprovals: vi.fn(async (): Promise<ApprovalListView> => pendingTwo),
+  decide: vi.fn(async () => ({ status: 'approved' })),
 }));
 
-import { listApprovals } from '../../api/approvals';
+import { decide, listApprovals } from '../../api/approvals';
 
 const mkApproval = (id: string, overrides: Record<string, unknown> = {}) => ({
   approval_id: id,
@@ -210,5 +211,56 @@ describe('M2d 多卡视图（视觉/多卡片）', () => {
     fireEvent.click(screen.getByText('卡片'));
     expect(screen.getByText('当前没有待审批的高危操作')).toBeTruthy();
     expect(document.querySelector('.approval-card-grid')).toBeNull();
+  });
+});
+
+
+describe('审批批量操作（逐单复用 decide 端点）', () => {
+  beforeAll(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: false, media: q, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; },
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.mocked(decide).mockReset();
+    vi.mocked(decide).mockResolvedValue({ status: 'approved' } as never);
+    vi.mocked(listApprovals).mockReset();
+    vi.mocked(listApprovals).mockResolvedValue(pendingTwo);
+  });
+
+  it('选中普通单批量批准 → 逐单调用 decide 并汇总', async () => {
+    vi.mocked(listApprovals).mockResolvedValue({
+      items: [mkApproval('appr-ok'), mkApproval('appr-l4', { risk_level: 4 })],
+      total: 2,
+    });
+    const { container } = render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('appr-ok');
+    const firstRow = container.querySelector('.ant-table-tbody tr.ant-table-row');
+    const box = firstRow?.querySelector('input[type="checkbox"]');
+    expect(box).toBeTruthy();
+    fireEvent.click(box as Element);
+    expect(await screen.findByText('已选 1 单')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '批量批准' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认执行' }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('appr-ok', 'approved', '', '', ''));
+    expect(vi.mocked(decide).mock.calls.length).toBe(1);
+  });
+
+  it('选中 L4 单时批量批准按钮禁用（须逐单双确认）', async () => {
+    vi.mocked(listApprovals).mockResolvedValue({
+      items: [mkApproval('appr-l4', { risk_level: 4 })],
+      total: 1,
+    });
+    const { container } = render(<AntApp><ApprovalsView /></AntApp>);
+    await screen.findByText('appr-l4');
+    const box = container.querySelector('.ant-table-tbody input[type="checkbox"]');
+    expect(box).toBeTruthy();
+    fireEvent.click(box as Element);
+    expect(await screen.findByText('已选 1 单')).toBeTruthy();
+    expect((screen.getByRole('button', { name: '批量批准' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '批量驳回' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
