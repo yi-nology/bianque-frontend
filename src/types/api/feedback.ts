@@ -28,11 +28,30 @@ export interface FeedbackItemView {
   // 提交时报告首段快照
   report: string;
   created_at: string;
+  // 治理面（0.11.0 LoopForge feedback triage 对齐）
+  status: string;
+  // 处理人（空=未指派）
+  assignee: string;
+  // 处理备注
+  triage_note: string;
+  updated_at: string;
+}
+
+export interface TriageFeedbackReq {
+  id: number;
+  // open|resolved|dismissed
+  status: string;
+  // 空=清空处理人
+  assignee: string;
+  // 处理备注（空=清空）
+  note: string;
 }
 
 export interface ListFeedbackReq {
   // 默认 50，上限 200
   limit?: number;
+  // 状态过滤（空=全部；open|resolved|dismissed）
+  status?: string;
 }
 
 export interface ListFeedbackView {

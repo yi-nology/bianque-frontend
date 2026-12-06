@@ -5,7 +5,7 @@
 //  ④ 空态写「暂无反馈」。
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 
 vi.mock('../../api/feedback', async (orig) => {
@@ -13,6 +13,7 @@ vi.mock('../../api/feedback', async (orig) => {
   return {
     ...actual,
     listFeedback: vi.fn(async () => ({ items: [] })),
+    triageFeedback: vi.fn(async () => ({}) as never),
   };
 });
 
@@ -26,7 +27,7 @@ vi.mock('../../api/settings', async (orig) => {
 });
 
 import { FeedbackView } from './FeedbackView';
-import { listFeedback } from '../../api/feedback';
+import { listFeedback, triageFeedback } from '../../api/feedback';
 import type { FeedbackItemView } from '../../api/feedback';
 import { ROUTES, VIEW_SUBTITLES } from '../../routes';
 import { SettingsView } from '../settings/SettingsView';
@@ -41,6 +42,10 @@ const item = (over: Partial<FeedbackItemView> = {}): FeedbackItemView => ({
   comment: '命令写错了',
   report: '## 报告',
   created_at: '2026-01-01T00:00:00+08:00',
+  status: 'open',
+  assignee: '',
+  triage_note: '',
+  updated_at: '2026-01-01T00:00:00+08:00',
   ...over,
 });
 
@@ -79,6 +84,20 @@ describe('FeedbackView 反馈列表页（批次五百五十六 C）', () => {
     expect(screen.getByText('C-1')).toBeTruthy();
     // 上限提示（诚实面）：后端 limit 缺省 50 ⇒ 不写这句会被读成「全部」。
     expect(screen.getByText(/仅显示最近 50 条/)).toBeTruthy();
+  });
+
+  it('处理反馈：填处理人/备注保存调 triage 端点（0.11.0 triage）', async () => {
+    vi.mocked(listFeedback).mockResolvedValue({ items: [item()] });
+    renderView();
+    await screen.findByText('命令写错了');
+    fireEvent.click(screen.getByRole('button', { name: '处理' }));
+    await waitFor(() => expect(screen.getByLabelText('状态')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('处理人'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('处理备注'), { target: { value: '已修复模板闸' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^保\s*存$/ }));
+    await waitFor(() =>
+      expect(triageFeedback).toHaveBeenCalledWith(1, { status: 'open', assignee: 'alice', note: '已修复模板闸' }),
+    );
   });
 
   it('未知 kind 不崩：原样显示 kind（不假装认识它）', async () => {
