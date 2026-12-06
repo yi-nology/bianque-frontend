@@ -10,6 +10,7 @@ import type {
   KnowledgeDocListView,
   KnowledgeDocPromoteReq,
   KnowledgeDocPromoteView,
+  KnowledgeDocUpdateReq,
   KnowledgeGroupCollapseReq,
   KnowledgeGroupCollapseView,
   KnowledgeGroupListView,
@@ -84,6 +85,11 @@ export function createKnowledgeDoc(name: string, content: string, teamSlug = '')
 // POST 带 body 形态（credentials/delete 先例）：client.del 不带 body 且 DELETE body 有代理剥体风险。
 export function deleteKnowledgeDoc(path: string): Promise<KnowledgeDocDeleteView> {
   return post(`${BASE}/knowledge/doc/delete`, { path } satisfies Partial<KnowledgeDocDeleteReq>);
+}
+
+// 编辑文档（LoopForge 知识页对齐）：路径不变、正文全量替换；后端写盘后定点重索引。
+export function updateKnowledgeDoc(path: string, content: string): Promise<KnowledgeDocContentView> {
+  return post(`${BASE}/knowledge/doc/update`, { path, content } satisfies Partial<KnowledgeDocUpdateReq>);
 }
 
 // 检索观测（批次四百四十九 A1）：文档热度/零命中榜/趋势。days=0 缺省 7 天。

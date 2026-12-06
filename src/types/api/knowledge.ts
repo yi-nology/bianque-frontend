@@ -134,6 +134,15 @@ export interface KnowledgeDocCreateReq {
   team_slug: string;
 }
 
+// 编辑知识文档（LoopForge 知识页对齐）：路径不变、正文全量替换；写盘后定点重建
+// 该文件向量+词料路（milvus DeleteFile → IndexFiles 单文件增量；纯 local 全量 Rescan）。
+export interface KnowledgeDocUpdateReq {
+  // 相对 knowledge 根（寻址键，不可改）
+  path: string;
+  // 替换后的 markdown 全文（空=拒绝）
+  content: string;
+}
+
 export interface KnowledgeDocDeleteReq {
   // 相对 knowledge 根（cases/xxx.md 可删）
   path: string;

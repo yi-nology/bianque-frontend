@@ -5,7 +5,7 @@
 // ②召回测试（检索 playground，topK 可调+heading 出处+分值口径提示）；
 // ③文档管理（清单/详情+切块只读预览/新建/删除；切块与索引侧同源状态机 agentkit
 //   ChunkPreview，预览与实际索引不分叉）。写面 admin 限定（后端 requireAdmin 同源）。
-import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Table, Tag, Typography, Upload } from 'antd';
+import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Spin, Table, Tag, Typography, Upload } from 'antd';
 import { CloudUploadOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import {
@@ -17,6 +17,7 @@ import {
   promoteKnowledgeDoc,
   searchKnowledge,
   submitKnowledgeReview,
+  updateKnowledgeDoc,
   type KnowledgeDocContentView,
   type KnowledgeDocView,
   type KnowledgeSearchView,
@@ -91,6 +92,12 @@ export function KnowledgeView() {
   const [newContent, setNewContent] = useState('');
   const [newTeam, setNewTeam] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // 编辑文档（LoopForge 知识页对齐）：正文全量替换；保存即写盘+定点重索引。
+  const [editOpen, setEditOpen] = useState(false);
+  const [editPath, setEditPath] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
   // 案例提升为手册（批次四百四十九 A3）：详情抽屉里的提升弹窗
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [promoteName, setPromoteName] = useState('');
@@ -219,6 +226,46 @@ export function KnowledgeView() {
         }
       },
     });
+  };
+
+  // 编辑正文：先拉全文（详情端点与抽屉同源），保存走 update 端点=写盘+旧块删除+
+  // 单文件重索引；成功后刷新清单/状态，详情抽屉若打开则重拉当前文档。
+  const openEdit = async (path: string) => {
+    setEditPath(path);
+    setEditContent('');
+    setEditOpen(true);
+    setEditLoading(true);
+    try {
+      const c = await getKnowledgeDoc(path);
+      setEditContent(c.content ?? '');
+    } catch (e) {
+      message.error(errMsg(e, '文档内容加载失败'));
+      setEditOpen(false);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const doEdit = async () => {
+    if (!editContent.trim()) {
+      message.warning('内容不能为空');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await updateKnowledgeDoc(editPath, editContent);
+      message.success('已保存并重建索引');
+      setEditOpen(false);
+      refreshStatus();
+      refreshDocs();
+      if (detailOpen && detail?.path === editPath) {
+        void getKnowledgeDoc(editPath).then(setDetail).catch(() => undefined);
+      }
+    } catch (e) {
+      message.error(errMsg(e, '保存失败'));
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   // 文档已由**服务端**过滤+分页（批次四百四十九）⇒ 前端不再本地过滤。
@@ -541,7 +588,7 @@ export function KnowledgeView() {
                 {
                   title: '操作',
                   key: 'ops',
-                  width: 190,
+                  width: 230,
                   render: (_, d) =>
                     isAdmin || (d.team_slug && teams.some((t) => t.slug === d.team_slug)) ? (
                       <Space size={0}>
@@ -559,6 +606,9 @@ export function KnowledgeView() {
                             提升
                           </Button>
                         )}
+                        <Button size="small" type="link" onClick={() => void openEdit(d.path)}>
+                          编辑
+                        </Button>
                         <Button size="small" type="link" danger onClick={() => doDelete(d)}>
                           删除
                         </Button>
@@ -715,6 +765,31 @@ export function KnowledgeView() {
             onChange={(e) => setCandContent(e.target.value)}
           />
         </Space>
+      </Modal>
+
+      {/* 编辑：正文全量替换；路径不可改（保存后定点重建该文件索引） */}
+      <Modal
+        title={`编辑文档 · ${editPath}`}
+        open={editOpen}
+        onCancel={() => setEditOpen(false)}
+        onOk={() => void doEdit()}
+        okText="保存并重建索引"
+        confirmLoading={editSaving}
+        width={760}
+        destroyOnHidden
+      >
+        <Spin spinning={editLoading}>
+          <Input.TextArea
+            rows={18}
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            placeholder="# 标题&#10;&#10;正文（markdown）"
+            style={{ fontFamily: 'var(--fn-font-mono, monospace)' }}
+          />
+        </Spin>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          保存=写盘 → 删除该文件旧向量块 → 单文件重索引（词料路同步重建）；路径不变，不可在此改名。
+        </Typography.Text>
       </Modal>
 
       {/* 新建：粘贴文本或选本地 .md（前端读文本直传，同 JSON 端点） */}

@@ -12,6 +12,7 @@ import {
   promoteKnowledgeDoc,
   searchKnowledge,
   submitKnowledgeReview,
+  updateKnowledgeDoc,
   type KnowledgeSearchView,
   type KnowledgeStatusView,
 } from '../../api/knowledge';
@@ -55,6 +56,7 @@ vi.mock('../../api/knowledge', () => ({
     name: path, path, content: '# 手册\n\n内容', chunk_count: 2, chunks: ['【手册】内容', '【附录】更多'],
   })),
   createKnowledgeDoc: vi.fn(),
+  updateKnowledgeDoc: vi.fn(),
   deleteKnowledgeDoc: vi.fn(),
   promoteKnowledgeDoc: vi.fn(async () => ({
     path: 'oom-manual.md', source: 'cases/0908-a.md', bytes: 120, source_deleted: false,
@@ -158,6 +160,26 @@ describe('KnowledgeView', () => {
     await waitFor(() => expect(getKnowledgeDoc).toHaveBeenCalledWith('oom-triage.md'));
     await waitFor(() => expect(screen.getByText(/切块预览（2 块）/)).toBeTruthy());
     expect(screen.getByText(/【手册】内容/)).toBeTruthy();
+  });
+
+  it('编辑文档：拉全文 → 改正文 → 保存调 update 端点（写盘+重建索引）', async () => {
+    vi.mocked(getKnowledgeStatus).mockResolvedValue(hybridStatus);
+    vi.mocked(updateKnowledgeDoc).mockResolvedValue({
+      name: 'oom-triage.md', path: 'oom-triage.md', content: '# 新正文\n\n更新后',
+      chunk_count: 1, chunks: ['【新正文】更新后'],
+    } as never);
+    useAuthStore.setState({ role: 'admin' });
+    render(<AntApp><KnowledgeView /></AntApp>);
+    mountHeaderActions();
+    fireEvent.click(await screen.findByRole('radio', { name: /文档管理/ }));
+    await waitFor(() => expect(screen.getByText('OOM 排查手册')).toBeTruthy());
+    // 两行都有「编辑」——取第一行（cases/0908-a.md）验证路径透传。
+    fireEvent.click((await screen.findAllByRole('button', { name: '编辑' }))[0]);
+    await waitFor(() => expect(getKnowledgeDoc).toHaveBeenCalledWith('cases/0908-a.md'));
+    const area = await screen.findByPlaceholderText(/正文（markdown）/);
+    fireEvent.change(area, { target: { value: '# 新正文\n\n更新后' } });
+    fireEvent.click(await screen.findByRole('button', { name: '保存并重建索引' }));
+    await waitFor(() => expect(updateKnowledgeDoc).toHaveBeenCalledWith('cases/0908-a.md', '# 新正文\n\n更新后'));
   });
 
   it('案例行显「提升」入口（手册行不显——手册提升手册无意义）', async () => {
