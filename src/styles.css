@@ -4291,28 +4291,105 @@ details[open] .round-report-preview {
 .ws-artifacts {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
 }
-.ws-artifact {
+.ws-artifacts-list {
+  flex: 0 0 42%;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--fn-border);
+}
+.ws-artifacts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--fn-bg-container);
+}
+.ws-artifacts-toolbar .ant-input-affix-wrapper { flex: 1; }
+.ws-artifact-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 4px;
-  border-bottom: 1px solid var(--fn-border-subtle);
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
   font-size: 12px;
 }
+.ws-artifact-row:hover { background: var(--fn-bg-secondary, var(--bg-secondary)); }
+.ws-artifact-row.is-active { background: var(--fn-bg-selection, rgba(91, 143, 246, 0.12)); }
 .ws-artifact-title {
+  flex: 1;
+  min-width: 0;
   color: var(--fn-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ws-artifact-kind {
+  margin-inline-end: 0;
+  font-size: 11px;
+}
 .ws-artifact-meta {
-  margin-left: auto;
+  flex: none;
   font-size: 11px;
   color: var(--fn-text-quaternary);
 }
+.ws-artifact-detail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+  flex-wrap: wrap;
+}
+.ws-detail-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fn-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.ws-detail-meta {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  color: var(--fn-text-quaternary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+.ws-detail-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--fn-text-primary);
+}
+.ws-detail-markdown { font-size: 13px; }
 
 /* ── 远端文件树 + 预览（批次四百五十五）── */
 .ws-head {
@@ -4983,6 +5060,13 @@ details[open] .round-report-preview {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
 }
+/* 8 个状态标签在窄面板里横向滚动，不换行挤压搜索框 */
+.runs-filter-status {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.runs-filter-status::-webkit-scrollbar { display: none; }
 .runs-list {
   display: flex;
   flex-direction: column;

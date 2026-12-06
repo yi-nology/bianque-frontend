@@ -191,6 +191,12 @@ interface WorkbenchState {
    * （形态偏好=位置/尺寸/开哪些 tab，那些才落盘）。
    */
   trajectoryOpen: boolean;
+  /**
+   * 工作区 tab 的子视图（远端文件树 / 产物区）。会话头「产物」入口与新产物自动
+   * 展开把它置为 artifacts 再打开面板；面板与 tab 不动，只切子视图。
+   * 不持久化：这是随入口而变的瞬时视图，不是面板形态偏好。
+   */
+  workspaceView: 'remote' | 'artifacts';
   setOpen: (v: boolean) => void;
   toggle: () => void;
   /** 用户显式切换位置：写持久化。 */
@@ -200,6 +206,9 @@ interface WorkbenchState {
   setActiveTab: (k: WorkbenchTabKind) => void;
   openTab: (k: WorkbenchTabKind) => void;
   closeTab: (k: WorkbenchTabKind) => void;
+  setWorkspaceView: (v: 'remote' | 'artifacts') => void;
+  /** 打开工作区面板并直达产物区（会话头入口 / 新产物自动展开）。 */
+  openWorkspaceArtifacts: () => void;
   /** 拖拽结束时提交最终尺寸（右侧栏按 tab 记，底部栏记共享高度）。 */
   commitSize: (n: number) => void;
   setTrajectoryOpen: (v: boolean) => void;
@@ -223,6 +232,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
     openedTabs: initialTabs,
     tabWidths: initialTabWidths,
     trajectoryOpen: false,
+    workspaceView: 'remote',
 
   setOpen: (v) => {
     lsSetString(KEY_OPEN, v ? '1' : '0');
@@ -296,6 +306,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
         size: s.mode === 'right' ? tabWidths[k] : s.size,
       };
     });
+  },
+
+  setWorkspaceView: (v) => set({ workspaceView: v }),
+
+  openWorkspaceArtifacts: () => {
+    // openTab 负责「加 tab + 设 active + 开面板 + 落持久化」；子视图另写一字段。
+    get().openTab('workspace');
+    set({ workspaceView: 'artifacts' });
   },
 
   closeTab: (k) => {
