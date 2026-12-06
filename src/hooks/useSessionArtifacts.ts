@@ -20,6 +20,20 @@ export function latestArtifactAt(a: ArtifactItemView): string {
   return a.versions.reduce((max, v) => (v.created_at > max ? v.created_at : max), a.created_at);
 }
 
+/**
+ * ISO 时间的毫秒值（**必须数值比较**：服务端时间带 +08:00，客户端基准是 Z 串，
+ * 直接字典序比较会把 11:41+08:00 误判成晚于 04:33Z——实弹「未读徽标恒 1」即此因）。
+ */
+export function tsOf(s: string): number {
+  const n = Date.parse(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** 产物最新版本的毫秒时间。 */
+export function latestArtifactTs(a: ArtifactItemView): number {
+  return a.versions.reduce((max, v) => Math.max(max, tsOf(v.created_at)), tsOf(a.created_at));
+}
+
 export interface SessionArtifactsState {
   items: ArtifactItemView[];
   /** 未读产物数（最新版本时间晚于已读基线）。 */
@@ -96,10 +110,11 @@ export function useSessionArtifacts(sessionID: string | null | undefined): Sessi
     load(sessionID, true);
   }, [artifactSignal, sessionID, load]);
 
-  const unread = useMemo(
-    () => (seenAt ? items.filter((a) => latestArtifactAt(a) > seenAt).length : 0),
-    [items, seenAt],
-  );
+  const unread = useMemo(() => {
+    const base = tsOf(seenAt);
+    if (!seenAt || base === 0) return 0;
+    return items.filter((a) => latestArtifactTs(a) > base).length;
+  }, [items, seenAt]);
 
   const markSeen = useCallback(() => {
     if (!sessionID) return;

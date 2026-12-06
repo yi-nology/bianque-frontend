@@ -56,6 +56,17 @@ describe('useSessionArtifacts', () => {
     expect(localStorage.getItem('bianque:session:artifacts-seen:s1')).toBeTruthy();
   });
 
+  it('服务端 +08:00 时间与 Z 基线按数值比较：不因字典序把旧产物误报未读', async () => {
+    // 11:41+08:00 = 03:41Z < 04:00Z 基线 ⇒ 已读；12:30+08:00 = 04:30Z > 基线 ⇒ 未读。
+    localStorage.setItem('bianque:session:artifacts-seen:s1', '2026-12-06T04:00:00Z');
+    vi.mocked(listSessionArtifacts).mockResolvedValue({
+      items: [item('old', '2026-12-06T11:41:49+08:00'), item('new', '2026-12-06T12:30:00+08:00')],
+    } as never);
+    const { result } = renderHook(() => useSessionArtifacts('s1'));
+    await waitFor(() => expect(result.current.items.length).toBe(2));
+    expect(result.current.unread).toBe(1);
+  });
+
   it('artifact_registered：首个信号只记基线，后续信号 arrival+1 并回刷', async () => {
     const { result } = renderHook(() => useSessionArtifacts('s1'));
     await waitFor(() => expect(listSessionArtifacts).toHaveBeenCalled());

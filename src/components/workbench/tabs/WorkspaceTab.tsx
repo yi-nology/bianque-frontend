@@ -111,6 +111,9 @@ export function WorkspaceTab({ sessionId }: { sessionId: string }) {
     [filtered, selectedId],
   );
   const selectedArtifactId = selected?.artifact_id ?? '';
+  // 切换产物的一帧里 version 仍是上一产物的版本号：不存在则不发请求（避免 404 噪声），
+  // 由版本复位 effect 落到新产物 latest_seq 后再拉。
+  const versionExists = selected?.versions.some((v) => v.seq === version) ?? false;
 
   // 选中产物变化：版本回到最新一版。
   useEffect(() => {
@@ -120,7 +123,7 @@ export function WorkspaceTab({ sessionId }: { sessionId: string }) {
 
   // 内容拉取：仅文本预览（getBlob→text，与下载同一端点，不弹保存框）。
   useEffect(() => {
-    if (!selectedArtifactId || !version) {
+    if (!selectedArtifactId || !version || !versionExists) {
       setContent('');
       return;
     }
@@ -140,7 +143,7 @@ export function WorkspaceTab({ sessionId }: { sessionId: string }) {
     return () => {
       alive = false;
     };
-  }, [selectedArtifactId, version]);
+  }, [selectedArtifactId, version, versionExists]);
 
   const openFile = (entry: WorkspaceEntry) => {
     setPreviewing(true);
