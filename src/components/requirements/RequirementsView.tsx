@@ -8,14 +8,16 @@
 // 本页形态：顶部看板计数条（board 端点计数，点击切换过滤=看板聚合最小形态；
 // 列式 kanban（拖动改状态，非法迁移由后端 legalTransition 判 409）+ keyset 分页列表
 // + 详情抽屉（关联会话+四操作）。
-import { App as AntApp, Button, Drawer, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
+import { App as AntApp, Button, Drawer, Dropdown, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MenuProps } from 'antd';
+import { MoreOutlined } from '@ant-design/icons';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errMsg } from '../../api/client';
 import {
   createRequirement, deleteRequirement, deliverRequirement, dispatchRequirement, getRequirement,
   getRequirementBoard, linkRequirement, listRequirements, unlinkRequirement, updateRequirement,
-  type RequirementBoard, type RequirementView,
+  type ListRequirementsOpts, type RequirementBoard, type RequirementView,
 } from '../../api/requirements';
 import { listChains } from '../../api/chains';
 import type { ChainTemplateView } from '../../types/api';
@@ -47,15 +49,41 @@ const SOURCE_LABEL: Record<string, string> = {
   webhook: '事件源', ticket: '工单', im: 'IM', manual: '手动',
 };
 const BOARD_STATUSES = ['open', 'in_progress', 'done', 'cancelled', 'failed'] as const;
+// 责任人筛选哨兵：选中=unassigned=1（owner 为空）；其余值按 owner 精确匹配。
+const UNASSIGNED = '__unassigned__';
+const RUN_STATE_FILTERS = [
+  { value: 'running', label: '运行中' },
+  { value: 'awaiting_approval', label: '待审批' },
+  { value: 'pending_clarify', label: '待澄清' },
+  { value: 'none', label: '无运行' },
+];
 
 interface Filters {
   status?: string;
   priority?: string;
   team?: string;
+  q?: string;
+  assignee?: string;
+  // 运行态为派生字段（后端只给行级 run_state），列表/看板都按客户端过滤。
+  runState?: string;
+}
+
+// 过滤器 → 服务端查询参数（分页续页与首页同口径；哨兵值不落 wire）。
+function toServerOpts(f: Filters, cursor?: string, limit = 50): ListRequirementsOpts {
+  return {
+    cursor,
+    limit,
+    status: f.status,
+    priority: f.priority,
+    team: f.team,
+    q: f.q,
+    assignee: f.assignee === UNASSIGNED ? undefined : f.assignee,
+    unassigned: f.assignee === UNASSIGNED || undefined,
+  };
 }
 
 export function RequirementsView() {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
   const [rows, setRows] = useState<RequirementView[]>([]);
   const [next, setNext] = useState('');
@@ -65,6 +93,11 @@ export function RequirementsView() {
   const [loadError, setLoadError] = useState('');
   const [board, setBoard] = useState<RequirementBoard | null>(null);
   const [filters, setFilters] = useState<Filters>({});
+  // 搜索框受控值 + 350ms 防抖落 filters（LoopForge 需求页输入即搜；标题模糊由服务端判）。
+  const [searchText, setSearchText] = useState('');
+  // 列表多选（批量删除）：rowKey=requirement_id。
+  const [selected, setSelected] = useState<React.Key[]>([]);
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const [detail, setDetail] = useState<RequirementView | null>(null);
   const [linkSID, setLinkSID] = useState('');
   // 详情深链（M2c 挂账②清偿）：#/requirements/<id> 直达详情、刷新恢复、关闭回列表。
@@ -110,11 +143,26 @@ export function RequirementsView() {
   // 关联会话实时态（M2b 多会话只读投影分片）：列表摘要优先（全局轮询已含状态），
   // 列表窗外的老会话按 ID 补拉详情并轮询；不切主会话、不复制 sessionStore。
   const watched = useSessionWatch(detail?.session_ids ?? []);
+  // 责任人候选：当前页 owner 去重 + 当前选中值（翻页后仍可见）+ 「未指派」。
+  const assigneeOptions = useMemo(() => {
+    const names = new Set(rows.map((r) => r.owner).filter((v): v is string => !!v));
+    if (filters.assignee && filters.assignee !== UNASSIGNED) names.add(filters.assignee);
+    return [
+      ...Array.from(names).sort().map((v) => ({ value: v, label: v })),
+      { value: UNASSIGNED, label: '未指派' },
+    ];
+  }, [rows, filters.assignee]);
+  // 运行态是派生字段（后端行级 run_state，无服务端筛选面）：列表客户端过滤。
+  const visibleRows = useMemo(() => {
+    if (!filters.runState) return rows;
+    if (filters.runState === 'none') return rows.filter((r) => !r.run_state);
+    return rows.filter((r) => r.run_state === filters.runState);
+  }, [rows, filters.runState]);
 
   const loadFirst = useCallback(async (f: Filters) => {
     setLoading(true);
     try {
-      const r = await listRequirements({ limit: 50, status: f.status, priority: f.priority, team: f.team });
+      const r = await listRequirements(toServerOpts(f));
       setRows(r.items ?? []);
       setNext(r.next_cursor ?? '');
       setLoadError('');
@@ -126,11 +174,26 @@ export function RequirementsView() {
     }
   }, [message]);
 
+  // 搜索防抖：输入 350ms 后落 filters 并重载首屏（与分页/看板同口径）。
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const cur = filtersRef.current;
+      const q = searchText.trim() || undefined;
+      if ((cur.q ?? '') === (q ?? '')) return;
+      const nf = { ...cur, q };
+      setFilters(nf);
+      void loadFirst(nf);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchText, loadFirst]);
+
   const loadMore = async () => {
     if (!next) return;
     setLoading(true);
     try {
-      const r = await listRequirements({ cursor: next, limit: 50, ...filters });
+      const r = await listRequirements(toServerOpts(filters, next));
       setRows((prev) => [...prev, ...(r.items ?? [])]);
       setNext(r.next_cursor ?? '');
     } catch (e) {
@@ -149,14 +212,14 @@ export function RequirementsView() {
   }, []);
 
   // 列式看板首屏：五状态各取首屏 20（并发；各列独立失败静默=空列占位，
-  // 不互相拖垮——与列表/看板计数失败面分离的降级纪律）。
-  const loadKanban = useCallback(async () => {
+  // 不互相拖垮——与列表/看板计数失败面分离的降级纪律）。搜索/责任人过滤沿用列表口径。
+  const loadKanban = useCallback(async (f: Filters) => {
     setKanbanLoading(true);
     try {
       const results = await Promise.all(
         BOARD_STATUSES.map(async (st) => {
           try {
-            const r = await listRequirements({ status: st, limit: 20 });
+            const r = await listRequirements(toServerOpts({ ...f, status: st }, undefined, 20));
             return [st, r.items ?? []] as const;
           } catch {
             return [st, []] as const;
@@ -169,8 +232,8 @@ export function RequirementsView() {
     }
   }, []);
   useEffect(() => {
-    if (viewMode === 'kanban') void loadKanban();
-  }, [viewMode, loadKanban]);
+    if (viewMode === 'kanban') void loadKanban(filters);
+  }, [viewMode, filters, loadKanban]);
 
   useEffect(() => {
     void loadFirst({});
@@ -231,7 +294,7 @@ export function RequirementsView() {
     await Promise.all([
       loadFirst(filters),
       loadBoard(),
-      viewMode === 'kanban' ? loadKanban() : Promise.resolve(),
+      viewMode === 'kanban' ? loadKanban(filters) : Promise.resolve(),
     ]);
     if (detail) {
       try {
@@ -282,12 +345,19 @@ export function RequirementsView() {
   };
 
   // 编辑台账字段（frontend #7）：空 owner=取消指派；状态不在此改（看板拖拽单源）。
-  const openEdit = () => {
-    if (!detail) return;
+  // 行内「编辑」先落详情再开弹窗（弹窗与详情抽屉同一编辑面）。
+  const openEdit = (r?: RequirementView) => {
+    const d = r ?? detail;
+    if (!d) return;
+    if (r) {
+      setDetail(r);
+      detailIDRef.current = r.requirement_id;
+      history.replaceState(null, '', `#/requirements/${r.requirement_id}`);
+    }
     editForm.setFieldsValue({
-      title: detail.title,
-      priority: detail.priority,
-      owner: detail.owner ?? '',
+      title: d.title,
+      priority: d.priority,
+      owner: d.owner ?? '',
     });
     setEditOpen(true);
   };
@@ -347,6 +417,89 @@ export function RequirementsView() {
     }
   };
 
+  // 批量删除（LoopForge 需求列表多选）：逐行 force 删除，汇总成败，失败行保留选中。
+  const doBatchDelete = async () => {
+    if (selected.length === 0) return;
+    setBatchDeleting(true);
+    try {
+      const ids = selected.map((k) => Number(k));
+      const results = await Promise.allSettled(ids.map((id) => deleteRequirement(id, true)));
+      const failed = ids.filter((_, i) => results[i].status === 'rejected');
+      if (failed.length === 0) {
+        message.success(`已删除 ${ids.length} 条需求`);
+        setSelected([]);
+      } else {
+        message.warning(`已删除 ${ids.length - failed.length} 条，${failed.length} 条失败`);
+        setSelected(failed.map((id) => String(id)));
+      }
+      await refresh();
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
+  // 状态动作：关闭（取消，终态）/重开（done→in_progress，后端 legalTransition 单源判定）。
+  const doSetStatus = async (r: RequirementView, st: string, okText: string) => {
+    try {
+      await updateRequirement({ requirement_id: r.requirement_id, status: st });
+      message.success(okText);
+      await refresh();
+    } catch (e) {
+      message.error(errMsg(e, '状态变更失败（done 仅经交付；cancelled 为终态）'));
+    }
+  };
+  const confirmClose = (r: RequirementView) => {
+    modal.confirm({
+      title: `关闭需求 #${r.requirement_id}？`,
+      content: '取消为终态：关闭后不可重开（需重新建单）。',
+      okText: '关闭需求',
+      okButtonProps: { danger: true },
+      onOk: () => doSetStatus(r, 'cancelled', '需求已关闭'),
+    });
+  };
+
+  // 行内派发：先把行装入详情面，再开派发弹窗（模板选择/输入与详情抽屉同源）。
+  const openDispatchFor = (r: RequirementView) => {
+    setDetail(r);
+    detailIDRef.current = r.requirement_id;
+    history.replaceState(null, '', `#/requirements/${r.requirement_id}`);
+    dispatchForm.setFieldsValue({ chain_slug: r.chain_slug, input: r.title });
+    setDispatchOpen(true);
+  };
+
+  // 行内「更多」菜单：详情/编辑/派发/关闭或重开/删除（删除走 modal 二次确认）。
+  const rowMenu = (r: RequirementView): MenuProps['items'] => {
+    const terminal = r.status === 'done' || r.status === 'cancelled' || r.status === 'failed';
+    return [
+      { key: 'detail', label: '详情' },
+      { key: 'edit', label: '编辑台账' },
+      { key: 'dispatch', label: '派发工作流' },
+      { type: 'divider' },
+      { key: 'close', label: '关闭需求', disabled: terminal },
+      { key: 'reopen', label: '重新打开', disabled: r.status !== 'done' },
+      { key: 'delete', label: '删除', danger: true },
+    ];
+  };
+  const onRowMenu = (r: RequirementView, key: string) => {
+    switch (key) {
+      case 'detail': openDetail(r); break;
+      case 'edit': openEdit(r); break;
+      case 'dispatch': openDispatchFor(r); break;
+      case 'close': confirmClose(r); break;
+      case 'reopen': void doSetStatus(r, 'in_progress', '需求已重新打开'); break;
+      case 'delete':
+        modal.confirm({
+          title: `强制删除需求 #${r.requirement_id}？`,
+          content: '将解除全部关联会话后删除该需求行。',
+          okText: '删除',
+          okButtonProps: { danger: true },
+          onOk: () => doDelete(r.requirement_id),
+        });
+        break;
+      default: break;
+    }
+  };
+
   const doLink = async () => {
     if (!detail || !linkSID.trim()) return;
     try {
@@ -394,7 +547,7 @@ export function RequirementsView() {
     { title: '来源', dataIndex: 'source_type', width: 86, render: (v: string) => SOURCE_LABEL[v] ?? v },
     { title: '更新时间', dataIndex: 'updated_at', width: 170, render: (v: string) => fmtDateTime(v) },
     {
-      title: '操作', width: 140,
+      title: '操作', width: 150,
       render: (_, r) => (
         <Space size={4}>
           {r.status !== 'done' && r.status !== 'cancelled' ? (
@@ -402,9 +555,9 @@ export function RequirementsView() {
               <Button size="small" type="link" onClick={() => void doDeliver(r.requirement_id)}>交付</Button>
             </Tooltip>
           ) : null}
-          <Popconfirm title="强制删除（解除全部关联后删行）" onConfirm={() => void doDelete(r.requirement_id)}>
-            <Button size="small" type="link" danger>删除</Button>
-          </Popconfirm>
+          <Dropdown menu={{ items: rowMenu(r), onClick: ({ key }) => onRowMenu(r, key) }} trigger={['click']}>
+            <Button size="small" type="text" aria-label={`更多操作 ${r.requirement_id}`} icon={<MoreOutlined />} />
+          </Dropdown>
         </Space>
       ),
     },
@@ -443,6 +596,33 @@ export function RequirementsView() {
         })}
       </Space>
       <Space style={{ marginBottom: 12 }} wrap>
+        <Input.Search
+          allowClear
+          placeholder="搜索标题"
+          style={{ width: 220 }}
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          onSearch={(v) => {
+            const nf = { ...filters, q: v.trim() || undefined };
+            setFilters(nf);
+            void loadFirst(nf);
+          }}
+        />
+        <Select
+          allowClear showSearch optionFilterProp="label"
+          placeholder="责任人" style={{ width: 130 }} value={filters.assignee}
+          onChange={(v) => {
+            const nf = { ...filters, assignee: v };
+            setFilters(nf);
+            void loadFirst(nf);
+          }}
+          options={assigneeOptions}
+        />
+        <Select
+          allowClear placeholder="运行态" style={{ width: 110 }} value={filters.runState}
+          onChange={(v) => setFilters((f) => ({ ...f, runState: v }))}
+          options={RUN_STATE_FILTERS}
+        />
         <Select
           allowClear placeholder="优先级" style={{ width: 110 }} value={filters.priority}
           onChange={(v) => {
@@ -454,6 +634,7 @@ export function RequirementsView() {
         />
         <Input
           allowClear placeholder="团队 slug" style={{ width: 140 }}
+          defaultValue={filters.team}
           onPressEnter={(e) => {
             const f = { ...filters, team: (e.target as HTMLInputElement).value.trim() || undefined };
             setFilters(f);
@@ -469,9 +650,25 @@ export function RequirementsView() {
           <ErrorState title="需求列表加载失败" error={loadError} onRetry={() => void loadFirst(filters)} />
         ) : (
         <>
+          {selected.length > 0 ? (
+            <Space style={{ marginBottom: 8 }}>
+              <span style={{ fontSize: 12, color: 'var(--fn-text-secondary)' }}>已选 {selected.length} 项</span>
+              <Popconfirm
+                title={`强制删除选中的 ${selected.length} 条需求？`}
+                description="将解除全部关联会话后删除；失败行保留选中。"
+                okText="删除"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void doBatchDelete()}
+              >
+                <Button size="small" danger loading={batchDeleting}>批量删除</Button>
+              </Popconfirm>
+              <Button size="small" type="link" onClick={() => setSelected([])}>取消选择</Button>
+            </Space>
+          ) : null}
           <Table
             size="small" rowKey="requirement_id" loading={loading}
-            columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1100 }}
+            columns={columns} dataSource={visibleRows} pagination={false} scroll={{ x: 1100 }}
+            rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys) }}
           />
           {next ? (
             <div style={{ textAlign: 'center', marginTop: 12 }}>
@@ -485,7 +682,11 @@ export function RequirementsView() {
           {BOARD_STATUSES.map((st) => {
             const m = STATUS_META[st];
             const count = board?.counts?.[st] ?? 0;
-            const cards = kanban[st] ?? [];
+            const cards = (kanban[st] ?? []).filter((r) => {
+              if (!filters.runState) return true;
+              if (filters.runState === 'none') return !r.run_state;
+              return r.run_state === filters.runState;
+            });
             return (
               <div key={st} className="kanban-col" data-status={st}>
                 <div className="kanban-col-head">
@@ -610,7 +811,7 @@ export function RequirementsView() {
               </Space.Compact>
             </div>
             <Space>
-              <Button onClick={openEdit}>编辑</Button>
+              <Button onClick={() => openEdit()}>编辑</Button>
               <Button
                 onClick={() => {
                   dispatchForm.setFieldsValue({ chain_slug: detail.chain_slug, input: detail.title });
@@ -621,6 +822,12 @@ export function RequirementsView() {
               </Button>
               {detail.status !== 'done' && detail.status !== 'cancelled' ? (
                 <Button type="primary" onClick={() => void doDeliver(detail.requirement_id)}>交付判定</Button>
+              ) : null}
+              {detail.status !== 'done' && detail.status !== 'cancelled' && detail.status !== 'failed' ? (
+                <Button danger onClick={() => confirmClose(detail)}>关闭需求</Button>
+              ) : null}
+              {detail.status === 'done' ? (
+                <Button onClick={() => void doSetStatus(detail, 'in_progress', '需求已重新打开')}>重新打开</Button>
               ) : null}
               <Popconfirm title="强制删除（解除全部关联后删行）" onConfirm={() => void doDelete(detail.requirement_id)}>
                 <Button danger>删除需求</Button>
