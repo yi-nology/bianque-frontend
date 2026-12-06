@@ -217,6 +217,35 @@ export interface ListAutomationRunsView {
   runs: AutomationRunView[];
 }
 
+// 执行概览（0.12.0 LoopForge automation execution overview 对齐）：近 N 天（默认 7）与
+// 上一同长窗口的执行/成功/失败/跳过计数；daily 为当前窗口逐日点（缺失日补零）。
+export interface AutomationExecOverviewReq {
+  // 1..30，缺省 7
+  days?: number;
+}
+
+export interface AutomationExecDayView {
+  // 本地日期 YYYY-MM-DD
+  date: string;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+}
+
+export interface AutomationExecOverviewView {
+  days: number;
+  // 当前窗口全部拍（含 skipped/pending）
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  // succeeded/(succeeded+failed)，0..1
+  success_rate: number;
+  prev_total: number;
+  prev_success_rate: number;
+  daily: AutomationExecDayView[];
+}
+
 export interface CronPreviewView {
   // 未来至多 5 次触发（RFC3339）
   times: string[];

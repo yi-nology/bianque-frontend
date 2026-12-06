@@ -34,6 +34,10 @@ vi.mock('../../api/automations', () => ({
   createAutomation: vi.fn(),
   updateAutomation: vi.fn(),
   nlDraftAutomation: vi.fn(),
+  automationExecOverview: vi.fn().mockResolvedValue({
+    days: 7, total: 10, succeeded: 8, failed: 1, skipped: 1,
+    success_rate: 0.89, prev_total: 9, prev_success_rate: 0.8, daily: [],
+  }),
 }));
 vi.mock('../../api/credentials', () => ({
   listCredentials: vi.fn().mockResolvedValue({ credentials: [] }),
@@ -94,6 +98,15 @@ describe('AutomationsView 卡片列表（批610）', () => {
     fireEvent.click(screen.getByText('失败 1'));
     expect(screen.getByText('失败规则')).toBeTruthy();
     expect(screen.queryByText('运行中规则')).toBeNull();
+  });
+
+  it('执行概览卡：7 日总量/成功率/失败/跳过 + 上期对比（0.12.0）', async () => {
+    storeState.automations = [auto({ id: 'a1', status: 'active', title: '运行中规则' })];
+    render(<AntApp><AutomationsView /></AntApp>);
+    expect(await screen.findByText('7 日执行')).toBeTruthy();
+    expect(screen.getByText('89%')).toBeTruthy();
+    expect(screen.getByText('上期 80%')).toBeTruthy();
+    expect(screen.getByText('全部拍（含跳过/pending）')).toBeTruthy();
   });
 
   it('调度摘要优先 schedule_rule（每 61 分钟），cron-only 走 describeCron，一次性显时刻', () => {
