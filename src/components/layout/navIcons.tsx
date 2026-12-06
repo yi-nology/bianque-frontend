@@ -58,6 +58,7 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   webhooks: <ApiOutlined />,
   tickets: <ApiOutlined />,
   credentials: <KeyOutlined />,
+  access: <KeyOutlined />, // 0.14.0 个人访问密钥（与凭证同族图标）
   accesslogs: <AuditOutlined />,
   auditlogs: <FileProtectOutlined />,
   users: <SolutionOutlined />,

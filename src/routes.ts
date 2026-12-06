@@ -24,6 +24,7 @@ export const ROUTES = [
   { key: 'memory', label: '记忆档案', group: 'settings', sub: '集成', adminOnly: true , header: true },
   { key: 'extapi', label: '外部接入', group: 'settings', sub: '集成', adminOnly: true , header: true }, // 批次四百五十四：工作流 → 可嵌入小气泡（网关挂件 + REST + SSE）
   { key: 'credentials', label: '凭证', group: 'settings', sub: '管理' , header: true },
+  { key: 'access', label: '访问密钥', group: 'settings', sub: '管理' , header: true }, // 0.14.0 LoopForge access 对齐：个人 PAT（明文仅创建时展示一次）
   { key: 'accesslogs', label: '访问日志', group: 'settings', sub: '管理', adminOnly: true , header: true },
   { key: 'auditlogs', label: '审计日志', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次二百七十一：管理动作哈希链面（批266 端点消费）
   { key: 'users', label: '用户', group: 'settings', sub: '管理', adminOnly: true , header: true }, // 批次二百七十一：全局角色变更+GDPR 导出/删除（批267/268 端点消费）
@@ -114,6 +115,7 @@ export const VIEW_SUBTITLES: Partial<Record<AssetView, string>> = {
   webhooks: '事件源与回调投递',
   tickets: '工单源与同步记录',
   credentials: '凭证引用与密钥轮换',
+  access: '个人访问密钥（外部脚本 Bearer 接入）',
   accesslogs: '访问日志',
   auditlogs: '管理动作哈希链',
   users: '账号与角色',
