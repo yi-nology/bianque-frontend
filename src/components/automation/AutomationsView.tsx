@@ -9,9 +9,9 @@ import {
 import {
   CaretRightOutlined, ClockCircleOutlined, DownOutlined, MoreOutlined, PlusOutlined, ReloadOutlined,
 } from '@ant-design/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as autoApi from '../../api/automations';
-import type { AutomationView } from '../../types/api';
+import type { AutomationExecOverviewView, AutomationView } from '../../types/api';
 import { useWorkflowsStore } from '../../store/workflowsStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import { errMsg } from '../../api/client';
@@ -27,6 +27,7 @@ import { AutomationEditView } from './AutomationEditView';
 import { AutomationRunHistory } from './AutomationRunHistory';
 import { AUTOMATION_TEMPLATES } from './automationTemplates';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { MetricCards } from '../shared/MetricCards';
 import {
   filterAutomations, healthDots, runBulk, sortAutomations,
   type AutomationSort, type HealthDot,
@@ -82,6 +83,22 @@ export function AutomationsView() {
   const loadAll = useWorkflowsStore((s) => s.loadAll);
   const refreshAll = useWorkflowsStore((s) => s.refreshAll);
   const openSession = useAssetNav((s) => s.openSession);
+  // 执行概览（0.12.0 LoopForge execution overview）：近 7 天拍级计数 + 上期成功率。
+  const [exec, setExec] = useState<AutomationExecOverviewView | null>(null);
+  const loadExec = useCallback(async () => {
+    try {
+      setExec(await autoApi.automationExecOverview(7));
+    } catch {
+      setExec(null); // 概览失败静默：规则列表主面不受影响
+    }
+  }, []);
+  useEffect(() => {
+    void loadExec();
+  }, [loadExec]);
+  const refreshAllAndExec = () => {
+    void refreshAll();
+    void loadExec();
+  };
 
   useEffect(() => {
     if (!loaded) void loadAll();
@@ -232,6 +249,21 @@ export function AutomationsView() {
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        {exec && (
+          <MetricCards
+            items={[
+              { key: 'total', label: `${exec.days} 日执行`, value: exec.total, tone: 'neutral', hint: '全部拍（含跳过/pending）' },
+              {
+                key: 'rate', label: '成功率',
+                value: `${Math.round(exec.success_rate * 100)}%`,
+                tone: exec.success_rate >= 0.9 ? 'ok' : exec.success_rate >= 0.7 ? 'warn' : 'bad',
+                hint: `上期 ${Math.round(exec.prev_success_rate * 100)}%`,
+              },
+              { key: 'failed', label: '失败', value: exec.failed, tone: exec.failed > 0 ? 'bad' : 'neutral', hint: 'failed / needs_review / 入队失败' },
+              { key: 'skipped', label: '跳过', value: exec.skipped, tone: 'neutral', hint: '重叠跳过（正常去重）' },
+            ]}
+          />
+        )}
         {/* 教育文案收敛为一行次级文字（批616）：治理承诺保留，不再占一整个 Alert 框 */}
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           到点自动创建会话（报障/巡检/查询/工作流）；编排、风险守门与审批链与手动发起完全一致——高危变更仍需人工批准。调度按服务器本地时区。
@@ -253,7 +285,7 @@ export function AutomationsView() {
           >
             <Button icon={<DownOutlined />}>从模板新建</Button>
           </Dropdown>
-          <Button icon={<ReloadOutlined />} onClick={() => void refreshAll()}>
+          <Button icon={<ReloadOutlined />} onClick={refreshAllAndExec}>
             刷新
           </Button>
           <Input

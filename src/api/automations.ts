@@ -1,6 +1,7 @@
 // 自动化端点（spec 2026-09-11-automation）：规则 CRUD/启停/立即执行/运行历史/cron 预览。
 // 类型单源：IDL 生成件（types/api，idl/automation.thrift）——本模块只 re-export + 请求体锚 IDL Req。
 import type {
+  AutomationExecOverviewView,
   AutomationIDReq,
   AutomationNlDraftReq,
   AutomationNlDraftView,
@@ -17,6 +18,7 @@ import type {
 import { BASE, get, post } from './client';
 
 export type {
+  AutomationExecOverviewView,
   AutomationIDReq,
   AutomationNlDraftView,
   AutomationRunView,
@@ -33,6 +35,11 @@ export type {
 
 export function listAutomations(): Promise<ListAutomationsView> {
   return get(`${BASE}/automations`);
+}
+
+// 执行概览（0.12.0）：近 N 天拍级计数 + 上一窗口成功率（可见规则集口径）。
+export function automationExecOverview(days = 7): Promise<AutomationExecOverviewView> {
+  return get(`${BASE}/automations/exec-overview?days=${days}`);
 }
 
 export function createAutomation(spec: AutomationSpecReq): Promise<CreateAutomationView> {
