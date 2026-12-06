@@ -147,6 +147,7 @@ describe('KnowledgeView', () => {
     await waitFor(() => expect(screen.getByText('OOM 排查手册')).toBeTruthy());
     expect(screen.getByText('飞轮案例')).toBeTruthy();
     expect(screen.queryByText('新建')).toBeNull(); // 匿名不显写面（后端 requireAdmin 同源）
+    expect(screen.queryByText('编辑')).toBeNull(); // 编辑同属写面
   });
 
   it('文档管理表：admin 显新建写面+详情抽屉拉切块预览', async () => {
