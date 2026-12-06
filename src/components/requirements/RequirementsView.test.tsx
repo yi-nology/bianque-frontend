@@ -273,6 +273,15 @@ describe('RequirementsView 搜索/批量操作（0.8.0）', () => {
     fireEvent.click(within(pop).getByRole('button', { name: /^删\s*除$/ }));
     await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(7, true));
   });
+
+  it('关联会话列：列表行 session_ids 批量回填（行内直达入口）', async () => {
+    mockList.mockResolvedValue({
+      items: [row({ requirement_id: 7, session_ids: ['sess-x', 'sess-y'] })],
+      next_cursor: '',
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByText('2 个')).toBeTruthy());
+  });
 });
 
 describe('RequirementsView 编辑台账（frontend #7）', () => {

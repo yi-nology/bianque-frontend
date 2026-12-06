@@ -544,6 +544,19 @@ export function RequirementsView() {
       render: (v?: string) =>
         v === 'delivered' ? <Tag color="success">已交付</Tag> : v === 'reopened' ? <Tag color="warning">复发</Tag> : <span style={{ color: 'var(--fn-text-tertiary)' }}>—</span>,
     },
+    {
+      // 关联会话（0.9.0：列表/看板批量回填 session_ids）——行内直达最早关联会话。
+      title: '会话', width: 86,
+      render: (_, r) => {
+        const ids = r.session_ids ?? [];
+        if (ids.length === 0) return <span style={{ color: 'var(--fn-text-tertiary)' }}>—</span>;
+        return (
+          <Tooltip title={ids.join(' / ')}>
+            <a onClick={() => openSession(ids[0])}>{ids.length} 个</a>
+          </Tooltip>
+        );
+      },
+    },
     { title: '来源', dataIndex: 'source_type', width: 86, render: (v: string) => SOURCE_LABEL[v] ?? v },
     { title: '更新时间', dataIndex: 'updated_at', width: 170, render: (v: string) => fmtDateTime(v) },
     {
@@ -667,7 +680,7 @@ export function RequirementsView() {
           ) : null}
           <Table
             size="small" rowKey="requirement_id" loading={loading}
-            columns={columns} dataSource={visibleRows} pagination={false} scroll={{ x: 1100 }}
+            columns={columns} dataSource={visibleRows} pagination={false} scroll={{ x: 1180 }}
             rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys) }}
           />
           {next ? (
