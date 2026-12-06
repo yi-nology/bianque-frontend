@@ -7,7 +7,7 @@ import { App as AntApp, Button, Card, Segmented, Space, Table, Tag, Typography }
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useState } from 'react';
 import { errMsg } from '../../api/client';
-import { getEfficiencyReport } from '../../api/usage';
+import { getEfficiencyReport, getEfficiencySVG } from '../../api/usage';
 import type { EfficiencyBucketView, EfficiencyReportView, ModeCountView } from '../../types/api';
 import { EmptyState, ErrorState, LoadingState } from '../shared/StateViews';
 import { efficiencySVG } from '../../utils/efficiencySvg';
@@ -44,10 +44,17 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
 
   if (!isAdmin) return null;
 
-  const doExport = () => {
+  const doExport = async () => {
     if (!rep) return;
     try {
-      const blob = new Blob([efficiencySVG(rep)], { type: 'image/svg+xml;charset=utf-8' });
+      // 优先服务端 SSR（与 JSON 报表同口径）；端点不可用时回落浏览器端渲染。
+      let svg: string;
+      try {
+        svg = await getEfficiencySVG(days, unit);
+      } catch {
+        svg = efficiencySVG(rep);
+      }
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -112,7 +119,7 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
           <Space size={8}>
             <Segmented size="small" value={days} onChange={(v) => setDays(Number(v))} options={[7, 30, 90].map((d) => ({ value: d, label: `${d}天` }))} />
             <Segmented size="small" value={unit} onChange={(v) => setUnit(v as 'day' | 'week' | 'month')} options={[...UNIT_OPTIONS]} />
-            <Button size="small" onClick={doExport} disabled={!rep}>导出 SVG</Button>
+            <Button size="small" onClick={() => void doExport()} disabled={!rep}>导出 SVG</Button>
           </Space>
         }
       >

@@ -96,6 +96,10 @@ export interface GraphEdgeVM {
   from: string;
   to: string;
   port?: string; // 缺省=out；condition 节点出边必须命中某个 case id
+  // 边级条件（#27）：与 condition case 同一判定域；命中才激活该边。
+  when?: GraphWhenVM;
+  // 兜底边：同端口所有条件边未命中时才激活；与 when 互斥。
+  default?: boolean;
 }
 
 // 图模型版本闸（与 Go agents.GraphVersion 同值）：顶层 version ≥ 3 走图模型。

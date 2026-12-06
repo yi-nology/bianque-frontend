@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App as AntApp } from 'antd';
 
 vi.mock('../../api/usage', () => ({
+  getEfficiencySVG: vi.fn(async () => '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
   getEfficiencyReport: vi.fn(async () => ({
     days: 30,
     bucket_unit: 'day',

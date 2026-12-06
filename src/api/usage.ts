@@ -9,7 +9,7 @@ import type {
   UpdateModelPoliciesView,
   UsageReportView,
 } from '../types/api';
-import { BASE, get, post } from './client';
+import { BASE, get, getText, post } from './client';
 
 export type {
   GetModelPoliciesView,
@@ -36,6 +36,11 @@ export function updateModelPolicies(policies: ModelPolicySetView): Promise<Updat
 // 效能报表（M5-B1）：成功率/运行数/人工决策/Token 按日·周·月分桶（admin 平台面）。
 export function getEfficiencyReport(days = 30, bucket: 'day' | 'week' | 'month' = 'day'): Promise<EfficiencyReportView> {
   return get(`${BASE}/overview/efficiency?days=${days}&bucket=${bucket}`);
+}
+
+// 服务端 SVG 导出（#21）：自包含图，无浏览器端渲染依赖（邮件/工单/离线归档同源）。
+export function getEfficiencySVG(days = 30, bucket: 'day' | 'week' | 'month' = 'day'): Promise<string> {
+  return getText(`${BASE}/overview/efficiency.svg?days=${days}&bucket=${bucket}`);
 }
 
 export function getUsageReport(days: number, teamSlug = ''): Promise<UsageReportView> {
