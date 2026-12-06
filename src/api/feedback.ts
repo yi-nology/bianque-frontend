@@ -37,8 +37,13 @@ export function listFeedback(limit = 50, status = ''): Promise<ListFeedbackView>
 // 反馈治理（0.11.0）：status/assignee/note 全量替换（空串=清空）。
 export function triageFeedback(
   id: number,
-  input: { status: string; assignee?: string; note?: string },
+  input: { status: string; assignee?: string; note?: string; snooze_hours?: number },
 ): Promise<FeedbackItemView> {
-  const body = { status: input.status, assignee: input.assignee ?? '', note: input.note ?? '' } satisfies Partial<TriageFeedbackReq>;
+  const body = {
+    status: input.status,
+    assignee: input.assignee ?? '',
+    note: input.note ?? '',
+    snooze_hours: input.snooze_hours ?? 0,
+  } satisfies Partial<TriageFeedbackReq>;
   return post(`${BASE}/feedback/${id}/triage`, body);
 }

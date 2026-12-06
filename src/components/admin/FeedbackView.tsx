@@ -18,14 +18,26 @@ const kindText = (k: string): string => (k === 'helpful' ? '有帮助' : k === '
 const kindColor = (k: string): string => (k === 'issue' ? 'orange' : k === 'helpful' ? 'green' : 'default');
 
 // 治理态词表（后端闭集 open|resolved|dismissed；存量空串归一 open）。
+// snoozed 为**派生展示态**（status=open 且 snooze_until 在未来），不作为存储值提交。
 const STATUS_META: Record<string, { label: string; color: string }> = {
   open: { label: '待处理', color: 'orange' },
+  snoozed: { label: '稍后处理', color: 'gold' },
   resolved: { label: '已处理', color: 'green' },
   dismissed: { label: '已忽略', color: 'default' },
 };
-const normalizeStatus = (s?: string): string => (s && STATUS_META[s] ? s : 'open');
+const STORED_STATUSES = ['open', 'resolved', 'dismissed'] as const;
+const normalizeStatus = (s?: string): string => (s && STORED_STATUSES.includes(s as never) ? s : 'open');
+const isSnoozed = (r: FeedbackItemView): boolean =>
+  normalizeStatus(r.status) === 'open' && !!r.snooze_until && Date.parse(r.snooze_until) > Date.now();
+const viewStatus = (r: FeedbackItemView): string => (isSnoozed(r) ? 'snoozed' : normalizeStatus(r.status));
+// 稍后截止 → 表单档位（1h/1d/7d）；取最近可用档，避免精度噪音。
+const snoozeHoursOf = (r: FeedbackItemView): number => {
+  if (!isSnoozed(r)) return 0;
+  const hours = Math.ceil((Date.parse(r.snooze_until) - Date.now()) / 3_600_000);
+  return hours > 72 ? 168 : hours > 12 ? 24 : 1;
+};
 
-type TriageForm = { status: string; assignee?: string; note?: string };
+type TriageForm = { status: string; assignee?: string; note?: string; snooze_hours?: number };
 
 export function FeedbackView() {
   const { message } = AntApp.useApp();
@@ -58,6 +70,7 @@ export function FeedbackView() {
       status: normalizeStatus(r.status),
       assignee: r.assignee ?? '',
       note: r.triage_note ?? '',
+      snooze_hours: snoozeHoursOf(r),
     });
   };
 
@@ -70,6 +83,7 @@ export function FeedbackView() {
         status: v.status,
         assignee: v.assignee?.trim() ?? '',
         note: v.note?.trim() ?? '',
+        snooze_hours: v.status === 'open' ? (v.snooze_hours ?? 0) : 0,
       });
       setTarget(null);
       message.success('已更新反馈处理状态');
@@ -94,10 +108,11 @@ export function FeedbackView() {
     {
       title: '状态',
       dataIndex: 'status',
-      width: 100,
-      render: (v: string) => {
-        const meta = STATUS_META[normalizeStatus(v)];
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+      width: 110,
+      render: (_: string, r: FeedbackItemView) => {
+        const meta = STATUS_META[viewStatus(r)];
+        const tag = <Tag color={meta.color}>{meta.label}</Tag>;
+        return isSnoozed(r) ? <Tooltip title={`稍后至 ${fmtDateTime(r.snooze_until)}`}>{tag}</Tooltip> : tag;
       },
     },
     { title: '备注', dataIndex: 'comment', width: 240, ellipsis: true },
@@ -151,7 +166,7 @@ export function FeedbackView() {
       width: 90,
       render: (_, r) => (
         <Button size="small" type="link" onClick={() => openTriage(r)}>
-          {normalizeStatus(r.status) === 'open' ? '处理' : '更新'}
+          {viewStatus(r) === 'open' || viewStatus(r) === 'snoozed' ? '处理' : '更新'}
         </Button>
       ),
     },
@@ -192,7 +207,23 @@ export function FeedbackView() {
       >
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item name="status" label="状态" rules={[{ required: true, message: '请选择状态' }]}>
-            <Select options={Object.entries(STATUS_META).map(([k, m]) => ({ value: k, label: m.label }))} />
+            <Select options={STORED_STATUSES.map((k) => ({ value: k, label: STATUS_META[k].label }))} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(a, b) => a.status !== b.status}>
+            {({ getFieldValue }) =>
+              getFieldValue('status') === 'open' ? (
+                <Form.Item name="snooze_hours" label="稍后处理" extra="稍后期间不计入待处理列表；到点自动回到待处理">
+                  <Select
+                    options={[
+                      { value: 0, label: '不稍后' },
+                      { value: 1, label: '1 小时' },
+                      { value: 24, label: '1 天' },
+                      { value: 168, label: '7 天' },
+                    ]}
+                  />
+                </Form.Item>
+              ) : null
+            }
           </Form.Item>
           <Form.Item name="assignee" label="处理人" extra="留空=未指派">
             <Input placeholder="用户名" maxLength={64} />
