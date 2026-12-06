@@ -32,6 +32,7 @@ vi.mock('../../api/rsi', () => ({
     target_kind: 'expert', target_ref: 'specialists/io-analysis', state: 'drafting',
     draft_ref: 'expert@v2-draft', trial_scope: 'team:ops',
     created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-03T02:00:00Z', created_by: 'admin',
+    version_state: 'drifted',
   })),
 }));
 
@@ -105,7 +106,7 @@ describe('RSIView（M5-C2）', () => {
     vi.mocked(listRSITasks).mockResolvedValueOnce({
       items: [{
         id: 7, title: '观察中的改进', problem: '', target_kind: 'skill', target_ref: 'skills/x',
-        state: 'observing', created_at: '', updated_at: '',
+        state: 'observing', created_at: '', updated_at: '', version_state: 'unknown',
       }],
     });
     renderPage();
@@ -133,6 +134,7 @@ describe('RSIView（M5-C2）', () => {
     expect(screen.getByText('admin')).toBeTruthy();
     expect(screen.getByText('状态时间线（1）')).toBeTruthy();
     expect(screen.getByText('进入起草')).toBeTruthy();
+    expect(screen.getByText('已漂移')).toBeTruthy();
   });
 
   it('客户端筛选：关键词/状态/待我决策计数与清除（LoopForge evolution 过滤语言）', async () => {

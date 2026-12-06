@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createAccessToken, listAccessTokens, revokeAccessToken, type AccessTokenView } from '../../api/access';
 import { errMsg } from '../../api/client';
 import { fmtDateTime } from '../../utils/datetime';
+import { copyText } from '../../utils/clipboard';
 
 const EXPIRES_OPTIONS = [
   { value: 7, label: '7 天' },
@@ -86,8 +87,10 @@ export function AccessKeysView() {
   };
 
   const copy = async (text: string) => {
+    // 非 secure context（局域网 http 部署）下 navigator.clipboard 不存在 ⇒ 共用
+    // clipboard 单源（copy 事件拦截 + 失败显形，批678 实弹口径）。
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       message.success('已复制');
     } catch {
       message.warning('复制失败，请手动选择文本');

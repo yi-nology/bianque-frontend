@@ -24,6 +24,9 @@ export interface RSITaskView {
   created_by?: string;
   created_at: string;
   updated_at: string;
+  // 版本核对三态（#21）：match=当前链内容与发布时一致；drifted=已漂移；
+  // unknown=非链目标/未发布/查不到（不冒充一致）。
+  version_state: string;
 }
 
 export interface RSIList {

@@ -563,6 +563,17 @@ export function RunDetailDrawer({
       extra={
         sid ? (
           <Space size={6}>
+            <Button
+              size="small"
+              onClick={() => {
+                // 可分享运行深链（#/runs/<session_id>；App 深链直接落到会话时间线）。
+                void copyText(`${window.location.origin}${window.location.pathname}#/runs/${sid}`)
+                  .then(() => message.success('运行链接已复制'))
+                  .catch(() => message.warning('复制失败，请手动复制地址栏'));
+              }}
+            >
+              链接
+            </Button>
             {slug ? (
               <Button size="small" onClick={() => setTopoOpen(true)}>
                 拓扑

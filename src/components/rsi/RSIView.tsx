@@ -27,6 +27,13 @@ const STATE_META: Record<string, { label: string; color: string }> = {
 // 目标类型词表（expert|skill|chain）。
 const KIND_META: Record<string, string> = { expert: '专家', skill: '技能', chain: '工作流' };
 
+// 版本核对三态（#21）：unknown=当前资产无法计算哈希（不冒充一致）。
+const VERSION_STATE_META: Record<string, { label: string; color: string }> = {
+  match: { label: '一致', color: 'green' },
+  drifted: { label: '已漂移', color: 'red' },
+  unknown: { label: '无法核对', color: 'default' },
+};
+
 // 下一态候选（仅辅助入口；合法性以上游闭集为准）。观察期通过收口回 published。
 export const RSI_TRANSITIONS: Record<string, string[]> = {
   proposed: ['drafting', 'cancelled'],
@@ -374,6 +381,25 @@ export function RSIView() {
                   children: detail.live_hash
                     ? <Typography.Text className="mono" copyable={{ text: detail.live_hash }}>{detail.live_hash}</Typography.Text>
                     : '—',
+                },
+                {
+                  key: 'version_state',
+                  label: '版本核对',
+                  children: (() => {
+                    const m = VERSION_STATE_META[detail.version_state] ?? VERSION_STATE_META.unknown;
+                    return (
+                      <Space size={6}>
+                        <Tag color={m.color}>{m.label}</Tag>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {detail.version_state === 'drifted'
+                            ? '当前目标内容与发布时哈希不一致（可能有人绕过 RSI 直接改动）'
+                            : detail.version_state === 'match'
+                              ? '当前目标内容与发布时一致'
+                              : '仅链目标可按内容哈希核对；专家/技能或目标缺失时无法核对'}
+                        </Typography.Text>
+                      </Space>
+                    );
+                  })(),
                 },
                 { key: 'rollback', label: '回滚原因', children: detail.rollback_reason || '—' },
                 { key: 'creator', label: '创建人', children: detail.created_by || '—' },
