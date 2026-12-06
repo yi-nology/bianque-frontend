@@ -2346,6 +2346,15 @@ body.sider-resizing .ant-layout-sider {
   .history-run-dot { animation: none; }
 }
 
+/* 会话行失败/超时叹号（LoopForge §会话行回复状态）：手动取消不加标记，只有
+   异常终态提示需要回看；与状态标签同色系，不与运行脉冲点叠加（状态互斥）。 */
+.history-fail-dot {
+  color: var(--fn-color-error, #ff4d4f);
+  font-size: 12px;
+  flex: none;
+  margin-right: 6px;
+}
+
 /* 时间线视图切换条：sticky 悬浮底——内容从条下穿过时不再透字交错。
    不用 backdrop-filter：实测（2026-09-26 实弹）内容滚入条下时合成出整块白底
    （气泡被渲染成白色），暗色台上极扎眼；改为提高渐变不透明度达成同等的遮蔽读性 */
@@ -5470,6 +5479,17 @@ ol.run-node-report-text {
   padding: 5px 0;
   min-width: 0;
 }
+/* 暂停横幅（LoopForge 「已暂停自动发送」）：贴在托盘顶部，与行同轴弱化呈现 */
+.bq-queue-paused {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+  border-bottom: 1px dashed var(--fn-border-secondary);
+  color: var(--fn-color-warning-text, var(--text-secondary));
+  font-size: 12.5px;
+}
+.bq-queue-paused-text { flex: 1; }
 .bq-queue-row + .bq-queue-row {
   border-top: 1px dashed var(--fn-border-secondary);
 }

@@ -96,6 +96,18 @@ describe('SessionHistory 侧栏会话历史', () => {
     expect(document.querySelectorAll('.history-run-dot').length).toBe(1);
   });
 
+  it('失败/超时行挂叹号；手动取消不挂（LoopForge 会话行回复状态）', () => {
+    const failedRow = fixture({ session_id: 's-fail', case_id: 'c-fail', title: '失败会话', status: 'failed', updated_at: new Date().toISOString() });
+    const timeoutRow = fixture({ session_id: 's-to', case_id: 'c-to', title: '超时会话', status: 'timed_out', updated_at: new Date().toISOString() });
+    const cancelledRow = fixture({ session_id: 's-cancel', case_id: 'c-cancel', title: '取消会话', status: 'cancelled', updated_at: new Date().toISOString() });
+    seedStore([failedRow, timeoutRow, cancelledRow]);
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    expect(document.querySelectorAll('.history-fail-dot').length).toBe(2);
+    expect(screen.getAllByLabelText('失败').length).toBe(2);
+    // 手动取消是用户动作，不加异常标记
+    expect(screen.queryByText('取消会话')?.closest('.history-item')?.querySelector('.history-fail-dot')).toBeNull();
+  });
+
   it('分组可折叠：点组头收起本组行，计数保留在 aria 标签', () => {
     seedStore([todayRow, yesterdayRow]);
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);

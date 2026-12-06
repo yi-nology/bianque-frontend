@@ -9,21 +9,28 @@ import { ApiError } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
 import * as sessionsApi from '../../api/sessions';
 import { QueueCard } from './QueueCard';
-import type { QueueItemView } from '../../types/api';
+import type { QueueItemView, SessionView } from '../../types/api';
 
 vi.mock('../../api/sessions', () => ({
   listSessionQueue: vi.fn(),
   deleteQueueItem: vi.fn(),
   promoteQueueItem: vi.fn(),
   updateQueueItem: vi.fn(),
+  resumeSession: vi.fn(),
 }));
 
 const q1: QueueItemView = { input_id: 101, text: '检查 nginx 容器为何反复重启并给出修复建议', takeover: false, created_at: '2026-01-01T00:00:00Z' };
 const q2: QueueItemView = { input_id: 102, text: '第二条排队消息', takeover: false, created_at: '2026-01-01T00:01:00Z' };
 
-function mount(items: QueueItemView[] = [q1, q2]): void {
+function mount(items: QueueItemView[] = [q1, q2], status = 'running'): void {
   // selectedId 与真实消费面对齐：loadQueue/promoteQueue 的切会话守卫以它为判据
-  useSessionStore.setState({ selectedId: 's1', queueItems: items, queueLoading: false, queueError: false });
+  useSessionStore.setState({
+    selectedId: 's1',
+    session: { session_id: 's1', status } as unknown as SessionView,
+    queueItems: items,
+    queueLoading: false,
+    queueError: false,
+  });
   render(
     <AntApp>
       <QueueCard sessionID="s1" />
@@ -52,6 +59,25 @@ describe('QueueCard', () => {
     expect(screen.getByText('第二条排队消息')).toBeTruthy();
     expect(screen.queryByText(/本轮结束后自动依次执行/)).toBeNull();
     expect(document.querySelectorAll('.bq-queue-row').length).toBe(2);
+  });
+
+  it('暂停态：顶部「已暂停自动发送」横幅，引导置灰，继续发送调 resume', async () => {
+    mount([q1], 'paused');
+    expect(screen.getByTestId('queue-paused')).toBeTruthy();
+    expect(screen.getByText('已暂停自动发送')).toBeTruthy();
+    const promote = screen.getByText('引导').closest('button');
+    expect(promote?.disabled).toBe(true);
+    // 编辑/删除不受暂停影响（后端只校验条目 admitted）
+    expect(screen.getByText('编辑').closest('button')?.disabled).toBe(false);
+    vi.mocked(sessionsApi.resumeSession).mockResolvedValue({ session_id: 's1', status: 'running' });
+    fireEvent.click(screen.getByText('继续发送'));
+    await waitFor(() => expect(sessionsApi.resumeSession).toHaveBeenCalledWith('s1'));
+  });
+
+  it('运行态不渲染暂停横幅', () => {
+    mount([q1], 'running');
+    expect(screen.queryByTestId('queue-paused')).toBeNull();
+    expect(screen.getByText('引导').closest('button')?.disabled).toBe(false);
   });
 
   it('提前执行：promote 调用后回刷排队面', async () => {
