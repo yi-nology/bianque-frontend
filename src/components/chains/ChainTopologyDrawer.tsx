@@ -164,17 +164,20 @@ function NodeDetail({ spec, path, slug, sessionId }: { spec: ChainSpecVM; path: 
   );
 }
 
-export function ChainTopologyDrawer({ open, slug, sessionId, onClose }: {
+export function ChainTopologyDrawer({ open, slug, sessionId, onClose, events: eventsProp }: {
   open: boolean;
   slug: string;
   sessionId: string;
   onClose: () => void;
+  // 事件源覆盖（运行详情抽屉自带事件窗口时直传；缺省=sessionStore 账本）。
+  events?: WireEvent[];
 }) {
   const { message } = AntApp.useApp();
   const [spec, setSpec] = useState<ChainSpecVM | null>(null);
   const [missing, setMissing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const events = useSessionStore((s) => s.events);
+  const storeEvents = useSessionStore((s) => s.events);
+  const events = eventsProp ?? storeEvents;
   const expertNames = useExpertOptions().bySlug;
 
   const states = useMemo(() => graphRunStates(events), [events]);

@@ -22,6 +22,11 @@ vi.mock('../../api/rsi', () => ({
   })),
   createRSITask: vi.fn(async () => ({ id: 3 })),
   advanceRSITask: vi.fn(async () => ({ id: 1, state: 'verifying' })),
+  listRSITransitions: vi.fn(async () => ({
+    items: [
+      { id: 1, from_state: 'proposed', to_state: 'drafting', actor: 'admin', note: '进入起草', created_at: '2026-12-02T00:00:00Z' },
+    ],
+  })),
   getRSITask: vi.fn(async (id: number) => ({
     id, title: '提升 io-analysis 根因命中率', problem: '三例磁盘故障归因偏差',
     target_kind: 'expert', target_ref: 'specialists/io-analysis', state: 'drafting',
@@ -126,6 +131,8 @@ describe('RSIView（M5-C2）', () => {
     expect(screen.getByText('expert@v2-draft')).toBeTruthy();
     expect(screen.getByText('team:ops')).toBeTruthy();
     expect(screen.getByText('admin')).toBeTruthy();
+    expect(screen.getByText('状态时间线（1）')).toBeTruthy();
+    expect(screen.getByText('进入起草')).toBeTruthy();
   });
 
   it('客户端筛选：关键词/状态/待我决策计数与清除（LoopForge evolution 过滤语言）', async () => {

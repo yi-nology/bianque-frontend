@@ -8,13 +8,15 @@ import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
 import { errMsg } from '../../api/client';
-import { getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, rerunSessionNode, resumeSession } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
 import { copyText } from '../../utils/clipboard';
 import { normalizeCharts } from '../../utils/charts';
+import { chainSlugOf } from '../../utils/chainRuntime';
 import { costLabel } from '../../utils/usage';
 import { ChartBlock } from '../charts/ChartBlock';
+import { ChainTopologyDrawer } from '../chains/ChainTopologyDrawer';
 import { StatusBadge } from '../shared/StatusBadge';
 import type { SessionDetailView, SessionNodeView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
@@ -43,12 +45,38 @@ interface RunNode {
   ref?: string;
   hasArtifact?: boolean;
   firstAt?: string; // 节点首条 chain_node 事件时间（耗时起算）
+  // 节点级重试（#6 对标 LoopForge attempt）：来自 chain_node_retried 事件。
+  retryCount?: number; // 已发生重试次数（attempt-1 的累计）
+  maxAttempts?: number; // 最近一次重试声明的上限
+  lastError?: string; // 最近一次失败/重试的错误文本（有则显示）
+  reworkCount?: number; // 人工退回重跑次数（approval_rework_requested 事件）
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'needs_review']);
 
 // 从事件流抽节点快照：同一 node_id/path 以最后一条为准（事件按 id 升序）。
+// 重试事件先扫一遍：节点表/检查器要显示「重试 N 次 / 上限 M」与最近错误。
 function collectNodes(events: WireEvent[]): RunNode[] {
+  const retries = new Map<string, { count: number; maxAttempts: number; lastError?: string }>();
+  const reworks = new Map<string, number>();
+  for (const e of events) {
+    if (e.type === 'approval_rework_requested') {
+      const p = (e.payload ?? {}) as Record<string, unknown>;
+      const id = String(p.target_node ?? '');
+      if (id) reworks.set(id, (reworks.get(id) ?? 0) + 1);
+      continue;
+    }
+    if (e.type !== 'chain_node_retried') continue;
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    const id = String(p.node_id ?? '');
+    if (!id) continue;
+    const cur = retries.get(id) ?? { count: 0, maxAttempts: 0 };
+    cur.count += 1;
+    const max = Number(p.max_attempts ?? 0);
+    if (Number.isFinite(max) && max > cur.maxAttempts) cur.maxAttempts = max;
+    if (typeof p.error === 'string' && p.error.trim()) cur.lastError = p.error.trim();
+    retries.set(id, cur);
+  }
   const order: string[] = [];
   const byID = new Map<string, RunNode>();
   for (const e of events) {
@@ -58,6 +86,8 @@ function collectNodes(events: WireEvent[]): RunNode[] {
     if (!id) continue;
     if (!byID.has(id)) order.push(id);
     const { node_id: _n, path: _p, chain: _c, node_type: _t, status: _s, ...rest } = p;
+    const retry = retries.get(id);
+    const failedText = typeof rest.error === 'string' ? rest.error.trim() : '';
     byID.set(id, {
       id,
       type: String(p.node_type ?? ''),
@@ -65,6 +95,10 @@ function collectNodes(events: WireEvent[]): RunNode[] {
       at: e.occurred_at,
       firstAt: byID.get(id)?.firstAt ?? e.occurred_at,
       extra: rest,
+      retryCount: retry?.count,
+      maxAttempts: retry?.maxAttempts,
+      lastError: retry?.lastError || failedText || undefined,
+      reworkCount: reworks.get(id),
     });
   }
   return order.map((id) => byID.get(id) as RunNode);
@@ -215,8 +249,13 @@ export function RunDetailDrawer({
   const [nodeEventPage, setNodeEventPage] = useState<WireEvent[] | null>(null);
   const [nodeEventLoading, setNodeEventLoading] = useState(false);
   const [nodeEventErr, setNodeEventErr] = useState('');
+  // 运行操作（#6/#28）：拓扑直达（复用历史事件窗口）+ 暂停/继续/取消。
+  const [topoOpen, setTopoOpen] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const sid = run?.session_id ?? '';
+  const slug = chainSlugOf({ entry: detail?.session?.entry, pinned_expert: detail?.session?.pinned_expert });
   const load = useCallback(async () => {
     if (!sid) return;
     setLoading(true);
@@ -319,6 +358,41 @@ export function RunDetailDrawer({
     }
   };
 
+  // 暂停/继续（协作式：波次边界让行；仅 entry=chain 可暂停）。暂停期间可打开会话
+  // 补充上下文（输入入队，恢复后消费）。
+  const togglePause = async () => {
+    if (!sid) return;
+    setPausing(true);
+    try {
+      if (status === 'paused') {
+        await resumeSession(sid);
+        message.success('已继续运行');
+      } else {
+        await pauseSession(sid);
+        message.success('已请求暂停：当前波次节点跑完后不再调度下一波');
+      }
+      await load();
+    } catch (e) {
+      message.error(errMsg(e, status === 'paused' ? '继续失败' : '暂停失败（仅运行中的工作流可暂停）'));
+    } finally {
+      setPausing(false);
+    }
+  };
+
+  const doCancel = async () => {
+    if (!sid) return;
+    setCancelling(true);
+    try {
+      await cancelSession(sid);
+      message.success('已取消运行');
+      await load();
+    } catch (e) {
+      message.error(errMsg(e, '取消失败'));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const inspectNode = async (r: RunNode) => {
     setInspect(r);
     setArtifact(null);
@@ -404,6 +478,38 @@ export function RunDetailDrawer({
       ),
     },
     {
+      title: '重试',
+      width: 80,
+      render: (_, r) =>
+        r.retryCount ? (
+          <Tooltip
+            title={`已重试 ${r.retryCount} 次${r.maxAttempts ? `（上限 ${r.maxAttempts} 次）` : ''}${
+              r.lastError ? `\n最近错误：${r.lastError}` : ''
+            }`}
+          >
+            <Tag color="gold" style={{ margin: 0 }}>
+              {r.retryCount} 次
+            </Tag>
+          </Tooltip>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+    {
+      title: '退回',
+      width: 80,
+      render: (_, r) =>
+        r.reworkCount ? (
+          <Tooltip title={`人工退回重跑 ${r.reworkCount} 次（从该节点重开，复用上游产物）`}>
+            <Tag color="orange" style={{ margin: 0 }}>
+              {r.reworkCount} 次
+            </Tag>
+          </Tooltip>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+    {
       title: '附加',
       render: (_, r) => {
         const t = extraText(r.extra);
@@ -457,6 +563,30 @@ export function RunDetailDrawer({
       extra={
         sid ? (
           <Space size={6}>
+            {slug ? (
+              <Button size="small" onClick={() => setTopoOpen(true)}>
+                拓扑
+              </Button>
+            ) : null}
+            {detail?.session?.entry === 'chain' && (status === 'running' || status === 'paused') ? (
+              <Button size="small" loading={pausing} onClick={() => void togglePause()}>
+                {status === 'paused' ? '继续' : '暂停'}
+              </Button>
+            ) : null}
+            {!terminal ? (
+              <Popconfirm
+                title="取消本次运行？"
+                description="取消是终态：保留已完成节点产物，但不再继续后续节点。"
+                okText="取消运行"
+                okButtonProps={{ danger: true }}
+                cancelText="返回"
+                onConfirm={() => void doCancel()}
+              >
+                <Button size="small" danger loading={cancelling}>
+                  取消
+                </Button>
+              </Popconfirm>
+            ) : null}
             <Button size="small" onClick={() => void load()} loading={loading}>
               刷新
             </Button>
@@ -499,6 +629,15 @@ export function RunDetailDrawer({
                       {latestActivity.text}
                     </span>
                   </div>
+                ) : null}
+                {meta.status === 'paused' ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="运行已暂停"
+                    description="当前波次节点跑完后不再调度下一波；可打开会话补充上下文（入队，恢复后消费），点右上「继续」恢复。"
+                    style={{ marginBottom: 12 }}
+                  />
                 ) : null}
                 <Descriptions
                   size="small"
@@ -620,6 +759,23 @@ export function RunDetailDrawer({
                 { key: 'id', label: '节点', children: inspect.id, span: 2 },
                 { key: 'type', label: '类型', children: inspect.type || '—' },
                 { key: 'status', label: '状态', children: <StatusBadge kind="node" status={inspect.status} /> },
+                {
+                  key: 'retry',
+                  label: '重试',
+                  children: inspect.retryCount
+                    ? `${inspect.retryCount} 次${inspect.maxAttempts ? `（上限 ${inspect.maxAttempts}）` : ''}`
+                    : '—',
+                },
+                ...(inspect.lastError
+                  ? [{
+                      key: 'err', label: '最近错误', span: 2,
+                      children: (
+                        <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                          {inspect.lastError}
+                        </Typography.Text>
+                      ),
+                    }]
+                  : []),
                 { key: 'ref', label: '凭据', children: inspect.ref || '—' },
                 { key: 'at', label: '最近事件', children: fmtDateTime(inspect.at) },
               ]}
@@ -767,6 +923,15 @@ export function RunDetailDrawer({
           </>
         ) : null}
       </Drawer>
+      {slug ? (
+        <ChainTopologyDrawer
+          open={topoOpen}
+          slug={slug}
+          sessionId={sid}
+          events={events}
+          onClose={() => setTopoOpen(false)}
+        />
+      ) : null}
     </Drawer>
   );
 }

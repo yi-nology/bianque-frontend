@@ -13,15 +13,18 @@ vi.mock('../../api/sessions', () => ({
   listSessionNodeEvents: vi.fn(),
   getSessionNode: vi.fn(),
   rerunSessionNode: vi.fn(),
+  pauseSession: vi.fn(),
+  resumeSession: vi.fn(),
+  cancelSession: vi.fn(),
 }));
 
-import { getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, rerunSessionNode } from '../../api/sessions';
+import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, rerunSessionNode, resumeSession } from '../../api/sessions';
 import { copyText } from '../../utils/clipboard';
 import { RunDetailDrawer, eventAgent, eventPreview, nodeDuration, nodeScopedEvents, parseNodeReport } from './RunDetailDrawer';
 
-const ev = (id: number, payload: Record<string, unknown>) => ({
+const ev = (id: number, payload: Record<string, unknown>, type = 'chain_node') => ({
   id,
-  type: 'chain_node',
+  type,
   level: 'info',
   session_id: 's1',
   payload,
@@ -71,6 +74,53 @@ describe('RunDetailDrawer', () => {
     fireEvent.click(rerunButtons[0]);
     fireEvent.click(await screen.findByRole('button', { name: /重\s*开/ }));
     await waitFor(() => expect(rerunSessionNode).toHaveBeenCalledWith('s1', 'n1', 'reopen'));
+  });
+
+  it('节点重试：chain_node_retried 聚合为「重试 N 次」并保留最近错误', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: {
+        session_id: 's1', case_id: 'c1', status: 'succeeded', title: '重试链', host: 'h1',
+        entry: 'chain', prompt_tokens: 1, completion_tokens: 0, llm_calls: 1, cost_usd: 0,
+      },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([
+      ev(1, { node_id: 'n1', node_type: 'agent', status: 'running' }),
+      ev(2, { node_id: 'n1', attempt: 1, max_attempts: 2, error: 'ssh timeout' }, 'chain_node_retried'),
+      ev(3, { node_id: 'n1', node_type: 'agent', status: 'succeeded' }),
+    ] as never);
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    expect(await screen.findByText('1 次')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '检查' }));
+    expect((await screen.findAllByText('重试')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ssh timeout/).length).toBeGreaterThan(0);
+  });
+
+  it('运行中可暂停/取消（#28）：调 pause 与 cancel 端点', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: {
+        session_id: 's1', case_id: 'c1', status: 'running', title: '运行中', host: '',
+        entry: 'chain', prompt_tokens: 0, completion_tokens: 0, llm_calls: 0, cost_usd: 0,
+      },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([] as never);
+    vi.mocked(pauseSession).mockResolvedValue({} as never);
+    vi.mocked(cancelSession).mockResolvedValue({} as never);
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /暂\s*停/ }));
+    await waitFor(() => expect(pauseSession).toHaveBeenCalledWith('s1'));
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /取消运行/ }));
+    await waitFor(() => expect(cancelSession).toHaveBeenCalledWith('s1'));
   });
 
   it('无常节点事件显式提示（不假装无执行）', async () => {
