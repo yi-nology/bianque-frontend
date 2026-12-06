@@ -36,7 +36,7 @@ vi.mock('../../api/sessions', async (importOriginal) => {
   return { ...actual, getSession: vi.fn() };
 });
 
-import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement, dispatchRequirement } from '../../api/requirements';
+import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement, dispatchRequirement, deleteRequirement } from '../../api/requirements';
 import { getSession } from '../../api/sessions';
 import { useSessionStore } from '../../store/sessionStore';
 import { RequirementsView } from './RequirementsView';
@@ -47,6 +47,7 @@ const mockCreate = vi.mocked(createRequirement);
 const mockGetReq = vi.mocked(getRequirement);
 const mockUpdate = vi.mocked(updateRequirement);
 const mockDispatch = vi.mocked(dispatchRequirement);
+const mockDelete = vi.mocked(deleteRequirement);
 const mockGetSession = vi.mocked(getSession);
 
 const row = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -244,6 +245,33 @@ describe('RequirementsView 模板绑定与派发（M4 模板市场）', () => {
     await waitFor(() => expect(mockDispatch).toHaveBeenCalledTimes(1));
     expect(mockDispatch.mock.calls[0][0]).toBe(7);
     expect(mockDispatch.mock.calls[0][1]).toMatchObject({ chain_slug: 'workflow/custom/disk', input: '磁盘告警复盘' });
+  });
+});
+
+describe('RequirementsView 搜索/批量操作（0.8.0）', () => {
+  it('搜索框防抖后带 q 重启首屏查询（服务端标题模糊）', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText('搜索标题'), { target: { value: 'disk' } });
+    await waitFor(
+      () => expect(mockList.mock.calls.some((c) => (c[0] as { q?: string } | undefined)?.q === 'disk')).toBe(true),
+      { timeout: 2000 },
+    );
+    const call = mockList.mock.calls.find((c) => (c[0] as { q?: string } | undefined)?.q === 'disk');
+    expect(call?.[0]).toMatchObject({ limit: 50, q: 'disk' });
+  });
+
+  it('多选行后批量删除逐条 force 删除', async () => {
+    mockDelete.mockResolvedValue({} as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    const box = document.querySelector('.ant-table-tbody tr.ant-table-row .ant-checkbox-input') as HTMLElement;
+    fireEvent.click(box); // 第一行勾选（跳过 measure-row 里的全选框）
+    expect(await screen.findByText(/已选 1 项/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    const pop = document.querySelector('.ant-popover') as HTMLElement;
+    fireEvent.click(within(pop).getByRole('button', { name: /^删\s*除$/ }));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(7, true));
   });
 });
 

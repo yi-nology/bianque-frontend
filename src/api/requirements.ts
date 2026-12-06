@@ -23,6 +23,10 @@ export interface ListRequirementsOpts {
   status?: string;
   team?: string;
   priority?: string;
+  // q 标题模糊搜索（服务端，大小写不敏感）；assignee 责任人精确；unassigned=只看未指派。
+  q?: string;
+  assignee?: string;
+  unassigned?: boolean;
 }
 
 export function listRequirements(opts: ListRequirementsOpts = {}): Promise<RequirementList> {
@@ -32,6 +36,9 @@ export function listRequirements(opts: ListRequirementsOpts = {}): Promise<Requi
   if (opts.status) q.set('status', opts.status);
   if (opts.team) q.set('team', opts.team);
   if (opts.priority) q.set('priority', opts.priority);
+  if (opts.q) q.set('q', opts.q);
+  if (opts.unassigned) q.set('unassigned', '1');
+  else if (opts.assignee) q.set('assignee', opts.assignee);
   const qs = q.toString();
   return get(`${BASE}/requirements${qs ? `?${qs}` : ''}`);
 }
