@@ -154,6 +154,12 @@ function toGraphEdges(v: unknown): GraphEdgeVM[] {
     const o = asRecord(raw);
     const e: GraphEdgeVM = { from: str(o?.from), to: str(o?.to) };
     if (o && o.port !== undefined) e.port = str(o.port);
+    const w = asRecord(o?.when);
+    if (w) {
+      e.when = { field: str(w.field), op: str(w.op), value: w.value };
+      if (w.pointer !== undefined) e.when.pointer = str(w.pointer);
+    }
+    if (o?.default === true) e.default = true;
     return e;
   });
 }

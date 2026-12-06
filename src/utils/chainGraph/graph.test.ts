@@ -482,3 +482,29 @@ describe('图编辑算子', () => {
   });
 
 });
+
+// 边级条件/兜底（#27）：YAML 面可直编，画布往返不得丢字段。
+describe('v3 图模型：边级 when/default 往返', () => {
+  const YAML = `version: 3
+slug: workflow/custom/edge-cond
+nodes:
+  - {id: n1, type: agent, agent: specialists/io-analysis}
+  - {id: n2, type: notify, message: 低置信度}
+  - {id: n3, type: notify, message: 兜底}
+edges:
+  - from: n1
+    to: n2
+    when: {field: n1.output.confidence, op: eq, value: low}
+  - {from: n1, to: n3, default: true}
+`;
+
+  it('解析出 when/default，parse→dump→parse 恒等', () => {
+    const once = parseChainSpec(YAML);
+    expect(once.edges).toEqual([
+      { from: 'n1', to: 'n2', when: { field: 'n1.output.confidence', op: 'eq', value: 'low' } },
+      { from: 'n1', to: 'n3', default: true },
+    ]);
+    const twice = parseChainSpec(dumpChainSpec(once));
+    expect(twice).toEqual(once);
+  });
+});

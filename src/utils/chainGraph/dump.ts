@@ -76,6 +76,13 @@ function dumpGraphCase(c: GraphCaseVM): Record<string, unknown> {
 function dumpGraphEdge(e: GraphEdgeVM): Record<string, unknown> {
   const out: Record<string, unknown> = { from: e.from, to: e.to };
   if (e.port !== undefined) out.port = e.port;
+  if (e.when !== undefined) {
+    const w: Record<string, unknown> = { field: e.when.field, op: e.when.op };
+    if (e.when.value !== undefined) w.value = e.when.value;
+    if (e.when.pointer !== undefined && e.when.pointer !== '') w.pointer = e.when.pointer;
+    out.when = w;
+  }
+  if (e.default === true) out.default = true;
   return out;
 }
 
