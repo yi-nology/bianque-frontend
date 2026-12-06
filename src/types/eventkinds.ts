@@ -102,6 +102,8 @@ export const EVENT_KINDS = [
   'schema_violation',
   'session_paused',
   'session_resumed',
+  'approval_rework_requested',
+  'chain_route_decided',
 ] as const;
 
 export type EventKind = (typeof EVENT_KINDS)[number];
