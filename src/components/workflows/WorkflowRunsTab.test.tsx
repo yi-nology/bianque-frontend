@@ -18,7 +18,10 @@ vi.mock('../../api/chains', () => ({
         cost_usd: 0, pinned_expert: 'workflow/custom/patrol',
       },
     ],
+    total: 2,
+    status_counts: { failed: 1, succeeded: 1 },
   }),
+  listChains: vi.fn().mockResolvedValue({ chains: [] }),
 }));
 vi.mock('../../api/automations', () => ({
   listAutomations: vi.fn().mockResolvedValue({
@@ -113,8 +116,10 @@ describe('runMetrics / runCostText / runMatchesFilter', () => {
     expect(runCostText(rows[0] as never)).toContain('≈$0.01');
     expect(runCostText({ llm_calls: 0 } as never)).toBe('');
   });
-  it('筛选分组：running 含 paused，failed 含 timed_out', () => {
-    expect(runMatchesFilter({ status: 'paused' } as never, 'running')).toBe(true);
+  it('筛选分组：paused/queued 独立成组，failed 含 timed_out', () => {
+    expect(runMatchesFilter({ status: 'paused' } as never, 'paused')).toBe(true);
+    expect(runMatchesFilter({ status: 'paused' } as never, 'running')).toBe(false);
+    expect(runMatchesFilter({ status: 'created' } as never, 'queued')).toBe(true);
     expect(runMatchesFilter({ status: 'timed_out' } as never, 'failed')).toBe(true);
     expect(runMatchesFilter({ status: 'succeeded' } as never, 'waiting')).toBe(false);
   });

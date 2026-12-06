@@ -5,15 +5,16 @@ import { App as AntApp, Badge, Button, Drawer, Dropdown, Input, Modal, Popconfir
 import type { MenuProps } from 'antd';
 import {
   ApartmentOutlined, ControlOutlined, DatabaseOutlined, DesktopOutlined, DeploymentUnitOutlined,
-  EllipsisOutlined, ForkOutlined, HistoryOutlined, QuestionCircleOutlined, RobotOutlined,
+  EllipsisOutlined, FileTextOutlined, ForkOutlined, HistoryOutlined, QuestionCircleOutlined, RobotOutlined,
   SettingOutlined, ShareAltOutlined, ThunderboltOutlined, RedoOutlined } from '@ant-design/icons';
 import { useSessionShare } from './ShareButton';
 import { RerunNodeModal, chainNodesOf } from './RerunNodeModal';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
 import { useSessionStore } from '../../store/sessionStore';
 import { useConnectionGrace } from '../../hooks/useConnectionGrace';
+import { useSessionArtifacts } from '../../hooks/useSessionArtifacts';
 import { SessionElapsedChip } from './SessionElapsedChip';
 import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
@@ -267,6 +268,26 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
   const chainNodeCount = useSessionStore((s) => chainNodesOf(s.events).length);
   const workbenchOpen = useWorkbenchStore((s) => s.open);
   const toggleWorkbench = useWorkbenchStore((s) => s.toggle);
+  // 会话产物入口（LoopForge §会话、输入与产物）：有产物才渲染；未读徽标 + 新产物
+  // 自动展开工作区到产物区。自动展开只在宽屏、页面可见、会话仍在跑（活事件）时触发，
+  // 窄屏/历史回放只更新徽标，不抢正文。
+  const artifacts = useSessionArtifacts(session.session_id);
+  const openWorkspaceArtifacts = useWorkbenchStore((s) => s.openWorkspaceArtifacts);
+  const markSeenRef = useRef(artifacts.markSeen);
+  markSeenRef.current = artifacts.markSeen;
+  useEffect(() => {
+    if (!artifacts.arrival) return;
+    if (session.status !== 'running') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) return;
+    const st = useWorkbenchStore.getState();
+    if (st.open) {
+      if (st.activeTab === 'workspace' && st.workspaceView === 'artifacts') markSeenRef.current();
+      return;
+    }
+    markSeenRef.current();
+    openWorkspaceArtifacts();
+  }, [artifacts.arrival, session.status, openWorkspaceArtifacts]);
   const canDistill = session.status === 'succeeded';
   // 患者画像入口（批次二百二十）：记忆档案页是 adminOnly 面——入口仅 admin 且非分享
   // 只读形态渲染（分享页访客点进登录墙是坏体验）；目标未确认（host/cluster 均空）不渲染。
@@ -332,6 +353,22 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
             <>
               <QueueControl sessionID={session.session_id} />
               <GoalControl session={session} />
+              {artifacts.items.length > 0 && (
+                <Badge count={artifacts.unread} size="small" offset={[-2, 2]}>
+                  <Tooltip title="会话产物：预览 / 复制 / 下载">
+                    <Button
+                      size="small"
+                      icon={<FileTextOutlined />}
+                      onClick={() => {
+                        artifacts.markSeen();
+                        openWorkspaceArtifacts();
+                      }}
+                    >
+                      产物
+                    </Button>
+                  </Tooltip>
+                </Badge>
+              )}
               {historyCount >= 2 && (
                 <Tooltip title="查看历史轮报告（抽屉内 ←/→ 翻页）">
                   <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>

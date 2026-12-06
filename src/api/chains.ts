@@ -94,10 +94,14 @@ export function runChain(chainId: string, input: string, host?: string): Promise
 
 // 运行历史（entry=chain 会话，新→旧；slug=pinned_expert 查询键）。
 // 批次一百七十四：slug 空缺省=全工作流运行统一视图（服务端空串跳过 pinned_expert 过滤）。
-export function getChainRuns(slug = '', limit = 20): Promise<ChainRunsView> {
-  const q = new URLSearchParams({ limit: String(limit) });
-  if (slug) q.set('slug', slug);
-  return get(`${BASE}/chains/runs?${q.toString()}`);
+// 2026-12 真分页：offset 分页、status 多值筛选（逗号分隔）、q 服务端搜索；
+// total/status_counts 随响应返回，前端不再拉 50 条在内存里假装全量。
+export function getChainRuns(slug = '', limit = 20, offset = 0, status = '', q = ''): Promise<ChainRunsView> {
+  const p = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (slug) p.set('slug', slug);
+  if (status) p.set('status', status);
+  if (q.trim()) p.set('q', q.trim());
+  return get(`${BASE}/chains/runs?${p.toString()}`);
 }
 
 // 保存前校验+结构回显（不落库）：复用服务端全量校验清单，通过则返回只读缩进结构。

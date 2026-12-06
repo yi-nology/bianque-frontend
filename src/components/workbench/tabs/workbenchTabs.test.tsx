@@ -26,6 +26,7 @@ import {
 } from '../../../api/workspace';
 import { WorkspaceTab } from './WorkspaceTab';
 import { ChangesTab } from './ChangesTab';
+import { useWorkbenchStore } from '../../../store/workbenchStore';
 
 const entry = (over: Record<string, unknown>) => ({
   name: 'x', path: '/x', type: 'file', size: 0, mode: '-rw-r--r--', owner: 'root', group: 'root',
@@ -45,6 +46,8 @@ const artifact = (over: Record<string, unknown> = {}) => ({
 afterEach(() => cleanup());
 beforeEach(() => {
   vi.clearAllMocks();
+  // 子视图状态在 store 里：每个用例从远端树起（避免上个用例的 artifacts 视图泄漏）。
+  useWorkbenchStore.setState({ workspaceView: 'remote' });
   vi.mocked(listWorkspaceFiles).mockResolvedValue({
     entries: [entry({ name: 'etc', path: '/etc', type: 'dir' }), entry({ name: 'app.log', path: '/var/log/app.log' })],
   } as never);
@@ -64,12 +67,18 @@ describe('WorkspaceTab 工作区', () => {
     expect(screen.getByText('/var/log/app.log')).toBeTruthy();
   });
 
-  it('产物区：列表=标题/类型/版本数', async () => {
+  it('产物区：列表=标题/类型/版本数，选中后拉正文可复制下载', async () => {
     vi.mocked(listSessionArtifacts).mockResolvedValue({ items: [artifact()] } as never);
+    vi.mocked(fetchArtifactContent).mockResolvedValue('echo hi');
     const { container } = render(<AntApp><WorkspaceTab sessionId="s1" /></AntApp>);
     fireEvent.click(screen.getByText('产物区'));
-    await waitFor(() => expect(screen.getByText('fix.sh')).toBeTruthy());
-    expect(container.textContent).toContain('2 版本 · 最新 v2');
+    await waitFor(() => expect(screen.getAllByText('fix.sh').length).toBeGreaterThan(0));
+    expect(container.textContent).toContain('v2 · 2 版本');
+    // 详情：默认最新版，正文文本预览 + 复制/下载入口。
+    await waitFor(() => expect(fetchArtifactContent).toHaveBeenCalledWith('a1', 2));
+    expect(await screen.findByText('echo hi')).toBeTruthy();
+    expect(screen.getByLabelText('复制产物内容')).toBeTruthy();
+    expect(screen.getByLabelText('下载产物')).toBeTruthy();
   });
 });
 

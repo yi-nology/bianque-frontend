@@ -13,6 +13,7 @@ import { fmtDateTime } from '../../utils/datetime';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMemo, useState, useRef } from 'react';
 import { decide, listApprovals } from '../../api/approvals';
+import { cancelSession } from '../../api/sessions';
 import type { ApprovalView } from '../../types/api';
 import { useAssetNav } from '../../store/assetNavStore';
 import { ApprovalCard } from '../timeline/ApprovalCard';
@@ -66,7 +67,7 @@ export function batchApproveEligible(r: ApprovalView): boolean {
 }
 
 export function ApprovalsView() {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
   const [tab, setTab] = useState('pending');
   const [rows, setRows] = useState<ApprovalView[]>([]);
@@ -124,6 +125,28 @@ export function ApprovalsView() {
   const gotoSession = (sessionID: string) => {
     if (!sessionID) return;
     openSession(sessionID);
+  };
+
+  // 取消流程（LoopForge 审批卡 ⋯ 菜单对齐）：复用会话取消端点——待审单置 cancelled、
+  // 会话协作中止；已批准的步骤不会执行。终态/无会话的单不显示入口。
+  const cancelFlow = (r: ApprovalView) => {
+    if (!r.session_id) return;
+    modal.confirm({
+      title: '取消这次审批流程？',
+      content: '将取消待审单并中止对应会话（已批准/已执行步骤不受影响）。',
+      okText: '取消流程',
+      okButtonProps: { danger: true },
+      cancelText: '返回',
+      onOk: async () => {
+        try {
+          await cancelSession(r.session_id);
+          message.success('已取消审批流程');
+          fetchList(tab);
+        } catch (e) {
+          message.error(errMsg(e, '取消流程失败'));
+        }
+      },
+    });
   };
 
   // 决策即时收敛（表/卡两视图共用）：pending Tab 下该行语义已离开（移除+总数递减），
@@ -321,9 +344,16 @@ export function ApprovalsView() {
                       </div>
                       <div className="approval-card-foot">
                         <span className="approval-card-decision">{r.decided_by ? `决策：${r.decided_by}` : ''}</span>
-                        <Button size="small" onClick={() => setOpenCard(expanded ? null : r.approval_id)}>
-                          {expanded ? '收起处置' : '展开处置'}
-                        </Button>
+                        <Space size={6}>
+                          {r.status === 'pending' && r.session_id ? (
+                            <Button size="small" danger onClick={() => cancelFlow(r)}>
+                              取消流程
+                            </Button>
+                          ) : null}
+                          <Button size="small" onClick={() => setOpenCard(expanded ? null : r.approval_id)}>
+                            {expanded ? '收起处置' : '展开处置'}
+                          </Button>
+                        </Space>
                       </div>
                       {expanded ? (
                         <div className="approval-card-body">
@@ -372,7 +402,7 @@ export function ApprovalsView() {
         // ② scroll.x 下限 = 各列宽之和 980（含展开列 48）：窄屏横向滚动，而不是把某列
         //    压成 0 宽。
         tableLayout="fixed"
-        scroll={{ x: 980 }}
+        scroll={{ x: 1076 }}
         locale={{
           emptyText: (
             // 空态紧凑化（批次四百六十九）：此前 padding 24px + 插画 104px 高
@@ -524,6 +554,21 @@ export function ApprovalsView() {
                 </Typography.Text>
               );
             },
+          },
+          {
+            title: '操作',
+            key: 'ops',
+            width: 96,
+            render: (_, r) =>
+              r.status === 'pending' && r.session_id ? (
+                <Button size="small" type="link" danger style={{ padding: 0 }} onClick={() => cancelFlow(r)}>
+                  取消流程
+                </Button>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  -
+                </Typography.Text>
+              ),
           },
         ]}
       />

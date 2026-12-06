@@ -77,8 +77,14 @@ export interface RunChainView {
 export interface ChainRunsReq {
   // 链 slug（链会话 pinned_expert 查询键；缺省/空串=全工作流运行统一视图，批次一百七十四）
   slug?: string;
-  // 缺省 20，上限 50
+  // 缺省 20，上限 100
   limit: number;
+  // 分页偏移（缺省 0；按 id 倒序的稳定游标位）
+  offset: number;
+  // 状态筛选（空/缺省=全部；支持逗号分隔多值，如 failed,timed_out）
+  status?: string;
+  // 搜索：标题/会话号/工作流 slug/主机（服务端过滤，分页与 total 同口径）
+  q?: string;
 }
 
 export interface ChainRunView {
@@ -105,6 +111,10 @@ export interface ChainRunView {
 
 export interface ChainRunsView {
   runs: ChainRunView[];
+  // 当前 slug+status 筛选下的总条数（真分页依据）
+  total: number;
+  // 当前 slug 下各状态全量计数（不受 status 筛选影响，供筛选标签）
+  status_counts: Record<string, number>;
 }
 
 export interface ChainNlDraftReq {
