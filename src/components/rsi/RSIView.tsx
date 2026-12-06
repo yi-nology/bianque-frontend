@@ -3,10 +3,10 @@
 //   → verifying 草稿引用；→ trial 回放验证运行；→ published 版本+线上哈希；→ rolled_back 原因。
 // 后端状态机闭集/并发 CAS 在 rsi.Svc（前端只做入口提示，不重复判定合法性——非法迁移
 // 仍由后端 409 收敛，避免两端各写一份状态机漂移）。
-import { App as AntApp, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { advanceRSITask, createRSITask, getRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
+import { advanceRSITask, createRSITask, getRSITask, listRSITasks, listRSITransitions, type RSITaskView, type RSITransitionView } from '../../api/rsi';
 import { errMsg } from '../../api/client';
 import { EmptyState, ErrorState } from '../shared/StateViews';
 import { MetricCards } from '../shared/MetricCards';
@@ -79,6 +79,8 @@ export function RSIView() {
   // 版本/哈希。详情面只读（推进仍走弹窗，状态机合法性单源在后端）。
   const [detail, setDetail] = useState<RSITaskView | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // 状态迁移时间线（#8 审计）：与详情同拉，失败不阻断详情主字段。
+  const [history, setHistory] = useState<RSITransitionView[]>([]);
   // 列表过滤（LoopForge evolution 面板语言）：关键词 + 状态 + 目标类型 + 「待我决策」快捷。
   // 全为客户端过滤：RSI list 端点已有全量行，无需新增请求/参数。
   const [q, setQ] = useState('');
@@ -89,7 +91,12 @@ export function RSIView() {
   const openDetail = async (row: RSITaskView) => {
     setDetailLoading(true);
     try {
-      setDetail(await getRSITask(row.id));
+      const [d, h] = await Promise.all([
+        getRSITask(row.id),
+        listRSITransitions(row.id).catch(() => ({ items: [] })),
+      ]);
+      setDetail(d);
+      setHistory(h.items ?? []);
     } catch (e) {
       message.error(errMsg(e, '详情加载失败'));
     } finally {
@@ -145,6 +152,7 @@ export function RSIView() {
 
   const doAdvance = async () => {
     if (!advancing) return;
+    const taskID = advancing.id;
     try {
       const v = await advanceForm.validateFields();
       setAdvanceBusy(true);
@@ -161,6 +169,15 @@ export function RSIView() {
       setAdvancing(null);
       message.success('已推进');
       await load();
+      // 详情抽屉开着同一任务 ⇒ 时间线同步刷新（刚落的留痕立即可见）。
+      if (detail?.id === taskID) {
+        const [d, h] = await Promise.all([
+          getRSITask(taskID),
+          listRSITransitions(taskID).catch(() => ({ items: [] })),
+        ]);
+        setDetail(d);
+        setHistory(h.items ?? []);
+      }
     } catch (e) {
       if ((e as { errorFields?: unknown })?.errorFields) return;
       message.error(errMsg(e, '推进失败'));
@@ -364,6 +381,38 @@ export function RSIView() {
                 { key: 'updated', label: '更新时间', children: fmtDateTime(detail.updated_at) },
               ]}
             />
+            <div>
+              <Typography.Title level={5} style={{ margin: '0 0 8px' }}>
+                状态时间线（{history.length}）
+              </Typography.Title>
+              {history.length === 0 ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  暂无迁移留痕（该任务在 0.15.0 之前创建或推进；后续每次推进都会记录操作者与依据）。
+                </Typography.Text>
+              ) : (
+                <Timeline
+                  items={history.map((h) => ({
+                    color: 'blue',
+                    children: (
+                      <div>
+                        <Space size={6} wrap>
+                          <Tag style={{ margin: 0 }}>{STATE_META[h.from_state]?.label ?? h.from_state}</Tag>
+                          <span>→</span>
+                          {stateTag(h.to_state)}
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {fmtDateTime(h.created_at)}
+                            {h.actor ? ` · ${h.actor}` : ''}
+                          </Typography.Text>
+                        </Space>
+                        {h.note ? (
+                          <div style={{ fontSize: 12, marginTop: 2, color: 'var(--fn-text-secondary)' }}>{h.note}</div>
+                        ) : null}
+                      </div>
+                    ),
+                  }))}
+                />
+              )}
+            </div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               状态机：提议 → 起草 → 验证 → 试用 → 发布 → 观察（回滚为终态）。推进动作仍走列表「推进」弹窗——
               修改稿/回放运行/版本+线上哈希/回滚原因按目标态强制。

@@ -53,3 +53,21 @@ export interface AdvanceRSIReq {
   rollback_reason?: string;
 }
 
+// RSI 状态迁移留痕（#8）：详情抽屉的审计时间线。
+export interface RSITransitionView {
+  id: number;
+  from_state: string;
+  to_state: string;
+  actor: string;
+  note: string;
+  created_at: string;
+}
+
+export interface RSITransitionList {
+  items: RSITransitionView[];
+}
+
+export interface ListRSITransitionsReq {
+  task_id: number;
+}
+
