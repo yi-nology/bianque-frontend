@@ -37,6 +37,7 @@ const FeedbackView = lazy(() => import('./components/admin/FeedbackView').then((
 const RequirementsView = lazy(() => import('./components/requirements/RequirementsView').then((m) => ({ default: m.RequirementsView })));
 const RunnersView = lazy(() => import('./components/runners/RunnersView').then((m) => ({ default: m.RunnersView })));
 const RSIView = lazy(() => import('./components/rsi/RSIView').then((m) => ({ default: m.RSIView })));
+const AccessKeysView = lazy(() => import('./components/access/AccessKeysView').then((m) => ({ default: m.AccessKeysView })));
 
 // The single pane table. overview stays static (first-screen path, batch H1).
 export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
@@ -56,6 +57,7 @@ export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
   memory: MemoryView,
   extapi: ExtApiView,
   credentials: CredentialsView,
+  access: AccessKeysView,
   accesslogs: AccessLogsView,
   auditlogs: AuditLogsView,
   users: UsersView,
