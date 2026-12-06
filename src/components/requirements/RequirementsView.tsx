@@ -165,6 +165,8 @@ export function RequirementsView() {
       const r = await listRequirements(toServerOpts(f));
       setRows(r.items ?? []);
       setNext(r.next_cursor ?? '');
+      // 过滤/搜索/刷新后旧选中可能已不在可见集：清空避免「看不见却被批量删」。
+      setSelected([]);
       setLoadError('');
     } catch (e) {
       setLoadError(errMsg(e, '需求列表加载失败'));

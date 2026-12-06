@@ -5626,3 +5626,29 @@ ol.run-node-report-text {
   .welcome-brand { flex-direction: column; text-align: center; gap: 10px; }
   .welcome-title, .welcome-sub { text-align: center; }
 }
+
+/* 执行机器卡片网格（LoopForge runners 卡片语言，0.10.0） */
+.runner-fleet { display: flex; flex-direction: column; gap: 18px; }
+.runner-kind-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.runner-kind-count { font-size: 12px; color: var(--fn-text-tertiary); }
+.runner-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.runner-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border: 1px solid var(--fn-border-subtle);
+  border-radius: var(--fn-card-radius, 10px); background: var(--fn-bg-elevated);
+  min-width: 0;
+}
+.runner-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.runner-card-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.runner-card-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.runner-card-load { display: flex; align-items: center; gap: 10px; }
+.runner-card-load .ant-progress { flex: 1; margin: 0; }
+.runner-card-meta { font-size: 12px; color: var(--fn-text-tertiary); }
+.runner-card-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; }
+.runner-card-control { display: inline-flex; align-items: center; gap: 6px; color: var(--fn-text-secondary); }
+.runner-card-control .ant-input-number { width: 78px; }
+.runner-card-actions { display: flex; justify-content: flex-end; gap: 6px; }
+@media (max-width: 640px) {
+  .runner-cards { grid-template-columns: 1fr; }
+  .runner-card-name { max-width: 180px; }
+}
