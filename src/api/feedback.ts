@@ -3,7 +3,9 @@
 import type {
   CreateFeedbackReq,
   CreateFeedbackView,
+  FeedbackItemView,
   ListFeedbackView,
+  TriageFeedbackReq,
 } from '../types/api';
 import { BASE, get, post } from './client';
 
@@ -26,7 +28,17 @@ export function createFeedback(sessionID: string, kind: 'helpful' | 'issue', com
 // ⚠️ 形态口径：返回**原始视图**（ListFeedbackView{items}），由调用方解包 .items ——
 // 与 listInvites / listAlertRoutes / listWebhookSources 同款，不是本模块特例。
 // GET 不受 api-body-types-check 约束（该门禁只判 post 的 body）。
-export function listFeedback(limit = 50): Promise<ListFeedbackView> {
+export function listFeedback(limit = 50, status = ''): Promise<ListFeedbackView> {
   const q = new URLSearchParams({ limit: String(limit) });
+  if (status) q.set('status', status);
   return get<ListFeedbackView>(`${BASE}/feedback?${q.toString()}`);
+}
+
+// 反馈治理（0.11.0）：status/assignee/note 全量替换（空串=清空）。
+export function triageFeedback(
+  id: number,
+  input: { status: string; assignee?: string; note?: string },
+): Promise<FeedbackItemView> {
+  const body = { status: input.status, assignee: input.assignee ?? '', note: input.note ?? '' } satisfies Partial<TriageFeedbackReq>;
+  return post(`${BASE}/feedback/${id}/triage`, body);
 }
