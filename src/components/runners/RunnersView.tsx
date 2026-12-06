@@ -2,13 +2,15 @@
 // 三态机器名册（平台托管/个人绑定/项目共享）+ 在线态（心跳超时派生）+ 负载/并发上限 +
 // 自动分配开关。管理面 admin-only；创建令牌仅一次性展示（库内只存 sha256）。
 //
-// 边界（M3-A 批次口径）：本页只管「登记」；run 派发通道随 M3-B 执行面接线。
-import { App as AntApp, Badge, Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useState } from 'react';
+// LoopForge runners 页对齐（0.10.0）：卡片网格 + 机队汇总 + 15s 轮询 + 卡内改并发/开关 +
+// 搜索/类型筛选。仍不做安装向导/绑定码——bianque 无 runner 安装器与协议客户端，不伪造命令。
+import { App as AntApp, Badge, Button, Form, Input, InputNumber, Modal, Popconfirm, Progress, Select, Space, Switch, Tag, Typography } from 'antd';
+import { SearchOutlined } from '@ant-design/icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errMsg } from '../../api/client';
 import { createRunner, deleteRunner, listRunners, updateRunner, type RunnerView } from '../../api/runners';
 import { EmptyState, ErrorState } from '../shared/StateViews';
+import { MetricCards } from '../shared/MetricCards';
 import { fmtDateTime } from '../../utils/datetime';
 
 const KIND_META: Record<string, { label: string; color: string }> = {
@@ -38,22 +40,34 @@ export function RunnersView() {
   const [editing, setEditing] = useState<RunnerView | null>(null);
   const [form] = Form.useForm<CreateForm>();
   const [editForm] = Form.useForm<{ name: string; concurrency_limit?: number }>();
+  // 机队视图过滤（LoopForge runners 搜索/类型筛选）。
+  const [q, setQ] = useState('');
+  const [kindFilter, setKindFilter] = useState<string>();
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // silent=true 用于 15s 轮询：不闪 loading、失败保留存量行（在线态刷新失败不拖垮页面）。
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const r = await listRunners();
       setRows(r.items ?? []);
       setLoadError('');
     } catch (e) {
-      setLoadError(errMsg(e, '执行机器加载失败'));
+      if (!silent) setLoadError(errMsg(e, '执行机器加载失败'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // 在线态/负载每 15s 刷新（心跳 30s、离线 90s；页面隐藏时跳过）。
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!document.hidden) void load(true);
+    }, 15000);
+    return () => clearInterval(t);
   }, [load]);
 
   const doCreate = async () => {
@@ -81,7 +95,7 @@ export function RunnersView() {
     }
   };
 
-  const patch = async (r: RunnerView, body: { auto_assign?: boolean; enabled?: boolean }) => {
+  const patch = async (r: RunnerView, body: { auto_assign?: boolean; enabled?: boolean; concurrency_limit?: number }) => {
     try {
       await updateRunner({ runner_id: r.runner_id, ...body });
       await load();
@@ -123,55 +137,81 @@ export function RunnersView() {
     editForm.setFieldsValue({ name: r.name, concurrency_limit: r.concurrency_limit });
   };
 
-  const columns: ColumnsType<RunnerView> = [
-    {
-      title: '名称', dataIndex: 'name', ellipsis: true,
-      render: (v: string, r) => (
-        <Space size={6}>
-          <span>{v}</span>
-          {r.owner ? <Typography.Text type="secondary" style={{ fontSize: 11 }}>@{r.owner}</Typography.Text> : null}
-          {r.team_id ? <Tag>{r.team_id}</Tag> : null}
-        </Space>
-      ),
-    },
-    {
-      title: '类型', dataIndex: 'kind', width: 110,
-      render: (k: string) => <Tag color={KIND_META[k]?.color}>{KIND_META[k]?.label ?? k}</Tag>,
-    },
-    {
-      title: '在线', dataIndex: 'online', width: 90,
-      render: (on: boolean) => (
-        <Badge status={on ? 'success' : 'default'} text={on ? '在线' : '离线'} />
-      ),
-    },
-    {
-      title: '负载', width: 110,
-      render: (_, r) => (
-        <span className="mono">
-          {r.load_running}/{r.concurrency_limit > 0 ? r.concurrency_limit : '∞'}
-        </span>
-      ),
-    },
-    {
-      title: '自动分配', dataIndex: 'auto_assign', width: 100,
-      render: (v: boolean, r) => (
-        <Switch size="small" checked={v} disabled={!r.enabled} onChange={(next) => void patch(r, { auto_assign: next })} />
-      ),
-    },
-    {
-      title: '启用', dataIndex: 'enabled', width: 80,
-      render: (v: boolean, r) => (
-        <Switch size="small" checked={v} onChange={(next) => void patch(r, { enabled: next })} />
-      ),
-    },
-    {
-      title: '最近心跳', dataIndex: 'last_seen_at', width: 170,
-      render: (v?: string) => (v ? fmtDateTime(v) : <Typography.Text type="secondary">从未上线</Typography.Text>),
-    },
-    {
-      title: '操作', width: 130,
-      render: (_, r) => (
-        <Space size={4}>
+  // 机队过滤（名称/属主/团队 + 类型）。
+  const filtered = useMemo(() => {
+    const kw = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (kindFilter && r.kind !== kindFilter) return false;
+      if (kw) {
+        const hay = `${r.name} ${r.owner ?? ''} ${r.team_id ?? ''}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [rows, q, kindFilter]);
+
+  // 机队汇总（LoopForge runners 顶部状态条语义）：在线/总量、负载/容量、参与自动分配数。
+  const onlineCount = rows.filter((r) => r.online).length;
+  const totalLoad = rows.reduce((s, r) => s + r.load_running, 0);
+  const hasUnlimited = rows.some((r) => r.concurrency_limit <= 0);
+  const totalCap = rows.reduce((s, r) => s + Math.max(0, r.concurrency_limit), 0);
+  const autoCount = rows.filter((r) => r.auto_assign && r.enabled).length;
+  const KIND_ORDER = ['platform', 'personal', 'project'];
+  const grouped = KIND_ORDER
+    .map((kind) => ({ kind, items: filtered.filter((r) => r.kind === kind) }))
+    .filter((g) => g.items.length > 0);
+
+  const capacityText = (r: RunnerView) => `${r.load_running}/${r.concurrency_limit > 0 ? r.concurrency_limit : '∞'}`;
+
+  const renderCard = (r: RunnerView) => {
+    const capped = r.concurrency_limit > 0;
+    const pct = capped
+      ? Math.min(100, Math.round((r.load_running / r.concurrency_limit) * 100))
+      : (r.load_running > 0 ? 10 : 0);
+    return (
+      <div className="runner-card" key={r.runner_id}>
+        <div className="runner-card-head">
+          <div className="runner-card-title">
+            <span className="runner-card-name" title={r.name}>{r.name}</span>
+            <Space size={4} wrap>
+              <Tag color={KIND_META[r.kind]?.color}>{KIND_META[r.kind]?.label ?? r.kind}</Tag>
+              {r.owner ? <Typography.Text type="secondary" style={{ fontSize: 11 }}>@{r.owner}</Typography.Text> : null}
+              {r.team_id ? <Tag>{r.team_id}</Tag> : null}
+            </Space>
+          </div>
+          <Badge status={r.online ? 'success' : 'default'} text={r.online ? '在线' : '离线'} />
+        </div>
+        <div className="runner-card-load">
+          <span className="mono">{capacityText(r)}</span>
+          <Progress percent={pct} showInfo={false} size="small" status={r.online ? 'normal' : 'exception'} />
+        </div>
+        <div className="runner-card-meta">
+          <span>最近心跳：{r.last_seen_at ? fmtDateTime(r.last_seen_at) : '从未上线'}</span>
+        </div>
+        <div className="runner-card-controls">
+          <label className="runner-card-control">
+            自动分配
+            <Switch size="small" checked={r.auto_assign} disabled={!r.enabled} onChange={(next) => void patch(r, { auto_assign: next })} />
+          </label>
+          <label className="runner-card-control">
+            启用
+            <Switch size="small" checked={r.enabled} onChange={(next) => void patch(r, { enabled: next })} />
+          </label>
+          <label className="runner-card-control">
+            并发
+            <InputNumber
+              size="small" min={0} max={1024} defaultValue={r.concurrency_limit}
+              aria-label={`并发上限 ${r.name}`}
+              onBlur={(e) => {
+                const raw = (e.target as HTMLInputElement).value;
+                if (raw === '') return;
+                const v = Number(raw);
+                if (Number.isFinite(v) && v !== r.concurrency_limit) void patch(r, { concurrency_limit: v });
+              }}
+            />
+          </label>
+        </div>
+        <div className="runner-card-actions">
           <Button size="small" onClick={() => openEdit(r)}>编辑</Button>
           <Popconfirm
             title="删除该执行机器？"
@@ -182,34 +222,53 @@ export function RunnersView() {
           >
             <Button size="small" danger>删除</Button>
           </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="page">
+      <MetricCards
+        items={[
+          { key: 'online', label: '在线机器', value: `${onlineCount}/${rows.length}`, tone: onlineCount > 0 ? 'ok' : 'neutral', hint: '30s 心跳 / 90s 判离线' },
+          { key: 'load', label: '机队负载', value: `${totalLoad}/${hasUnlimited ? '∞' : totalCap}`, tone: 'neutral', hint: '运行中 / 并发上限（含 ∞ 不设限）' },
+          { key: 'auto', label: '自动分配', value: `${autoCount} 台`, tone: autoCount > 0 ? 'ok' : 'warn', hint: '启用中且参与自动分配的机器' },
+        ]}
+      />
       <Space style={{ marginBottom: 12 }} wrap>
         <Button type="primary" onClick={() => setCreateOpen(true)}>登记执行机器</Button>
         <Button onClick={() => void load()} loading={loading}>刷新</Button>
+        <Input
+          allowClear prefix={<SearchOutlined />} placeholder="搜索名称/属主/团队"
+          style={{ width: 220 }} value={q} onChange={(e) => setQ(e.target.value)}
+        />
+        <Select
+          allowClear placeholder="类型" style={{ width: 120 }} value={kindFilter} onChange={setKindFilter}
+          options={Object.entries(KIND_META).map(([k, m]) => ({ value: k, label: m.label }))}
+        />
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          机器侧每 30s 心跳上报负载；90s 无心跳判离线（DB 时间戳单源）。自动分配优先级：项目共享 → 平台托管 → 个人绑定。
+          自动分配优先级：项目共享 → 平台托管 → 个人绑定；删除后需重新登记换令牌。
         </Typography.Text>
       </Space>
       {loadError && rows.length === 0 ? (
         <ErrorState title="执行机器加载失败" error={loadError} onRetry={() => void load()} />
       ) : rows.length === 0 && !loading ? (
         <EmptyState title="暂无执行机器" hint="登记后机器以一次性令牌接入（dial-out 心跳），未登记时任务回落本机执行" />
+      ) : filtered.length === 0 ? (
+        <EmptyState title="无匹配执行机器" hint="调整搜索词/类型筛选，或清除筛选查看全部" />
       ) : (
-        <Table
-          size="small"
-          rowKey="runner_id"
-          loading={loading}
-          columns={columns}
-          dataSource={rows}
-          pagination={false}
-          scroll={{ x: 1050 }}
-        />
+        <div className="runner-fleet">
+          {grouped.map((g) => (
+            <section key={g.kind} className="runner-kind">
+              <div className="runner-kind-head">
+                <Tag color={KIND_META[g.kind]?.color}>{KIND_META[g.kind]?.label ?? g.kind}</Tag>
+                <span className="runner-kind-count">{g.items.length} 台</span>
+              </div>
+              <div className="runner-cards">{g.items.map(renderCard)}</div>
+            </section>
+          ))}
+        </div>
       )}
 
       <Modal

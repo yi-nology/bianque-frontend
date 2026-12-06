@@ -282,6 +282,15 @@ describe('RequirementsView 搜索/批量操作（0.8.0）', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('2 个')).toBeTruthy());
   });
+
+  it('筛选变化清空多选（隐藏行不被批量删）', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('磁盘告警复盘')).toBeTruthy());
+    fireEvent.click(document.querySelector('.ant-table-tbody tr.ant-table-row .ant-checkbox-input') as HTMLElement);
+    expect(await screen.findByText(/已选 1 项/)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('搜索标题'), { target: { value: '不存在xyz' } });
+    await waitFor(() => expect(screen.queryByText(/已选 1 项/)).toBeNull(), { timeout: 2000 });
+  });
 });
 
 describe('RequirementsView 编辑台账（frontend #7）', () => {

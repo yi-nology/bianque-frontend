@@ -291,6 +291,7 @@ export function OverviewView() {
             <Typography.Text type="secondary" style={{ fontSize: 12, marginTop: 'auto' }}>
               今日 {fmtCost(todayCost)} · 日均 {fmtCost(u.cost_usd / days)} · {u.sessions_7d} 会话 ·{' '}
               {(u.prompt_tokens + u.completion_tokens).toLocaleString()} tokens
+              {uExt && <DeltaBadge cur={u.prompt_tokens + u.completion_tokens} prev={uExt.tokens_prev} betterWhen="down" />}
             </Typography.Text>
             <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
               诊断负荷 {fmtDurMin(uExt?.duration_min ?? 0)}（终态会话时长合计）

@@ -44,8 +44,12 @@ describe('RunnersView（M3-A）', () => {
     // 「在线」同时是列头文案 ⇒ 按行内 badge 文本断言（存在即可）
     expect(screen.getAllByText('在线').length).toBeGreaterThan(0);
     expect(screen.getAllByText('离线').length).toBeGreaterThan(0);
-    expect(screen.getByText('平台托管')).toBeTruthy();
-    expect(screen.getByText('项目共享')).toBeTruthy();
+    expect(screen.getAllByText('平台托管').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('项目共享').length).toBeGreaterThan(0);
+    // 机队汇总（0.10.0）：1 在线 / 2 台，负载 2/∞（有空闲上限机器即显示 ∞）
+    expect(screen.getByText('在线机器')).toBeTruthy();
+    expect(screen.getByText('1/2')).toBeTruthy();
+    expect(screen.getByText('2/∞')).toBeTruthy();
     expect(screen.getByText('2/4')).toBeTruthy();
     expect(screen.getByText('0/∞')).toBeTruthy();
   });
@@ -76,5 +80,24 @@ describe('RunnersView（M3-A）', () => {
     renderPage();
     expect(await screen.findByText('执行机器加载失败')).toBeTruthy();
     expect(screen.getAllByText('网关 502').length).toBeGreaterThan(0);
+  });
+
+  it('搜索过滤机器，无匹配时给空态', async () => {
+    renderPage();
+    await screen.findByText('runner-43-a');
+    fireEvent.change(screen.getByPlaceholderText('搜索名称/属主/团队'), { target: { value: 'project' } });
+    await waitFor(() => expect(screen.queryByText('runner-43-a')).toBeNull());
+    expect(screen.getByText('runner-project')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('搜索名称/属主/团队'), { target: { value: '不存在xyz' } });
+    expect(await screen.findByText('无匹配执行机器')).toBeTruthy();
+  });
+
+  it('卡内改并发上限直接落 update 端点', async () => {
+    renderPage();
+    await screen.findByText('runner-43-a');
+    const num = screen.getByLabelText('并发上限 runner-43-a') as HTMLInputElement;
+    fireEvent.change(num, { target: { value: '6' } });
+    fireEvent.blur(num);
+    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith({ runner_id: 1, concurrency_limit: 6 }));
   });
 });

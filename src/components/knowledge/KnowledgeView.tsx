@@ -775,6 +775,7 @@ export function KnowledgeView() {
         onOk={() => void doEdit()}
         okText="保存并重建索引"
         confirmLoading={editSaving}
+        okButtonProps={{ disabled: editLoading }}
         width={760}
         destroyOnHidden
       >

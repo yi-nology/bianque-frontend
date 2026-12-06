@@ -1,10 +1,10 @@
 // 用量/成本报表卡（批次八十七，admin）：批次一百五十二起 Segmented 单表切换；
 // 批次一百五十八扩四段（+按团队）+按日失败/时长列+模型均耗时/成本列+CSV 导出
 // （当前段已加载数据客户端直出，零后端）。数据源 /overview/usage-report。
-import { DownloadOutlined } from '@ant-design/icons';
-import { Button, Card, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { DownloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { Button, Card, Input, Progress, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   getUsageReport, humanSize,
   type UsageCreatorRowView, type UsageDailyRowView, type UsageModelRowView, type UsageReportView, type UsageTeamRowView,
@@ -70,6 +70,7 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
   const [failed, setFailed] = useState(false);
   const [seg, setSeg] = useState<ReportSeg>('daily');
   const [teamSlug, setTeamSlug] = useState<string>('');
+  const [creatorQ, setCreatorQ] = useState('');
 
   const canView = isAdmin || teams.length > 0;
   // 依赖**派生值**而非 teams 数组身份：数组身份随每次渲染变化 ⇒ 直接依赖它会让
@@ -81,6 +82,19 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
       .then(setReport)
       .catch(() => setFailed(true)); // 非投影面失败静默（卡不出现即是语义）
   }, [canView, scopeSlug]);
+
+  // 创建者排行（LoopForge usage by member）：按 tokens 降序 + 关键词过滤 + 占比条。
+  const creatorTotalTokens = useMemo(
+    () => (report?.by_creator ?? []).reduce((s, r) => s + r.prompt_tokens + r.completion_tokens, 0),
+    [report],
+  );
+  const creatorRows = useMemo(() => {
+    const kw = creatorQ.trim().toLowerCase();
+    return (report?.by_creator ?? [])
+      .filter((r) => !kw || r.creator.toLowerCase().includes(kw))
+      .slice()
+      .sort((a, b) => (b.prompt_tokens + b.completion_tokens) - (a.prompt_tokens + a.completion_tokens));
+  }, [report, creatorQ]);
 
   if (!canView || failed) return null;
 
@@ -96,6 +110,19 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
     { title: '创建者', dataIndex: 'creator', ellipsis: true },
     { title: '会话', dataIndex: 'sessions', width: 70 },
     { title: 'Tokens', width: 110, render: (_, r) => humanSize(r.prompt_tokens + r.completion_tokens) },
+    {
+      title: '占比', width: 120,
+      render: (_, r) => {
+        const t = r.prompt_tokens + r.completion_tokens;
+        const pct = creatorTotalTokens > 0 ? Math.round((t / creatorTotalTokens) * 100) : 0;
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Progress percent={pct} size="small" showInfo={false} style={{ width: 56, margin: 0 }} />
+            <span className="mono" style={{ fontSize: 11 }}>{pct}%</span>
+          </div>
+        );
+      },
+    },
     { title: '成本', dataIndex: 'cost_usd', width: 84, render: (v: number) => (v > 0 ? `$${v.toFixed(4)}` : '—') },
   ];
   const teamCols: ColumnsType<UsageTeamRowView> = [
@@ -171,7 +198,16 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
     >
       <Segmented size="small" block options={options} value={active} onChange={(v) => setSeg(v as ReportSeg)} style={{ marginBottom: 10 }} />
       {active === 'daily' && <Table size="small" rowKey="date" columns={dayCols} dataSource={report?.daily ?? []} pagination={false} />}
-      {active === 'creator' && <Table size="small" rowKey="creator" columns={creatorCols} dataSource={report?.by_creator ?? []} pagination={false} />}
+      {active === 'creator' && (
+        <>
+          <Input
+            size="small" allowClear prefix={<SearchOutlined />} placeholder="搜索创建者"
+            style={{ width: 200, marginBottom: 8 }} value={creatorQ}
+            onChange={(e) => setCreatorQ(e.target.value)}
+          />
+          <Table size="small" rowKey="creator" columns={creatorCols} dataSource={creatorRows} pagination={false} />
+        </>
+      )}
       {active === 'team' && <Table size="small" rowKey="team" columns={teamCols} dataSource={report?.by_team ?? []} pagination={false} />}
       {active === 'model' && <Table size="small" rowKey="model" columns={modelCols} dataSource={report?.by_model ?? []} pagination={false} />}
     </Card>
