@@ -35,6 +35,8 @@ export interface FeedbackItemView {
   // 处理备注
   triage_note: string;
   updated_at: string;
+  // 稍后处理截止（RFC3339；空=不在稍后）
+  snooze_until: string;
 }
 
 export interface TriageFeedbackReq {
@@ -45,12 +47,14 @@ export interface TriageFeedbackReq {
   assignee: string;
   // 处理备注（空=清空）
   note: string;
+  // >0=稍后 N 小时；0=清除（仅 open 生效）
+  snooze_hours?: number;
 }
 
 export interface ListFeedbackReq {
   // 默认 50，上限 200
   limit?: number;
-  // 状态过滤（空=全部；open|resolved|dismissed）
+  // 空=全部；open|snoozed|resolved|dismissed（open 排除稍后）
   status?: string;
 }
 

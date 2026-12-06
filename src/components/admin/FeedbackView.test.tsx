@@ -45,6 +45,7 @@ const item = (over: Partial<FeedbackItemView> = {}): FeedbackItemView => ({
   status: 'open',
   assignee: '',
   triage_note: '',
+  snooze_until: '',
   updated_at: '2026-01-01T00:00:00+08:00',
   ...over,
 });
@@ -96,8 +97,17 @@ describe('FeedbackView 反馈列表页（批次五百五十六 C）', () => {
     fireEvent.change(screen.getByLabelText('处理备注'), { target: { value: '已修复模板闸' } });
     fireEvent.click(await screen.findByRole('button', { name: /^保\s*存$/ }));
     await waitFor(() =>
-      expect(triageFeedback).toHaveBeenCalledWith(1, { status: 'open', assignee: 'alice', note: '已修复模板闸' }),
+      expect(triageFeedback).toHaveBeenCalledWith(1, { status: 'open', assignee: 'alice', note: '已修复模板闸', snooze_hours: 0 }),
     );
+  });
+
+  it('稍后处理行显派生状态（open + 未来 snooze_until）', async () => {
+    vi.mocked(listFeedback).mockResolvedValue({
+      items: [item({ snooze_until: new Date(Date.now() + 86400_000).toISOString() })],
+    });
+    renderView();
+    expect(await screen.findByText('稍后处理')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '处理' })).toBeTruthy();
   });
 
   it('未知 kind 不崩：原样显示 kind（不假装认识它）', async () => {
