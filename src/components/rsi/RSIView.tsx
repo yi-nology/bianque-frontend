@@ -5,7 +5,7 @@
 // 仍由后端 409 收敛，避免两端各写一份状态机漂移）。
 import { App as AntApp, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { advanceRSITask, createRSITask, getRSITask, listRSITasks, type RSITaskView } from '../../api/rsi';
 import { errMsg } from '../../api/client';
 import { EmptyState, ErrorState } from '../shared/StateViews';
@@ -36,6 +36,10 @@ export const RSI_TRANSITIONS: Record<string, string[]> = {
   published: ['observing', 'rolled_back'],
   observing: ['published', 'rolled_back'],
 };
+
+// 「待我决策」= 流程停在人工闸口的在途态：验证后是否试用、试用后是否发布、
+// 观察期收口或回滚（LoopForge evolution 的 decide bucket 语义镜像）。
+export const RSI_DECIDE_STATES = ['verifying', 'trial', 'observing'];
 
 type CreateForm = {
   title: string;
@@ -75,6 +79,12 @@ export function RSIView() {
   // 版本/哈希。详情面只读（推进仍走弹窗，状态机合法性单源在后端）。
   const [detail, setDetail] = useState<RSITaskView | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // 列表过滤（LoopForge evolution 面板语言）：关键词 + 状态 + 目标类型 + 「待我决策」快捷。
+  // 全为客户端过滤：RSI list 端点已有全量行，无需新增请求/参数。
+  const [q, setQ] = useState('');
+  const [stateFilter, setStateFilter] = useState<string>();
+  const [kindFilter, setKindFilter] = useState<string>();
+  const [onlyDecide, setOnlyDecide] = useState(false);
 
   const openDetail = async (row: RSITaskView) => {
     setDetailLoading(true);
@@ -219,12 +229,27 @@ export function RSIView() {
   const observing = rows.filter((r) => r.state === 'observing').length;
   const published = rows.filter((r) => r.state === 'published').length;
   const rolledBack = rows.filter((r) => r.state === 'rolled_back').length;
+  const decideCount = rows.filter((r) => RSI_DECIDE_STATES.includes(r.state)).length;
+  const filtered = useMemo(() => {
+    const kw = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (onlyDecide && !RSI_DECIDE_STATES.includes(r.state)) return false;
+      if (stateFilter && r.state !== stateFilter) return false;
+      if (kindFilter && r.target_kind !== kindFilter) return false;
+      if (kw) {
+        const hay = `${r.title} ${r.problem ?? ''} ${r.target_ref}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [rows, q, stateFilter, kindFilter, onlyDecide]);
 
   return (
     <div className="page">
       <MetricCards
         items={[
           { key: 'inflight', label: '进行中', value: inFlight, tone: inFlight > 0 ? 'warn' : 'neutral', hint: '提议 / 起草 / 验证 / 试用' },
+          { key: 'decide', label: '待我决策', value: decideCount, tone: decideCount > 0 ? 'warn' : 'neutral', hint: '待试用 / 待发布 / 观察期收口或回滚' },
           { key: 'observing', label: '观察中', value: observing, hint: '发布后观察期（可回滚）' },
           { key: 'published', label: '已发布', value: published, tone: published > 0 ? 'ok' : 'neutral', hint: '线上生效' },
           { key: 'rolled', label: '已回滚', value: rolledBack, tone: rolledBack > 0 ? 'bad' : 'neutral', hint: '失败改进需复盘' },
@@ -237,6 +262,36 @@ export function RSIView() {
           提议 → 起草 → 验证 → 试用 → 发布 → 观察；验证需修改稿、试用需回放运行、发布登记版本与线上哈希（drift 判定锚）。
         </Typography.Text>
       </Space>
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Input.Search
+          allowClear placeholder="搜索标题/问题/目标资产" style={{ width: 240 }}
+          value={q} onChange={(e) => setQ(e.target.value)}
+        />
+        <Select
+          allowClear placeholder="状态" style={{ width: 120 }} value={stateFilter}
+          onChange={setStateFilter}
+          options={Object.entries(STATE_META).map(([k, m]) => ({ value: k, label: m.label }))}
+        />
+        <Select
+          allowClear placeholder="目标类型" style={{ width: 120 }} value={kindFilter}
+          onChange={setKindFilter}
+          options={Object.entries(KIND_META).map(([k, label]) => ({ value: k, label }))}
+        />
+        <Tag.CheckableTag checked={onlyDecide} onChange={setOnlyDecide}>
+          待我决策 {decideCount}
+        </Tag.CheckableTag>
+        {(q || stateFilter || kindFilter || onlyDecide) && (
+          <Button
+            size="small" type="link"
+            onClick={() => { setQ(''); setStateFilter(undefined); setKindFilter(undefined); setOnlyDecide(false); }}
+          >
+            清除筛选
+          </Button>
+        )}
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          共 {filtered.length}/{rows.length} 条
+        </Typography.Text>
+      </Space>
       {loadError && rows.length === 0 ? (
         <ErrorState title="改进任务加载失败" error={loadError} onRetry={() => void load()} />
       ) : rows.length === 0 && !loading ? (
@@ -247,9 +302,10 @@ export function RSIView() {
           rowKey="id"
           loading={loading}
           columns={columns}
-          dataSource={rows}
+          dataSource={filtered}
           pagination={false}
           scroll={{ x: 1100 }}
+          locale={{ emptyText: <EmptyState title="无匹配改进任务" hint="调整关键词/状态/类型筛选，或清除筛选查看全部" /> }}
         />
       )}
 
@@ -276,14 +332,31 @@ export function RSIView() {
               bordered
               items={[
                 { key: 'problem', label: '问题描述', children: detail.problem || '—' },
-                { key: 'draft', label: '修改稿引用', children: detail.draft_ref || '—' },
-                { key: 'verify', label: '回放验证运行', children: detail.verify_eval_run_id || '—' },
+                {
+                  key: 'draft', label: '修改稿引用',
+                  children: detail.draft_ref
+                    ? <Typography.Text copyable={{ text: detail.draft_ref }}>{detail.draft_ref}</Typography.Text>
+                    : '—',
+                },
+                {
+                  key: 'verify', label: '回放验证运行',
+                  children: detail.verify_eval_run_id
+                    ? <Typography.Text copyable={{ text: detail.verify_eval_run_id }}>{detail.verify_eval_run_id}</Typography.Text>
+                    : '—',
+                },
                 { key: 'scope', label: '试用范围', children: detail.trial_scope || '—' },
-                { key: 'version', label: '发布版本', children: detail.published_version || '—' },
+                {
+                  key: 'version', label: '发布版本',
+                  children: detail.published_version
+                    ? <Typography.Text copyable={{ text: detail.published_version }}>{detail.published_version}</Typography.Text>
+                    : '—',
+                },
                 {
                   key: 'hash',
                   label: '线上内容哈希',
-                  children: detail.live_hash ? <span className="mono">{detail.live_hash}</span> : '—',
+                  children: detail.live_hash
+                    ? <Typography.Text className="mono" copyable={{ text: detail.live_hash }}>{detail.live_hash}</Typography.Text>
+                    : '—',
                 },
                 { key: 'rollback', label: '回滚原因', children: detail.rollback_reason || '—' },
                 { key: 'creator', label: '创建人', children: detail.created_by || '—' },

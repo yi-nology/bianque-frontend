@@ -127,4 +127,21 @@ describe('RSIView（M5-C2）', () => {
     expect(screen.getByText('team:ops')).toBeTruthy();
     expect(screen.getByText('admin')).toBeTruthy();
   });
+
+  it('客户端筛选：关键词/状态/待我决策计数与清除（LoopForge evolution 过滤语言）', async () => {
+    renderPage();
+    await screen.findByText('提升 io-analysis 根因命中率');
+    // 两行均为 drafting/proposed ⇒ 待决策 0
+    expect(screen.getByText(/待我决策 0/)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('搜索标题/问题/目标资产'), { target: { value: 'risk' } });
+    await waitFor(() => expect(screen.queryByText('提升 io-analysis 根因命中率')).toBeNull());
+    expect(screen.getByText('风控链补一步')).toBeTruthy();
+    expect(screen.getByText('共 1/2 条')).toBeTruthy();
+    // 打开「待我决策」→ 两行都不在决策态 ⇒ 空筛选文案
+    fireEvent.click(screen.getByText(/待我决策 0/));
+    await waitFor(() => expect(screen.getByText('无匹配改进任务')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    await waitFor(() => expect(screen.getByText('提升 io-analysis 根因命中率')).toBeTruthy());
+    expect(screen.getByText('共 2/2 条')).toBeTruthy();
+  });
 });
