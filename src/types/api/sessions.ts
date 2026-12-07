@@ -692,3 +692,16 @@ export interface SessionNodeReq {
   node_id: string;
 }
 
+// 历史运行回放（#19）：以当前配置重跑源会话首条输入，产出成对样本。
+export interface ReplaySessionReq {
+  session_id: string;
+  // 空=源会话首条 user_input
+  input?: string;
+}
+
+export interface ReplaySessionView {
+  session_id: string;
+  case_id: string;
+  source_session_id: string;
+}
+
