@@ -678,6 +678,8 @@ export interface SessionNodeView {
   event_id_start: number;
   // 执行窗口结束事件 ID
   event_id_end: number;
+  // 旧结果（节点被重开待重跑；新结果落库自动清除）
+  stale: boolean;
 }
 
 export interface SessionNodesView {

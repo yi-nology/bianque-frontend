@@ -81,3 +81,32 @@ describe('EvalsView', () => {
     expect(vi.mocked(cancelEvalRun)).toHaveBeenCalledTimes(1);
   });
 });
+
+// 逐案差异（回归复盘）：按 case_id 对齐，只输出新增/移除/路由修复/回归/状态变化。
+describe('diffEvalCases', () => {
+  const c = (id: string, over: Record<string, unknown> = {}) => ({
+    case_id: id, entry: 'incident', status: 'succeeded', route_hit: true,
+    prompt_tokens: 10, completion_tokens: 5, llm_calls: 1, cost_usd: 0.01, error: '',
+    ...over,
+  }) as never;
+
+  it('路由修复/回归、状态变化、新增/移除各归一类', async () => {
+    const { diffEvalCases } = await import('./EvalsView');
+    const rows = diffEvalCases(
+      [c('a'), c('b', { route_hit: false }), c('c', { status: 'failed' }), c('gone')],
+      [c('a'), c('b'), c('c', { status: 'succeeded' }), c('new', { prompt_tokens: 20 })],
+    );
+    const by = Object.fromEntries(rows.map((r) => [r.case_id, r.kind]));
+    expect(by).toEqual({
+      b: 'route_fixed',
+      c: 'status_changed',
+      gone: 'removed',
+      new: 'added',
+    });
+    // a 无变化不出现在差异表
+    expect(rows.some((r) => r.case_id === 'a')).toBe(false);
+    // 路由回归方向
+    const reg = diffEvalCases([c('x')], [c('x', { route_hit: false })]);
+    expect(reg[0].kind).toBe('route_regressed');
+  });
+});

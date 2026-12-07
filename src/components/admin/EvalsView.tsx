@@ -2,7 +2,7 @@
 // （逐案状态/路由/成本）→ 两运行对比。数据面 /api/v1/evals（域模块 api/evals.ts）；
 // 真实 LLM 额度面（admin）。装载/轮询走 useListResource/usePolling 单源（2026-10-04
 // 收敛：此前手写 load+setInterval 是全项目孤例，401 不静默会重复轰 toast）。
-import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag, Upload } from 'antd';
+import { App as AntApp, Button, Form, Input, Modal, Select, Space, Table, Tag, Typography, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
@@ -20,6 +20,52 @@ const statusTag = (s: string) => (
   <Tag color={s === 'succeeded' ? 'green' : s === 'running' ? 'blue' : s === 'failed' ? 'red' : 'default'}>{s}</Tag>
 );
 
+// 逐案差异（回归复盘）：两次运行的案例按 case_id 对齐，只列「变了」的案例。
+// 路由修复/回归优先于状态变化（同一案例两者都变时只归一类，避免同一行重复）。
+export type EvalCaseDiffKind = 'added' | 'removed' | 'route_fixed' | 'route_regressed' | 'status_changed';
+export interface EvalCaseDiffRow {
+  case_id: string;
+  kind: EvalCaseDiffKind;
+  aStatus?: string;
+  bStatus?: string;
+  aRoute?: boolean;
+  bRoute?: boolean;
+  dTokens: number;
+  dCost: number;
+}
+export function diffEvalCases(a: EvalCaseView[], b: EvalCaseView[]): EvalCaseDiffRow[] {
+  const am = new Map(a.map((c) => [c.case_id, c]));
+  const bm = new Map(b.map((c) => [c.case_id, c]));
+  const out: EvalCaseDiffRow[] = [];
+  for (const c of a) {
+    if (!bm.has(c.case_id)) out.push({ case_id: c.case_id, kind: 'removed', aStatus: c.status, aRoute: c.route_hit, dTokens: 0, dCost: 0 });
+  }
+  for (const c of b) {
+    const prev = am.get(c.case_id);
+    if (!prev) {
+      out.push({ case_id: c.case_id, kind: 'added', bStatus: c.status, bRoute: c.route_hit, dTokens: c.prompt_tokens + c.completion_tokens, dCost: c.cost_usd || 0 });
+      continue;
+    }
+    const dTokens = (c.prompt_tokens + c.completion_tokens) - (prev.prompt_tokens + prev.completion_tokens);
+    const dCost = (c.cost_usd || 0) - (prev.cost_usd || 0);
+    let kind: EvalCaseDiffKind | null = null;
+    if (prev.route_hit !== c.route_hit) kind = c.route_hit ? 'route_fixed' : 'route_regressed';
+    else if (prev.status !== c.status) kind = 'status_changed';
+    if (kind) {
+      out.push({ case_id: c.case_id, kind, aStatus: prev.status, bStatus: c.status, aRoute: prev.route_hit, bRoute: c.route_hit, dTokens, dCost });
+    }
+  }
+  return out.sort((x, y) => x.case_id.localeCompare(y.case_id));
+}
+
+const DIFF_META: Record<EvalCaseDiffKind, { label: string; color: string }> = {
+  added: { label: '新增案例', color: 'blue' },
+  removed: { label: '移除案例', color: 'default' },
+  route_fixed: { label: '路由修复', color: 'green' },
+  route_regressed: { label: '路由回归', color: 'red' },
+  status_changed: { label: '状态变化', color: 'gold' },
+};
+
 export function EvalsView() {
   const { message, modal } = AntApp.useApp();
   const setsRes = useListResource<EvalSetView>(listEvalSets, '评测面加载失败');
@@ -31,6 +77,8 @@ export function EvalsView() {
   const [detail, setDetail] = useState<EvalRunDetail | null>(null);
   const [cmp, setCmp] = useState<{ a: number; b: number } | null>(null);
   const [cmpBody, setCmpBody] = useState<string>('');
+  const [cmpDiff, setCmpDiff] = useState<EvalCaseDiffRow[]>([]);
+  const [diffOpen, setDiffOpen] = useState(false);
   const teamOptions = toTeamOptions(useTeamInfos(importOpen)); // 弹窗开着才拉名册
 
   // 有运行在跑才轮询（usePolling mount 即拍一拍：此刻 runs 尚空，自然空转）。
@@ -123,6 +171,8 @@ export function EvalsView() {
       setCmpBody(
         `路由命中 ${sa.hits} vs ${sb.hits}｜cost $${sa.cost} vs $${sb.cost}｜tokens ${sa.ptok}+${sa.ctok} vs ${sb.ptok}+${sb.ctok}`,
       );
+      setCmpDiff(diffEvalCases(da.cases ?? [], db_.cases ?? []));
+      setDiffOpen(true);
     } catch (e) {
       message.error(errMsg(e, '对比失败'));
     }
@@ -172,6 +222,48 @@ export function EvalsView() {
     },
   ];
 
+  const diffColumns: ColumnsType<EvalCaseDiffRow> = [
+    { title: '案例', dataIndex: 'case_id', width: 150 },
+    {
+      title: '类别', dataIndex: 'kind', width: 100,
+      render: (k: EvalCaseDiffKind) => <Tag color={DIFF_META[k].color}>{DIFF_META[k].label}</Tag>,
+    },
+    {
+      title: '基准运行', width: 180,
+      render: (_, r) => (
+        <span style={{ fontSize: 12 }}>
+          {r.aStatus ? statusTag(r.aStatus) : '—'}
+          {r.aRoute !== undefined ? <Tag style={{ marginLeft: 4 }}>{r.aRoute ? '命中' : '未中'}</Tag> : null}
+        </span>
+      ),
+    },
+    {
+      title: '对照运行', width: 180,
+      render: (_, r) => (
+        <span style={{ fontSize: 12 }}>
+          {r.bStatus ? statusTag(r.bStatus) : '—'}
+          {r.bRoute !== undefined ? <Tag style={{ marginLeft: 4 }}>{r.bRoute ? '命中' : '未中'}</Tag> : null}
+        </span>
+      ),
+    },
+    {
+      title: 'Δtokens', width: 100,
+      render: (_, r) => (
+        <Typography.Text type={r.dTokens > 0 ? 'danger' : r.dTokens < 0 ? 'success' : 'secondary'}>
+          {r.dTokens > 0 ? `+${r.dTokens}` : String(r.dTokens)}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: 'Δcost', width: 100,
+      render: (_, r) => (
+        <Typography.Text type={r.dCost > 0 ? 'danger' : r.dCost < 0 ? 'success' : 'secondary'}>
+          {r.dCost === 0 ? '$0' : `${r.dCost > 0 ? '+' : ''}$${r.dCost.toFixed(4)}`}
+        </Typography.Text>
+      ),
+    },
+  ];
+
   const caseColumns: ColumnsType<EvalCaseView> = [
     { title: '案例', dataIndex: 'case_id', width: 130 },
     { title: 'entry', dataIndex: 'entry', width: 80 },
@@ -192,6 +284,11 @@ export function EvalsView() {
         <Button onClick={refreshAll}>刷新</Button>
         {cmp && <Tag closable onClose={() => setCmp(null)}>对比基准 #{cmp.a}</Tag>}
         {cmpBody && <Tag color="blue">{cmpBody}</Tag>}
+        {cmp && (
+          <Button size="small" onClick={() => setDiffOpen(true)}>
+            逐案差异 {cmpDiff.length}
+          </Button>
+        )}
       </Space>
       <Table<EvalSetView>
         rowKey="id"
@@ -270,6 +367,26 @@ export function EvalsView() {
       <Modal title={`运行 #${detail?.run.id ?? ''} 逐案`} open={detail != null} footer={null} onCancel={() => setDetail(null)} width={900}>
         {detail && (
           <Table<EvalCaseView> rowKey="case_id" size="small" dataSource={detail.cases} pagination={false} columns={caseColumns} />
+        )}
+      </Modal>
+      <Modal
+        title={`运行 #${cmp?.a ?? ''} ↔ #${cmp?.b ?? ''} 逐案差异（${cmpDiff.length}）`}
+        open={diffOpen}
+        footer={null}
+        onCancel={() => setDiffOpen(false)}
+        width={900}
+      >
+        {cmpDiff.length === 0 ? (
+          <Typography.Text type="secondary">两次运行逐案无差异（状态与路由均未变化）</Typography.Text>
+        ) : (
+          <Table<EvalCaseDiffRow>
+            rowKey="case_id"
+            size="small"
+            dataSource={cmpDiff}
+            pagination={false}
+            columns={diffColumns}
+            scroll={{ y: 420 }}
+          />
         )}
       </Modal>
     </div>
