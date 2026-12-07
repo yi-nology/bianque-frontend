@@ -50,6 +50,7 @@ interface RunNode {
   maxAttempts?: number; // 最近一次重试声明的上限
   lastError?: string; // 最近一次失败/重试的错误文本（有则显示）
   reworkCount?: number; // 人工退回重跑次数（approval_rework_requested 事件）
+  stale?: boolean; // 旧产物（节点被重开待重跑；新结果落库自动清除）
 }
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'timed_out', 'needs_review']);
@@ -273,12 +274,12 @@ export function RunDetailDrawer({
       for (const a of arts?.nodes ?? []) {
         if (seen.has(a.node_id)) continue;
         // 事件窗口可能截断：有产物但无 chain_node 事件的节点也补进表（来源=产物表）。
-        eventNodes.push({ id: a.node_id, type: '', status: a.status, at: a.updated_at, extra: {}, ref: a.ref, hasArtifact: true });
+        eventNodes.push({ id: a.node_id, type: '', status: a.status, at: a.updated_at, extra: {}, ref: a.ref, hasArtifact: true, stale: a.stale });
       }
       setDetail(d);
       setNodes(eventNodes.map((n) => {
         const a = byID.get(n.id);
-        return a ? { ...n, ref: a.ref, hasArtifact: true, status: n.status || a.status } : n;
+        return a ? { ...n, ref: a.ref, hasArtifact: true, status: n.status || a.status, stale: a.stale } : n;
       }));
       setEvents(hist.events);
       setScanned(hist.scanned);
@@ -466,7 +467,15 @@ export function RunDetailDrawer({
       ),
     },
     { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag>{v || '—'}</Tag> },
-    { title: '状态', dataIndex: 'status', width: 110, render: (v: string) => <StatusBadge kind="node" status={v} /> },
+    {
+      title: '状态', dataIndex: 'status', width: 130,
+      render: (v: string, r: RunNode) => (
+        <Space size={4}>
+          <StatusBadge kind="node" status={v} />
+          {r.stale ? <Tag color="orange">旧结果</Tag> : null}
+        </Space>
+      ),
+    },
     { title: '时间', dataIndex: 'at', width: 150, render: (v: string) => fmtDateTime(v) },
     {
       title: '耗时',
@@ -770,6 +779,10 @@ export function RunDetailDrawer({
                 { key: 'id', label: '节点', children: inspect.id, span: 2 },
                 { key: 'type', label: '类型', children: inspect.type || '—' },
                 { key: 'status', label: '状态', children: <StatusBadge kind="node" status={inspect.status} /> },
+                {
+                  key: 'stale', label: '产物状态',
+                  children: inspect.stale ? <Tag color="orange">旧结果（节点已重开，待重跑覆盖）</Tag> : '当前有效',
+                },
                 {
                   key: 'retry',
                   label: '重试',
