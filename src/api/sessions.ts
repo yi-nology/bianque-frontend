@@ -27,6 +27,8 @@ import type {
   PromoteQueueItemView,
   QueueItemReq,
   RenameSessionReq,
+  ReplaySessionReq,
+  ReplaySessionView,
   RerunNodeReq,
   RerunNodeView,
   SessionDetailView,
@@ -332,6 +334,15 @@ export function forkSession(sessionId: string, input = ''): Promise<CreateSessio
     session_id: sessionId,
     input,
   } satisfies Partial<ForkSessionReq>);
+}
+
+// replaySession 历史运行回放（#19）：以当前配置重跑源会话首条输入；input 空=用原输入。
+// 返回新会话（独立运行），源会话/产物不动。
+export function replaySession(sessionId: string, input = ''): Promise<ReplaySessionView> {
+  return post(`${BASE}/sessions/${encodeURIComponent(sessionId)}/replay`, {
+    session_id: sessionId,
+    input,
+  } satisfies Partial<ReplaySessionReq>);
 }
 
 // ── 只读分享（token 制，可撤销）──

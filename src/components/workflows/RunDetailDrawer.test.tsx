@@ -16,9 +16,10 @@ vi.mock('../../api/sessions', () => ({
   pauseSession: vi.fn(),
   resumeSession: vi.fn(),
   cancelSession: vi.fn(),
+  replaySession: vi.fn(async () => ({ session_id: 's-replay', case_id: 'c-replay', source_session_id: 's1' })),
 }));
 
-import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, rerunSessionNode, resumeSession } from '../../api/sessions';
+import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, replaySession, rerunSessionNode } from '../../api/sessions';
 import { copyText } from '../../utils/clipboard';
 import { RunDetailDrawer, eventAgent, eventPreview, nodeDuration, nodeScopedEvents, parseNodeReport } from './RunDetailDrawer';
 
@@ -121,6 +122,28 @@ describe('RunDetailDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: /取\s*消$/ }));
     fireEvent.click(await screen.findByRole('button', { name: /取消运行/ }));
     await waitFor(() => expect(cancelSession).toHaveBeenCalledWith('s1'));
+  });
+
+  it('历史运行回放：填覆盖输入 → 调 replay 并跳新会话（#19）', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: {
+        session_id: 's1', case_id: 'c1', status: 'succeeded', title: '可回放', host: 'h1',
+        entry: 'chain', prompt_tokens: 1, completion_tokens: 0, llm_calls: 1, cost_usd: 0,
+      },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([] as never);
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /回\s*放/ }));
+    await waitFor(() => expect(screen.getByText('回放历史运行（当前配置）')).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText(/留空=使用源会话首条输入/), { target: { value: '换参数重跑' } });
+    const replayBtns = screen.getAllByRole('button', { name: /^回\s*放$/ });
+    fireEvent.click(replayBtns[replayBtns.length - 1]);
+    await waitFor(() => expect(replaySession).toHaveBeenCalledWith('s1', '换参数重跑'));
   });
 
   it('无常节点事件显式提示（不假装无执行）', async () => {

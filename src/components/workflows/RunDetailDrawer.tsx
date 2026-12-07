@@ -3,12 +3,12 @@
 // 数据面只用现成两端点：getSession（会话元信息）+ events?format=json（chain_node
 // 事件流）。节点 = chain_node 事件按 node_id/path 去重后的最新状态；不新增后端
 // 端点，事件有损/非链式运行显式提示（不假装「没有节点=没有执行」）。
-import { App as AntApp, Alert, Button, Checkbox, Descriptions, Drawer, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Checkbox, Descriptions, Drawer, Input, Modal, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
 import { errMsg } from '../../api/client';
-import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, rerunSessionNode, resumeSession } from '../../api/sessions';
+import { cancelSession, getSession, getSessionNode, listEventsBefore, listSessionNodeEvents, listSessionNodes, pauseSession, replaySession, rerunSessionNode, resumeSession } from '../../api/sessions';
 import { useAssetNav } from '../../store/assetNavStore';
 import { fmtDateTime } from '../../utils/datetime';
 import { copyText } from '../../utils/clipboard';
@@ -254,6 +254,10 @@ export function RunDetailDrawer({
   const [topoOpen, setTopoOpen] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // 历史运行回放（#19）：以当前配置重跑源会话首条输入，产出独立新会话。
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayInput, setReplayInput] = useState('');
+  const [replaying, setReplaying] = useState(false);
 
   const sid = run?.session_id ?? '';
   const slug = chainSlugOf({ entry: detail?.session?.entry, pinned_expert: detail?.session?.pinned_expert });
@@ -377,6 +381,22 @@ export function RunDetailDrawer({
       message.error(errMsg(e, status === 'paused' ? '继续失败' : '暂停失败（仅运行中的工作流可暂停）'));
     } finally {
       setPausing(false);
+    }
+  };
+
+  const doReplay = async () => {
+    if (!sid) return;
+    setReplaying(true);
+    try {
+      const r = await replaySession(sid, replayInput.trim());
+      setReplayOpen(false);
+      message.success(`已回放为新会话 ${r.session_id}`);
+      onClose();
+      openSession(r.session_id);
+    } catch (e) {
+      message.error(errMsg(e, '回放失败'));
+    } finally {
+      setReplaying(false);
     }
   };
 
@@ -582,6 +602,9 @@ export function RunDetailDrawer({
               }}
             >
               链接
+            </Button>
+            <Button size="small" onClick={() => { setReplayInput(''); setReplayOpen(true); }}>
+              回放
             </Button>
             {slug ? (
               <Button size="small" onClick={() => setTopoOpen(true)}>
@@ -947,6 +970,29 @@ export function RunDetailDrawer({
           </>
         ) : null}
       </Drawer>
+      <Modal
+        title="回放历史运行（当前配置）"
+        open={replayOpen}
+        onOk={() => void doReplay()}
+        onCancel={() => setReplayOpen(false)}
+        okText="回放"
+        confirmLoading={replaying}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          以「当前」专家/工作流/模型配置重跑源会话的首条输入，生成一个独立新会话（源运行与产物不变），
+          用于新旧配置成对样本对比。
+        </Typography.Paragraph>
+        <Typography.Text strong>覆盖输入（可选）</Typography.Text>
+        <Input.TextArea
+          rows={4}
+          value={replayInput}
+          onChange={(e) => setReplayInput(e.target.value)}
+          placeholder="留空=使用源会话首条输入；填写则按新输入回放"
+          maxLength={8000}
+          style={{ marginTop: 6 }}
+        />
+      </Modal>
       {slug ? (
         <ChainTopologyDrawer
           open={topoOpen}
