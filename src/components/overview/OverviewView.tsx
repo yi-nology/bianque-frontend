@@ -17,6 +17,7 @@ import { useAssetNav } from '../../store/assetNavStore';
 import { useAuthStore } from '../../store/authStore';
 import { UsageReportCard } from './UsageReportCard';
 import { EfficiencyCard } from './EfficiencyCard';
+import { DeliveryAnalyticsCard } from './DeliveryAnalyticsCard';
 import { useSessionStore } from '../../store/sessionStore';
 import { BarChart } from '../charts/BarChart';
 import { LineChart } from '../charts/LineChart';
@@ -407,6 +408,8 @@ export function OverviewView() {
           <EfficiencyCard isAdmin={isAdmin} />
         </div>
       )}
+
+      <DeliveryAnalyticsCard />
 
       {isAdmin && alerts && <AlertsCard alerts={alerts} days={days} onOpenSession={openSession} />}
 

@@ -120,3 +120,64 @@ export interface DispatchRequirementView {
   requirement: RequirementView;
 }
 
+// 交付分析（LoopForge Observability 交付 Tab 对齐）：四段漏斗 + 下钻 + 明细。
+export interface DeliveryFunnelView {
+  total: number;
+  dispatched: number;
+  succeeded: number;
+  delivered: number;
+  reopened: number;
+}
+
+export interface DeliveryOwnerRowView {
+  owner: string;
+  total: number;
+  in_progress: number;
+  delivered: number;
+  delivery_pct: number;
+}
+
+export interface DeliverySourceRowView {
+  source: string;
+  total: number;
+  dispatched: number;
+  delivered: number;
+}
+
+export interface DeliveryChainRowView {
+  chain_slug: string;
+  total: number;
+  dispatched: number;
+  succeeded: number;
+  delivered: number;
+  delivery_pct: number;
+}
+
+export interface DeliveryDetailRowView {
+  id: number;
+  title: string;
+  owner: string;
+  status: string;
+  delivery_state: string;
+  source_type: string;
+  chain_slug: string;
+  latest_session_state: string;
+  session_count: number;
+  updated_at: string;
+}
+
+export interface DeliveryAnalyticsReq {
+  // 1–365，缺省 30
+  days?: number;
+}
+
+export interface DeliveryAnalyticsView {
+  days: number;
+  generated_at: string;
+  funnel: DeliveryFunnelView;
+  by_owner: DeliveryOwnerRowView[];
+  by_source: DeliverySourceRowView[];
+  by_chain: DeliveryChainRowView[];
+  details: DeliveryDetailRowView[];
+}
+

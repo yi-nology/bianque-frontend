@@ -2,6 +2,7 @@
 // 交付/关联/解除关联/删除。Req 类型=IDL 生成件（ts-gen），字段判据面在生产者
 //（与 sessions.ts 同款纪律：IDL 改字段 → 本文件编译红）。
 import type {
+  DeliveryAnalyticsView,
   CreateRequirementReq,
   DeleteRequirementReq,
   DispatchRequirementReq,
@@ -27,6 +28,11 @@ export interface ListRequirementsOpts {
   q?: string;
   assignee?: string;
   unassigned?: boolean;
+}
+
+// 交付分析（LoopForge 统计·交付 Tab）：四段漏斗 + 负责人/来源/工作流下钻 + 明细。
+export function getDeliveryAnalytics(days = 30): Promise<DeliveryAnalyticsView> {
+  return get(`${BASE}/requirements/analytics?days=${days}`);
 }
 
 export function listRequirements(opts: ListRequirementsOpts = {}): Promise<RequirementList> {
