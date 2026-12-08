@@ -88,6 +88,7 @@ export function createSession(
   cluster?: string,
   fileIds?: string[],
   customInstruction?: string,
+  thinking?: string,
 ): Promise<CreateSessionView> {
   // 意图驱动创建（2026-09-23）：控制台不再传 entry/host/cluster——业务类型由意图路由
   // 从文本决定，目标（本机/远程主机/K8s 集群）由系统识别或会话内反问（@target: 状态机）。
@@ -97,6 +98,7 @@ export function createSession(
   // cluster=K8s 诊断目标集群（=kubeconfig 凭证名；host 与 cluster 二选一）。
   // fileIds=随附附件（批次八十三先传后绑：先 api/files.uploadFile 拿 id）。
   // customInstruction=会话级自定义设定（批次二百三十五「灵魂设定」；空省略=未设置）。
+  // thinking=新会话思考档（0.22：auto|on|off；空省略=个人偏好/平台缺省）。
   return post(`${BASE}/sessions`, {
     entry: entry || undefined,
     input,
@@ -106,6 +108,7 @@ export function createSession(
     policy_mode: policyMode || undefined,
     file_ids: fileIds?.length ? fileIds : undefined,
     custom_instruction: customInstruction || undefined,
+    thinking: thinking || undefined,
   } satisfies Partial<CreateSessionReq>);
 }
 

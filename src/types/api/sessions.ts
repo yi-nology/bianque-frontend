@@ -215,6 +215,8 @@ export interface CreateSessionReq {
   team_slug: string;
   // 会话级自定义设定（批次二百三十五「灵魂设定」；空=未设置）
   custom_instruction: string;
+  // 新会话思考档（auto|on|off；空=个人偏好/平台缺省；
+  thinking?: string;
 }
 
 export interface ForkSessionReq {

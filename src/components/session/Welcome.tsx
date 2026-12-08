@@ -1,27 +1,36 @@
-// 欢迎台（LoopForge AI 工作台首页对齐，0.21）：品牌入场 + 大标题 + 输入卡 + 「可以这样开始」starter 卡。
+// 欢迎台（LoopForge AI 工作台首页对齐，0.22 深度版）：
+// 品牌入场 + 大标题 + 输入卡（附件/@ 资源/思考/策略/专家）+「可以这样开始」starter 卡。
 //
-// 与 LoopForge 的同构点：starter 卡在输入卡**下方**、卡面=图标/标题/描述/三步流程；
-// 输入卡 footer 内联执行策略与专家选择（对应 LoopForge 的 permission/model picker）。
-// 保留本仓的直发语义：点卡即按样例描述建会话（不等二次确认），描述仍可在会话内补充。
-// 策略缺省优先取个人偏好（0.20 /me/preferences），偏好不可用时回落平台缺省 confirm。
-import { App as AntApp, Button, Select } from 'antd';
-import { Sender } from '@ant-design/x';
+// 与 LoopForge composer 同构：附件先传后绑、@ 资源候选（主机/集群/链/知识/技能/自动化）、
+// 思考档/执行策略/执行专家三个内联选择器；starter 卡在输入卡下方、卡面=图标/标题/描述/三步流程。
+// 保留本仓直发语义：点卡即按样例描述建会话；描述仍可在会话内补充。
+// 偏好（0.20）作为缺省：策略、思考档在用户未显式选择时由 /me/preferences 提供。
+import { App as AntApp, Button, Select, Tooltip, Upload } from 'antd';
+import { Attachments, Sender } from '@ant-design/x';
 import {
   BugOutlined,
+  DeleteOutlined,
+  PaperClipOutlined,
   QuestionCircleOutlined,
   SafetyCertificateOutlined,
   ScanOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ClipboardEvent } from 'react';
 import { createSession } from '../../api/sessions';
 import { getMyPreferences } from '../../api/auth';
 import { listExperts } from '../../api/experts';
 import { errMsg } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { POLICY_MODE_PLAIN } from '../../utils/vocab';
+import { useHostOptions } from '../../hooks/useHostOptions';
 import type { ExpertView } from '../../types/api';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
+import { useComposerUploads } from './useComposerUploads';
+import { AtPanel } from './composerPanels';
+import { buildAtGroups, ensureAtResources, injectAtToken, type AtRef } from './atResources';
+import { resolveComposerKey } from './composerKeyboard';
 
 // 分时问候（批次六百三十九，ZCode ConversationDraftEmptyState 对标）：六档时段问候——
 // 空态标题不再是恒定「我能帮你做什么」，打开控制台像一句招呼而不是一条机器文案。
@@ -42,6 +51,23 @@ const POLICY_SHORT_OPTIONS = Object.entries(POLICY_MODE_PLAIN).map(([value, v]) 
   value,
   label: v.label,
 }));
+
+// 思考档（LoopForge effort picker 对齐）：空=跟随个人偏好/平台缺省。
+const THINKING_OPTIONS = [
+  { value: '', label: '思考：跟随偏好' },
+  { value: 'auto', label: '思考：自动' },
+  { value: 'on', label: '思考：深思' },
+  { value: 'off', label: '思考：速答' },
+];
+
+// 目标选择值 → 创建参数（纯函数，测试钉）：空=自动识别（不传 host/cluster，
+// 让意图路由/反问接手）；local=本机；host:/cluster: 显式目标（跳过反问）。
+export function resolveTarget(target: string): { host: string; cluster: string } {
+  if (target === 'local') return { host: 'localhost', cluster: '' };
+  if (target.startsWith('host:')) return { host: target.slice(5), cluster: '' };
+  if (target.startsWith('cluster:')) return { host: '', cluster: target.slice(8) };
+  return { host: '', cluster: '' };
+}
 
 // starter 卡（LoopForge homeStarters 形态：icon/tone/title/description/steps）：
 // 描述与 e2e/评测用例同源的表达习惯——点卡等同于一次真实提问；steps 只做流程提示。
@@ -90,17 +116,56 @@ export function Welcome(props: {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   // 输入卡 footer 的内联选择（LoopForge composer picker 对齐）：
-  // 策略缺省取个人偏好；专家缺省空=自动路由。
+  // 策略/思考缺省取个人偏好；专家缺省空=自动路由。
   const [policyMode, setPolicyMode] = useState('confirm');
+  const [thinking, setThinking] = useState('');
   const [expertSlug, setExpertSlug] = useState('');
+  const [target, setTarget] = useState('');
   const [experts, setExperts] = useState<ExpertView[]>([]);
+  // 目标选择（LoopForge sandbox/machine picker 对齐）：空=自动识别（仍走目标反问）；
+  // local=本机；host:/cluster: 前缀显式跳过目标反问。
+  const { hosts, clusters } = useHostOptions(role !== 'anonymous');
+  const { pendingFiles, uploading, dragOver, pickOne, removeFile, clearPendingFiles, onDragOver, onDragLeave, onDrop, onPaste } =
+    useComposerUploads();
+  // @ 资源候选（与活动会话 Composer 同一数据/注入单源）：惰性加载、失败静默降级。
+  const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(value);
+  const atActive = !!atMatch;
+  const atQuery = atMatch ? atMatch[1] : '';
+  const [atLoaded, setAtLoaded] = useState(0);
+  const [atLoading, setAtLoading] = useState(false);
+  const [atIdx, setAtIdx] = useState(0);
+  const [atSuppressed, setAtSuppressed] = useState(false);
+  const suppressSubmit = useRef(false);
+  useEffect(() => {
+    if (!atActive) return;
+    setAtLoading(true);
+    void ensureAtResources()
+      .catch(() => undefined)
+      .then(() => {
+        setAtLoading(false);
+        setAtLoaded((n) => n + 1);
+      });
+  }, [atActive]);
+  const atGroups = useMemo(
+    () => (atActive ? buildAtGroups(atQuery) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [atActive, atQuery, atLoaded],
+  );
+  const atFlat = useMemo(() => atGroups.flatMap((g) => g.items), [atGroups]);
+  const atOpen = atActive && atFlat.length > 0 && !atSuppressed;
+  const atCur = Math.min(atIdx, Math.max(atFlat.length - 1, 0));
+  useEffect(() => {
+    setAtIdx(0);
+  }, [atQuery]);
 
   useEffect(() => {
     if (role === 'anonymous') return;
     let alive = true;
     void getMyPreferences()
       .then((p) => {
-        if (alive && p.policy_mode) setPolicyMode(p.policy_mode);
+        if (!alive) return;
+        if (p.policy_mode) setPolicyMode(p.policy_mode);
+        if (p.thinking) setThinking(p.thinking);
       })
       .catch(() => {});
     void listExperts()
@@ -113,13 +178,36 @@ export function Welcome(props: {
     };
   }, [role]);
 
+  // @ 选择：专家=设专家下拉并剥掉输入里的 @query；其余=注入 [@type:name] 纯文本标记。
+  const pickAtRef = (ref: AtRef) => {
+    if (ref.type === 'expert') {
+      setExpertSlug(ref.name);
+      setValue((cur) => cur.replace(/(?:^|\s)@([^\s@]*)$/, '').trimEnd());
+      return;
+    }
+    setValue((cur) => injectAtToken(cur, ref));
+  };
+
   const submit = (textArg?: string) => {
     const text = (textArg ?? value).trim();
     if (!text || busy) return;
+    // 目标解析：空=自动识别；local=本机；host:/cluster: 显式目标（跳过反问）。
+    const { host, cluster } = resolveTarget(target);
     setBusy(true);
-    void createSession(text, '', '', expertSlug || undefined, policyMode)
+    void createSession(
+      text,
+      host,
+      '',
+      expertSlug || undefined,
+      policyMode,
+      cluster || undefined,
+      pendingFiles.map((f) => f.file_id),
+      undefined,
+      thinking || undefined,
+    )
       .then((r) => {
         setValue('');
+        clearPendingFiles();
         onCreated(r.session_id);
       })
       .catch((e) => message.error(errMsg(e, '创建失败')))
@@ -133,6 +221,12 @@ export function Welcome(props: {
   const expertOptions = [
     { value: '', label: '自动路由专家' },
     ...experts.map((e) => ({ value: e.slug, label: e.name || e.slug })),
+  ];
+  const targetOptions = [
+    { value: '', label: '目标：自动识别' },
+    { value: 'local', label: '目标：本机' },
+    ...clusters.map((c) => ({ value: `cluster:${c}`, label: `集群 ${c}` })),
+    ...hosts.map((h) => ({ value: `host:${h.host}`, label: `主机 ${h.host}` })),
   ];
 
   return (
@@ -154,15 +248,129 @@ export function Welcome(props: {
           </p>
         </div>
       </div>
-      <div className="welcome-box">
+      <div
+        className="welcome-box"
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+        onPaste={onPaste as (e: ClipboardEvent<HTMLDivElement>) => void}
+      >
         <Sender
           value={value}
-          onChange={setValue}
-          onSubmit={() => submit()}
+          onChange={(v) => {
+            setValue(v);
+            setAtSuppressed(false);
+          }}
+          onSubmit={() => {
+            if (suppressSubmit.current) {
+              suppressSubmit.current = false;
+              return;
+            }
+            submit();
+          }}
+          onKeyDown={(e) => {
+            const action = resolveComposerKey(e.key, {
+              atActive,
+              atOpen,
+              atLoading,
+              atLen: atFlat.length,
+              atCur,
+              slashOpen: false,
+              slashLen: 0,
+              slashCur: 0,
+              running: false,
+              value,
+              histIdx: -1,
+              histLen: 0,
+            });
+            if (!action) return;
+            const stop = () => {
+              e.preventDefault();
+              e.stopPropagation();
+            };
+            const guardSubmit = () => {
+              suppressSubmit.current = true;
+              window.setTimeout(() => {
+                suppressSubmit.current = false;
+              }, 200);
+            };
+            switch (action.type) {
+              case 'at-loading-guard':
+                stop();
+                guardSubmit();
+                return;
+              case 'at-move':
+                stop();
+                setAtIdx(action.index);
+                return;
+              case 'at-pick': {
+                stop();
+                guardSubmit();
+                const picked = atFlat[atCur];
+                if (picked) pickAtRef(picked);
+                return;
+              }
+              case 'close-at':
+                stop();
+                setAtSuppressed(true);
+                return;
+              default:
+                return;
+            }
+          }}
           loading={busy}
-          placeholder="描述问题即可，如：web-01 负载飙到 8，接口超时"
+          placeholder="描述问题即可，如：web-01 负载飙到 8，接口超时；输入 @ 可引用主机/知识/技能"
+          prefix={
+            <Upload
+              multiple
+              showUploadList={false}
+              beforeUpload={(file) => {
+                void pickOne(file);
+                return Upload.LIST_IGNORE; // 手动接管：进度走待发芯片
+              }}
+            >
+              <Tooltip title="附日志 / 配置 / 截图（文本类内容会随本轮诊断一并分析）">
+                <Button size="small" type="text" loading={uploading} icon={<PaperClipOutlined />} aria-label="上传附件" />
+              </Tooltip>
+            </Upload>
+          }
+          header={
+            pendingFiles.length > 0 ? (
+              <Attachments
+                className="composer-attachments"
+                overflow="scrollX"
+                items={pendingFiles.map((f) => ({
+                  uid: f.file_id,
+                  name: f.filename,
+                  size: f.size,
+                  status: 'done' as const,
+                  mask: (
+                    <Button
+                      size="small"
+                      shape="circle"
+                      icon={<DeleteOutlined />}
+                      onClick={() => removeFile(f.file_id)}
+                    />
+                  ),
+                }))}
+              />
+            ) : undefined
+          }
           footer={
             <div className="welcome-chips">
+              <Select
+                size="small"
+                variant="borderless"
+                aria-label="诊断目标"
+                value={target}
+                options={targetOptions}
+                onChange={(v) => setTarget(String(v))}
+                showSearch
+                optionFilterProp="label"
+                popupMatchSelectWidth={false}
+                style={{ maxWidth: 170 }}
+                disabled={role === 'anonymous'}
+              />
               <Select
                 size="small"
                 variant="borderless"
@@ -172,6 +380,16 @@ export function Welcome(props: {
                 onChange={(v) => setPolicyMode(String(v))}
                 popupMatchSelectWidth={false}
                 style={{ maxWidth: 180 }}
+              />
+              <Select
+                size="small"
+                variant="borderless"
+                aria-label="思考档"
+                value={thinking}
+                options={THINKING_OPTIONS}
+                onChange={(v) => setThinking(String(v))}
+                popupMatchSelectWidth={false}
+                style={{ maxWidth: 150 }}
               />
               <Select
                 size="small"
@@ -193,6 +411,12 @@ export function Welcome(props: {
             </div>
           }
         />
+        {atOpen && (
+          <div className="welcome-at-menu">
+            <AtPanel groups={atGroups} cursor={atCur} onPick={pickAtRef} />
+          </div>
+        )}
+        {dragOver && <div className="composer-drop-mask">松开上传文件</div>}
       </div>
       {/* 「可以这样开始」starter 卡（LoopForge 首页卡语言）：放在输入卡下方，
           点卡即按样例直发；步骤条只做流程提示，不参与交互。 */}
