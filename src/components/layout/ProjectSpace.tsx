@@ -36,8 +36,6 @@ export function ProjectSelect() {
 
   if (anonymous) return null;
 
-  // 'all' 是历史存储兼容态：对新建语义等同未归属。
-  const value = activeId === 'all' ? 'none' : activeId;
   const options = [{ value: 'none', label: '未归属' }, ...items.map((p) => ({ value: p.id, label: p.name }))];
 
   return (
@@ -47,7 +45,7 @@ export function ProjectSelect() {
           size="small"
           variant="borderless"
           aria-label="项目"
-          value={value}
+          value={activeId}
           options={options}
           onChange={(v) => setActive(String(v))}
           optionFilterProp="label"
