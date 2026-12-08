@@ -211,9 +211,9 @@ export interface CreateSessionReq {
   host: string;
   // 显式绑定执行专家；空=自动路由（专家粘性会话）
   expert_slug: string;
-  // 执行策略模式（spec 2026-09-14-policy-modes-audit-gate-design）：
+  // 执行策略模式 confirm|auto|plan|full（空=conf 缺省档；spec 2026-09-14-policy-modes-audit-gate-design）
   policy_mode?: string;
-  // confirm|auto|plan|full；空=conf 缺省档
+  // K8s 诊断目标集群（=kubeconfig 凭证名；host 与 cluster 二选一）
   cluster: string;
   // 随附附件（批次八十三，先传后绑；先 POST /files 拿 id）
   file_ids: string[];

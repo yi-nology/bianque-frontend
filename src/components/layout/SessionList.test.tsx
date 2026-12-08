@@ -1,6 +1,8 @@
-// SessionHistory 组件测试（jsdom）：时间分组折叠/持久化/过滤强制展开/选中跟随滚动/
-// 折叠组选中提示点/键盘选中/深链数据后到补滚。
-// store 用真实 zustand（setState 注入夹具），仅 api 层 mock（键盘选中会触发详情拉取）。
+// SessionHistory 组件测试（jsdom）：项目手风琴分组（0.23：置顶/待审批/项目组/未归属）、
+// 折叠持久化、过滤强制展开、组内「显示更多」、组头操作（+ 新建会话归属/编辑项目）、
+// 选中跟随滚动/折叠组选中提示点/键盘选中/深链数据后到补滚。
+// store 用真实 zustand（setState 注入夹具），api 层 mock（键盘选中会触发详情拉取；
+// 项目清单走 projectStore 夹具种子，组件挂载即拉项目清单）。
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App as AntApp } from 'antd';
@@ -8,7 +10,9 @@ import { cleanup, fireEvent, render, screen, act } from '@testing-library/react'
 import { SessionHistory } from './SessionList';
 import { useSessionStore } from '../../store/sessionStore';
 import { useAuthStore } from '../../store/authStore';
-import type { SessionSummaryView } from '../../types/api';
+import { useProjectStore } from '../../store/projectStore';
+import { useAssetNav } from '../../store/assetNavStore';
+import type { ProjectView, SessionSummaryView } from '../../types/api';
 
 vi.mock('../../api/sessions', () => ({
   deleteSession: vi.fn(async () => ({})),
@@ -16,6 +20,18 @@ vi.mock('../../api/sessions', () => ({
   // 详情拉取永不落定：键盘选中用例只关心 selectedId 落store，不关心后续链路
   getSession: vi.fn(() => new Promise(() => {})),
   listSessions: vi.fn(async () => ({ items: [], next_cursor: '' })),
+}));
+
+// 项目清单/团队接口 mock：SessionList 挂载即拉项目（store 内部去重）；编辑弹窗建表单拉团队
+vi.mock('../../api/projects', () => ({
+  listProjects: vi.fn(async () => ({ items: [] })),
+  createProject: vi.fn(async () => ({ id: 'proj-new', name: 'x', description: '', color: '', team_id: '', creator: '', created_at: '', updated_at: '' })),
+  updateProject: vi.fn(async () => ({ id: 'proj-a', name: 'x', description: '', color: '', team_id: '', creator: '', created_at: '', updated_at: '' })),
+  deleteProject: vi.fn(async () => ({ id: 'proj-a', unassigned_sessions: 0 })),
+}));
+
+vi.mock('../../api/teams', () => ({
+  myTeams: vi.fn(async () => ({ slugs: [] })),
 }));
 
 const COLLAPSED_KEY = 'bq.console.historyGroupsCollapsed';
@@ -48,6 +64,30 @@ const yesterdayRow = fixture({
 const oldRow = fixture({ session_id: 's-old', case_id: 'c-old', title: '陈年会话', updated_at: new Date(Date.now() - 30 * 24 * 3600_000).toISOString() });
 const waitingRow = fixture({ session_id: 's-wait', case_id: 'c-wait', title: '待审批会话', status: 'waiting_approval', updated_at: new Date().toISOString() });
 
+// 项目夹具（0.23 项目手风琴）：projA 更新时间较新（清单序在前）；projB 空项目组用
+const projA: ProjectView = { id: 'proj-a', name: '支付网关', description: '', color: '#e85d75', team_id: '', creator: '', created_at: '', updated_at: '' };
+const projB: ProjectView = { id: 'proj-b', name: '618 保障', description: '', color: '', team_id: '', creator: '', created_at: '', updated_at: '' };
+
+// projA 内的会话夹具：i 越大 updated_at 越新（组内排序新→旧 = 序号倒序展示）
+function projSession(i: number): SessionSummaryView {
+  return fixture({
+    session_id: `s-p${i}`,
+    case_id: `c-p${i}`,
+    title: `项目会话${i}`,
+    project_id: 'proj-a',
+    updated_at: new Date(Date.now() - (7 - i) * 60_000).toISOString(),
+  });
+}
+
+function seedProjects(items: ProjectView[]) {
+  useProjectStore.setState({ items, activeId: 'none', loaded: true });
+}
+
+// 项目清单种子复位（文件级：每个用例前清项目清单，describe 级 beforeEach 再叠会话夹具）
+beforeEach(() => {
+  useProjectStore.setState({ items: [], activeId: 'none', loaded: true });
+});
+
 function seedStore(sessions: SessionSummaryView[], selectedId: string | null = null) {
   // 批B3：分页切片一并复位（游标缺省空=已尽 → 既有用例不见「加载更多」按钮）
   useSessionStore.setState({ sessions, selectedId, listFailCount: 0, sessionsNextCursor: '', sessionsLoadingMore: false });
@@ -73,17 +113,36 @@ describe('SessionHistory 侧栏会话历史', () => {
     vi.clearAllMocks();
   });
 
-  it('时间分组渲染：待审批置顶 + 组内计数 + 选中行标记', () => {
-    seedStore([oldRow, todayRow, waitingRow, yesterdayRow], 's-today');
-    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
-    // 「待审批」组头与行内状态 Tag 同文案，用 role 精确锚定组头
-    expect(screen.getByRole('button', { name: /待审批分组/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /今天分组/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /昨天分组/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /更早分组/ })).toBeTruthy();
-    expect(screen.getByText('今晚会话')).toBeTruthy();
+  it('项目分组渲染：置顶/待审批先于项目组，未归属殿后；组头计数+选中标记', () => {
+    seedProjects([projA, projB]);
+    // projB 有会话（避免空组占位干扰计数断言）；oldRow/todayRow 无 project_id → 未归属
+    const pbRow = fixture({ session_id: 's-pb', case_id: 'c-pb', title: '保障会话', project_id: 'proj-b', updated_at: new Date().toISOString() });
+    const paYesterday = fixture({ session_id: 's-pa-y', case_id: 'c-pa-y', title: '网关会话', project_id: 'proj-a', updated_at: new Date(Date.now() - 24 * 3600_000).toISOString() });
+    seedStore([oldRow, todayRow, waitingRow, pbRow, paYesterday], 's-today');
+    const { container } = render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    // 组序（aria-label 锚定）：待审批 < 支付网关 < 618 保障 < 未归属
+    const html = container.innerHTML;
+    const idx = (t: string) => html.indexOf(t);
+    expect(idx('待审批分组')).toBeGreaterThan(-1);
+    expect(idx('待审批分组')).toBeLessThan(idx('支付网关分组'));
+    expect(idx('支付网关分组')).toBeLessThan(idx('618 保障分组'));
+    expect(idx('618 保障分组')).toBeLessThan(idx('未归属分组'));
+    // 组头计数
+    expect(screen.getByRole('button', { name: '折叠支付网关分组（1 个会话）' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '折叠未归属分组（2 个会话）' })).toBeTruthy();
     // 选中行 data-selected 落标（scrollIntoView 跟随的查询锚点）
     expect(document.querySelector('[data-selected="true"]')?.textContent).toContain('今晚会话');
+  });
+
+  it('project_id 失联项目（已删/不可见）回落未归属：会话不消失', () => {
+    seedProjects([projA]);
+    const gone = fixture({ session_id: 's-gone', case_id: 'c-gone', title: '孤儿会话', project_id: 'proj-gone', updated_at: new Date().toISOString() });
+    seedStore([todayRow, gone]);
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    // proj-gone 不在清单 ⇒ 孤儿会话与 todayRow 一同落未归属组
+    expect(screen.getByRole('button', { name: '折叠未归属分组（2 个会话）' })).toBeTruthy();
+    expect(screen.getByText('孤儿会话')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /proj-gone/ })).toBeNull();
   });
 
   it('行前置状态槽：running 行挂脉冲点，终态行不挂', () => {
@@ -109,36 +168,38 @@ describe('SessionHistory 侧栏会话历史', () => {
   });
 
   it('分组可折叠：点组头收起本组行，计数保留在 aria 标签', () => {
-    seedStore([todayRow, yesterdayRow]);
+    seedProjects([projA]);
+    const paRow = fixture({ session_id: 's-pa', case_id: 'c-pa', title: '网关会话', project_id: 'proj-a', updated_at: new Date(Date.now() - 24 * 3600_000).toISOString() });
+    seedStore([todayRow, paRow]);
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
-    fireEvent.click(screen.getByRole('button', { name: /折叠今天分组/ }));
+    fireEvent.click(screen.getByRole('button', { name: /折叠未归属分组/ }));
     expect(screen.queryByText('今晚会话')).toBeNull();
-    expect(screen.getByText('昨天会话')).toBeTruthy();
+    // 项目组不受影响
+    expect(screen.getByText('网关会话')).toBeTruthy();
     // 展开态 aria 翻转
-    expect(screen.getByRole('button', { name: /展开今天分组/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /展开未归属分组/ })).toBeTruthy();
   });
 
-  it('折叠持久化：写入 localStorage，重挂载保持折叠', () => {
+  it('折叠持久化：写入 localStorage（项目键名），重挂载保持折叠', () => {
     seedStore([todayRow, yesterdayRow]);
     const { unmount } = render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
-    fireEvent.click(screen.getByRole('button', { name: /折叠今天分组/ }));
-    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY)!)).toContain('今天');
+    fireEvent.click(screen.getByRole('button', { name: /折叠未归属分组/ }));
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY)!)).toContain('unassigned');
     unmount();
 
-    // 重挂载后今天组（含新会话）仍折叠，其余组正常渲染
+    // 重挂载后未归属组（含新会话）仍折叠
     const newToday = fixture({ session_id: 's-t2', case_id: 'c-t2', title: '新会话', updated_at: new Date().toISOString() });
     seedStore([todayRow, newToday, yesterdayRow]);
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
     expect(screen.queryByText('今晚会话')).toBeNull();
     expect(screen.queryByText('新会话')).toBeNull();
-    expect(screen.getByRole('button', { name: /展开今天分组（2 个会话）/ })).toBeTruthy();
-    expect(screen.getByText('昨天会话')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /展开未归属分组（3 个会话）/ })).toBeTruthy();
   });
 
   it('过滤中强制展开：折叠组里的匹配项不被折叠吞掉', () => {
     seedStore([todayRow, yesterdayRow]);
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
-    fireEvent.click(screen.getByRole('button', { name: /折叠今天分组/ }));
+    fireEvent.click(screen.getByRole('button', { name: /折叠未归属分组/ }));
     expect(screen.queryByText('今晚会话')).toBeNull();
 
     fireEvent.change(screen.getByPlaceholderText(/过滤当前列表/), { target: { value: '今晚' } });
@@ -210,15 +271,17 @@ describe('SessionHistory 侧栏会话历史', () => {
   });
 
   it('折叠组含选中会话：组头亮提示点 + aria 提示，展开后消失', () => {
-    seedStore([todayRow, oldRow], 's-today');
+    seedProjects([projA]);
+    const paRow = fixture({ session_id: 's-pa2', case_id: 'c-pa2', title: '网关会话二', project_id: 'proj-a', updated_at: new Date().toISOString() });
+    seedStore([todayRow, oldRow, paRow], 's-today');
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
-    fireEvent.click(screen.getByRole('button', { name: /折叠今天分组/ }));
-    const head = screen.getByRole('button', { name: /展开今天分组（1 个会话，含选中会话）/ });
+    fireEvent.click(screen.getByRole('button', { name: /折叠未归属分组/ }));
+    const head = screen.getByRole('button', { name: /展开未归属分组（2 个会话，含选中会话）/ });
     expect(head.querySelector('.history-group-dot')).toBeTruthy();
-    // 非选中所在组（保持展开态）不亮点
-    expect(screen.getByRole('button', { name: /折叠更早分组/ }).querySelector('.history-group-dot')).toBeNull();
+    // 非选中所在组（项目组，保持展开态）不亮点
+    expect(screen.getByRole('button', { name: /折叠支付网关分组/ }).querySelector('.history-group-dot')).toBeNull();
     // 展开后行可见，提示点消失
-    fireEvent.click(screen.getByRole('button', { name: /展开今天分组/ }));
+    fireEvent.click(screen.getByRole('button', { name: /展开未归属分组/ }));
     expect(screen.getByText('今晚会话')).toBeTruthy();
     expect(document.querySelector('.history-group-dot')).toBeNull();
   });
@@ -374,8 +437,8 @@ describe('SessionHistory 置顶分组（批次六百三十九，ZCode TaskList p
     const html = container.innerHTML;
     expect(html.indexOf('置顶分组')).toBeGreaterThan(-1);
     expect(html.indexOf('置顶分组')).toBeLessThan(html.indexOf('待审批分组'));
-    // 置顶会话不再出现在时间组（不双列）
-    const todayGroupRows = container.innerHTML.slice(html.indexOf('今天分组'));
+    // 置顶会话不再出现在未归属组（不双列）
+    const todayGroupRows = container.innerHTML.slice(html.indexOf('未归属分组'));
     expect(todayGroupRows).not.toContain('今晚会话');
   });
 
@@ -388,10 +451,10 @@ describe('SessionHistory 置顶分组（批次六百三十九，ZCode TaskList p
     render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
     expect(screen.getByRole('button', { name: /置顶分组/ })).toBeTruthy();
     expect(screen.getByText('今晚会话')).toBeTruthy();
-    // 取消置顶 → 回时间组
+    // 取消置顶 → 回未归属组（todayRow 无 project_id）
     fireEvent.click(screen.getByRole('button', { name: '取消置顶' }));
     expect(screen.queryByRole('button', { name: /置顶分组/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /今天分组/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /未归属分组/ })).toBeTruthy();
   });
 
   it('删除置顶会话同步清表（死引用不脏列表）', async () => {
@@ -493,5 +556,119 @@ describe('SessionHistory 加载更多（批B3 keyset 分页）', () => {
       expect(btn.disabled).toBe(true); // antd loading ⇒ disabled
     });
     expect(useSessionStore.getState().sessionsLoadingMore).toBe(true);
+  });
+});
+
+// ── 0.23 项目手风琴：组头操作/显示更多/编辑项目闭环 ──
+describe('SessionHistory 项目手风琴（0.23）', () => {
+  beforeAll(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: false, media: q, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+      dispatchEvent() { return false; },
+    })) as unknown as typeof window.matchMedia;
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    seedStore([]);
+    useAuthStore.setState({ role: 'user' });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    useAuthStore.setState({ role: 'anonymous' });
+  });
+
+  it('空项目组渲染占位（项目常驻侧栏）', () => {
+    seedProjects([projA, projB]);
+    seedStore([todayRow]);
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    // projA/projB 均无会话 ⇒ 两个空组各出占位
+    expect(screen.getAllByText('暂无会话 · 点组头「+」在此项目发起').length).toBe(2);
+    // 空组组头照常计数为 0
+    expect(screen.getByRole('button', { name: '折叠618 保障分组（0 个会话）' })).toBeTruthy();
+  });
+
+  it('组头「+」：新会话归属落到该项目并回欢迎台空态', () => {
+    seedProjects([projA]);
+    seedStore([todayRow]); // 至少一条会话：空列表走品牌空态分支（不出分组）
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: '在「支付网关」新建会话' }));
+    expect(useProjectStore.getState().activeId).toBe('proj-a');
+    // 回欢迎台空态：view=sessions、清选中、抹会话深链（openWelcome 契约）
+    expect(useAssetNav.getState().view).toBe('sessions');
+    expect(window.location.hash).toBe('#/sessions');
+    expect(useSessionStore.getState().selectedId).toBeNull();
+  });
+
+  it('组内「显示更多」：超页先折存量，点击展开本组全部', () => {
+    seedProjects([projA]);
+    seedStore(Array.from({ length: 7 }, (_, k) => projSession(k + 1)));
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    // 组头计数含页外存量
+    expect(screen.getByRole('button', { name: '折叠支付网关分组（7 个会话）' })).toBeTruthy();
+    // 只展示 6 条（新→旧：项目会话7..2），第 7 条（项目会话1）在页外
+    expect(screen.queryByText('项目会话1')).toBeNull();
+    expect(screen.getByText('项目会话2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '显示更多「支付网关」会话（剩余 1 个）' }));
+    expect(screen.getByText('项目会话1')).toBeTruthy();
+    // 展开后按钮收口
+    expect(screen.queryByRole('button', { name: /显示更多/ })).toBeNull();
+  });
+
+  it('深链选中在页外：所在组自动全显，不因「显示更多」丢行', () => {
+    seedProjects([projA]);
+    seedStore(Array.from({ length: 7 }, (_, k) => projSession(k + 1)), 's-p1');
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    expect(screen.getByText('项目会话1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /显示更多/ })).toBeNull();
+    expect(document.querySelector('[data-selected="true"]')?.textContent).toContain('项目会话1');
+  });
+
+  it('组头「编辑项目」打开弹窗；改名保存后组头标签跟随 store', async () => {
+    seedProjects([projA]);
+    seedStore([todayRow]);
+    const { listProjects, updateProject } = await import('../../api/projects');
+    const renamed = { ...projA, name: '支付网关 v2' };
+    (listProjects as ReturnType<typeof vi.fn>).mockResolvedValue({ items: [renamed] });
+    (updateProject as ReturnType<typeof vi.fn>).mockResolvedValue(renamed);
+    render(<AntApp><SessionHistory refresh={() => {}} /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: '编辑项目「支付网关」' }));
+    // 弹窗预填项目名
+    const input = await screen.findByDisplayValue('支付网关');
+    fireEvent.change(input, { target: { value: '支付网关 v2' } });
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await vi.waitFor(() =>
+      expect(updateProject).toHaveBeenCalledWith('proj-a', { name: '支付网关 v2', description: '', color: '#e85d75' }),
+    );
+    // 保存成功 → refresh() 拉新清单 → 组头标签跟随
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: /支付网关 v2分组/ })).toBeTruthy(),
+    );
+  });
+
+  it('删除项目（编辑弹窗确认）后解绑会话回归未归属并刷新列表', async () => {
+    seedProjects([projA]);
+    const paRow = fixture({ session_id: 's-pa9', case_id: 'c-pa9', title: '网关会话九', project_id: 'proj-a', updated_at: new Date().toISOString() });
+    seedStore([paRow]);
+    const refresh = vi.fn();
+    const { listProjects, deleteProject } = await import('../../api/projects');
+    (listProjects as ReturnType<typeof vi.fn>).mockResolvedValue({ items: [] });
+    (deleteProject as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'proj-a', unassigned_sessions: 1 });
+    render(<AntApp><SessionHistory refresh={refresh} /></AntApp>);
+    fireEvent.click(screen.getByRole('button', { name: '编辑项目「支付网关」' }));
+    await screen.findByDisplayValue('支付网关');
+       fireEvent.click(screen.getByRole('button', { name: /删\s*除\s*项\s*目/ }));
+    // modal.confirm 二次确认（okText=删除 与编辑弹窗「删除项目」按钮同名异位，
+    // 锚定确认弹窗自己的按钮面，避免误中编辑弹窗按钮）
+    fireEvent.click(await screen.findByText(/^删\s*除$/, { selector: '.ant-modal-confirm-btns button span' }));
+    await vi.waitFor(() => expect(deleteProject).toHaveBeenCalledWith('proj-a'));
+    // 解绑会话落未归属组 + 父层 refresh 被调
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: '折叠未归属分组（1 个会话）' })).toBeTruthy();
+      expect(refresh).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('button', { name: /支付网关分组/ })).toBeNull();
   });
 });

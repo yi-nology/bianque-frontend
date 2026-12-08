@@ -496,14 +496,6 @@ body {
   padding-right: 2px;
 }
 
-/* 项目切换器（0.23）：侧栏顶部一行——项目下拉吃满剩余宽，右侧新建/设置小按钮。 */
-.project-switcher {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 10px 6px;
-}
-
 .side-history-list {
   flex: 1;
   min-height: 0;
@@ -511,19 +503,29 @@ body {
   overscroll-behavior: contain;
 }
 
-/* 分组头=折叠开关（sticky 悬停遮底，滚过长列表时组名始终可见） */
+/* 分组头=折叠开关 + 组头操作（0.23 项目手风琴）。外层 sticky 悬停遮底（滚过长列表
+   时组名始终可见）；内层 toggle 是真按钮（a11y：嵌套按钮非法，动作钮与折叠钮平级），
+   hover 整行提亮；动作钮默认隐形，hover/focus-within 浮现（与会话行操作同款）。 */
 .history-group-head {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
   align-items: center;
+  padding: 10px 4px 4px 8px;
+  background: var(--sider-bg);
+}
+
+.history-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   gap: 4px;
-  width: 100%;
-  padding: 10px 8px 4px;
+  padding: 0;
   border: none;
   border-radius: 0;
-  background: var(--sider-bg);
+  background: none;
   color: var(--text-secondary);
   font-size: 11px;
   font-family: inherit;
@@ -531,7 +533,7 @@ body {
   cursor: pointer;
 }
 
-.history-group-head:hover {
+.history-group-head:hover .history-group-toggle {
   color: var(--text-strong);
 }
 
@@ -540,7 +542,7 @@ body {
   transition: transform 0.2s;
 }
 
-.history-group-head:not(.collapsed) .history-group-caret {
+.history-group-toggle:not(.collapsed) .history-group-caret {
   transform: rotate(90deg);
 }
 
@@ -552,6 +554,47 @@ body {
   margin-left: auto;
   font-size: 10px;
   opacity: 0.65;
+}
+
+/* 项目颜色点（0.23 项目组）：色值=项目 color（空=品牌缺省色）；方块圆角 */
+.history-group-project-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--fn-color-brand);
+}
+
+/* 组头操作（仅项目组）：+ 新建会话 / 编辑项目——默认透明禁命中，hover 或
+   focus-within 浮现（与会话行操作同款，键盘可达）。 */
+.history-group-actions {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.history-group-head:hover .history-group-actions,
+.history-group-head:focus-within .history-group-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 空项目组占位（0.23）：项目常驻侧栏，没会话也给出处与出口 */
+.history-group-empty {
+  padding: 4px 8px 8px 24px;
+  font-size: 11px;
+  color: var(--text-quaternary);
+}
+
+/* 组内「显示更多」：超页折存量，点了展开本组全部（内存态，刷新回页大小） */
+.history-group-more {
+  padding: 2px 8px 6px 24px;
+}
+.history-group-more .ant-btn {
+  padding: 0;
+  height: auto;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
 .history-item {
