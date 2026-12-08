@@ -11,7 +11,7 @@
 //     onDirty 显式标脏（setFieldsValue 不触发 onValuesChange）。
 import { App as AntApp, Form, Menu } from 'antd';
 import type { MenuProps } from 'antd';
-import { ApiOutlined, NotificationOutlined, SafetyCertificateOutlined, SkinOutlined, UserOutlined } from '@ant-design/icons';
+import { ApiOutlined, NotificationOutlined, RobotOutlined, SafetyCertificateOutlined, SkinOutlined, UserOutlined } from '@ant-design/icons';
 import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { getGovernanceSettings, updateGovernanceSettings, type UpdateGovernanceSettingsReq } from '../../api/settings';
@@ -27,6 +27,7 @@ import { useSettingsTab } from './useSettingsTab';
 import type { SettingsTab } from './useSettingsTab';
 import { AppearancePane } from './panes/AppearancePane';
 import { AccountPane } from './panes/AccountPane';
+import { AssistantPane } from './panes/AssistantPane';
 import { LlmPane } from './panes/LlmPane';
 import { GovernancePane } from './panes/GovernancePane';
 import { NotifyPane } from './panes/NotifyPane';
@@ -120,9 +121,9 @@ export function SettingsView() {
       children: g.keys.map((k) => ({ key: k, icon: NAV_ICONS[k], label: routeLabel(k) })),
     }));
 
-  const personalItems = (['appearance', 'account'] as const).map((k) => ({
+  const personalItems = (['appearance', 'account', 'assistant'] as const).map((k) => ({
     key: k,
-    icon: k === 'appearance' ? <SkinOutlined /> : <UserOutlined />,
+    icon: k === 'appearance' ? <SkinOutlined /> : k === 'assistant' ? <RobotOutlined /> : <UserOutlined />,
     label: SETTINGS_BASE_META[k].label,
   }));
   const platformIcons = { model: <ApiOutlined />, governance: <SafetyCertificateOutlined />, notify: <NotificationOutlined /> };
@@ -171,6 +172,7 @@ export function SettingsView() {
             <SettingsPane wide={activeTab === 'model'}>
               {activeTab === 'appearance' && <AppearancePane />}
               {activeTab === 'account' && <AccountPane />}
+              {activeTab === 'assistant' && <AssistantPane />}
 
               {isAdmin && activeTab === 'model' && <LlmPane />}
 

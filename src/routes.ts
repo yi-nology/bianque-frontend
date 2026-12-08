@@ -131,7 +131,7 @@ export const VIEW_SUBTITLES: Partial<Record<AssetView, string>> = {
 // 单源纪律：菜单文案（SettingsView）与标题行（TopBar）此前各写一份——基础五段的
 // 文案散落在两个组件里，副标题干脆只有「平台配置」一句（21 个 Tab 共用，等于没有
 // 导航信息）。现在 label/subtitle/可见性都从这里取。
-export type SettingsBaseTab = 'appearance' | 'account' | 'model' | 'governance' | 'notify';
+export type SettingsBaseTab = 'appearance' | 'account' | 'assistant' | 'model' | 'governance' | 'notify';
 
 export const SETTINGS_BASE_META: Record<SettingsBaseTab, {
   label: string;
@@ -141,6 +141,7 @@ export const SETTINGS_BASE_META: Record<SettingsBaseTab, {
 }> = {
   appearance: { label: '外观', subtitle: '主题模式与品牌色板', group: '个人' },
   account: { label: '账户', subtitle: '身份、口令与我的团队', group: '个人' },
+  assistant: { label: '助手', subtitle: '新会话的缺省规则与档位（个人偏好）', group: '个人' },
   model: { label: '模型', subtitle: '模型档案、角色分配与成本定价', group: '平台', adminOnly: true },
   governance: { label: '治理', subtitle: '审批超时、执行闸与语义路由', group: '平台', adminOnly: true },
   notify: { label: '通知', subtitle: 'IM 群机器人与终态报告推送', group: '平台', adminOnly: true },

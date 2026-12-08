@@ -174,3 +174,25 @@ export interface UserDataEraseView {
   report: string;
 }
 
+// 助手个人偏好（0.20 LoopForge「AI 助手偏好」对齐）：新会话缺省值单点。
+// 只影响**新建会话**（会话设定/思考档/执行策略档）；显式请求压过偏好；
+// 策略档仍过 admitSessionPolicy 同一道闸（审批分离开启时 auto/full 照旧被钳）。
+export interface UserPrefView {
+  // ≤2000 字；新会话预填为会话设定
+  custom_rules: string;
+  // ''|auto|on|off（空=平台缺省 auto）
+  thinking: string;
+  // ''|confirm|auto|plan|full（空=平台缺省 confirm）
+  policy_mode: string;
+}
+
+export interface UpdateUserPrefReq {
+  custom_rules: string;
+  thinking: string;
+  policy_mode: string;
+}
+
+export interface UpdateUserPrefView {
+  pref: UserPrefView;
+}
+
