@@ -23,6 +23,9 @@ import type {
   UserDataEraseReq,
   UserDataEraseView,
   UserDataExportView,
+  UserPrefView,
+  UpdateUserPrefReq,
+  UpdateUserPrefView,
 } from '../types/api';
 import { BASE, get, post } from './client';
 
@@ -58,6 +61,15 @@ export function register(username: string, password: string, inviteCode: string,
 
 export function me(): Promise<MeView> {
   return get(`${BASE}/auth/me`);
+}
+
+// 助手个人偏好（0.20）：登录用户自助读写；只影响新会话缺省值。
+export function getMyPreferences(): Promise<UserPrefView> {
+  return get(`${BASE}/me/preferences`);
+}
+
+export function updateMyPreferences(req: UpdateUserPrefReq): Promise<UpdateUserPrefView> {
+  return post(`${BASE}/me/preferences/update`, req);
 }
 
 // changePassword 改密；返回**续发 token**（批次四百四十四）——服务端在改密时递增令牌

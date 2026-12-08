@@ -10,12 +10,12 @@ import type { Role } from '../../store/authStore';
 import { usePluginManagementStore } from '../../store/pluginManagementStore';
 
 // ── Tab 注册与 hash 深链（#/settings?tab=<key>；非法/缺省回落外观）──
-// 资产段 Tab 键=routes 的 SETTINGS_TAB_KEYS（能力/集成/管理三段）；基础五键保持
-// 860px 表单列（外观/账户/模型/治理/通知）。
-type BaseTab = 'appearance' | 'account' | 'model' | 'governance' | 'notify';
+// 资产段 Tab 键=routes 的 SETTINGS_TAB_KEYS（能力/集成/管理三段）；基础六键保持
+// 860px 表单列（外观/账户/助手/模型/治理/通知）。
+type BaseTab = 'appearance' | 'account' | 'assistant' | 'model' | 'governance' | 'notify';
 export type SettingsTab = BaseTab | AssetView;
 
-const PERSONAL_TABS: BaseTab[] = ['appearance', 'account'];
+const PERSONAL_TABS: BaseTab[] = ['appearance', 'account', 'assistant'];
 const ADMIN_TABS: BaseTab[] = ['model', 'governance', 'notify'];
 const BASE_TABS: readonly string[] = [...PERSONAL_TABS, ...ADMIN_TABS, ...SETTINGS_TAB_KEYS];
 
