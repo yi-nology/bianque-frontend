@@ -239,7 +239,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
       arr.sort((a, b) => (Date.parse(b.updated_at ?? '') || 0) - (Date.parse(a.updated_at ?? '') || 0));
     }
     return out;
-  }, [sessions, query, teamFilter, pinnedIds, projectMap]);
+  }, [sessions, query, teamFilter, pinnedSet, projectMap]);
 
   const matched = [...groups.values()].reduce((n, arr) => n + arr.length, 0);
   // 过滤中强制全展开：折叠组里藏着匹配项会误判「没有匹配」
