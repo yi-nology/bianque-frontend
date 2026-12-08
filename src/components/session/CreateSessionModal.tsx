@@ -11,6 +11,7 @@ import { probeHost } from '../../api/hosts';
 import { createSession } from '../../api/sessions';
 import { useHostOptions } from '../../hooks/useHostOptions';
 import { useAuthStore } from '../../store/authStore';
+import { useProjectStore, projectIdForCreate } from '../../store/projectStore';
 import type { HostProbeView } from '../../types/api';
 import { POLICY_MODE_OPTIONS, policyModePlain } from '../../utils/vocab';
 
@@ -87,7 +88,7 @@ export function CreateSessionModal(props: {
       .then((v) => {
         setBusy(true);
         // entry/host/cluster 全部不传：entry 由意图路由决定，目标由系统识别或在会话里反问。
-        return createSession(v.input, '', '', pinnedExpert, v.policy_mode, undefined, undefined, v.custom_instruction).then((r) => {
+        return createSession(v.input, '', '', pinnedExpert, v.policy_mode, undefined, undefined, v.custom_instruction, undefined, projectIdForCreate(useProjectStore.getState().activeId)).then((r) => {
           form.resetFields();
           onClose();
           onCreated(r.session_id);
