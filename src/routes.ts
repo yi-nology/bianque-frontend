@@ -100,6 +100,7 @@ export function visibleSettingsTabs(role: 'admin' | 'user' | 'anonymous'): reado
 // 设置页基础段（外观/账户/模型/治理/通知）不属资产 ROUTES，元数据见
 // SETTINGS_BASE_META；两侧共用 settingsTabLabel/settingsTabSubtitle 读口。
 export const VIEW_SUBTITLES: Partial<Record<AssetView, string>> = {
+  sessions: 'AI 工作台 · 描述问题即可发起诊断',
   overview: '平台运行态与近期会话',
   requirements: '需求台账与交付闭环（来源三通道自动建档）',
   approvals: '执行审批队列与决策留痕',
