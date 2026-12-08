@@ -79,7 +79,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     prefsMock.mockClear();
     expertsMock.mockClear();
     useAuthStore.setState({ role: 'user', identity: 'alice' });
-    useProjectStore.setState({ activeId: 'all' });
+    useProjectStore.setState({ activeId: 'none', items: [], loaded: true });
   });
   afterEach(() => cleanup());
 

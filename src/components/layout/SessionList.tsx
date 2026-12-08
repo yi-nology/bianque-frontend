@@ -1,16 +1,22 @@
-// 侧栏会话历史（ChatGPT 式）：内联过滤框 + 时间分组（置顶组 > 待审批组 > 时间组）。
+// 侧栏会话历史（ChatGPT 式）：内联过滤框 + 项目手风琴分组（置顶组 > 待审批组 > 项目组 > 未归属组）。
 // 批次一百二十三起全视图单源常驻（撤「非会话页 RecentSessions 紧凑块」分叉）：
 // 行点击统一走 assetNav.openSession——非会话页跳转到会话页并选中，会话页等价原 selectSession。
 // ⌘K 归命令面板（CommandPalette，全局跳转），本框只过滤当前列表——职责分离不抢键。
-// 分组锚点=updated_at（今天/昨天/7 天内/更早），组内新→旧；待审批是「需要行动」的会话，
-// 不按时间沉底、单独成组置顶（原状态过滤 Segmented 的替代——状态本身落在每行的状态标签上）。
+// 0.23 项目手风琴（替换原时间分组 今天/昨天/7天内/更早）：项目清单来自 projectStore
+// （侧栏与 composer 共用一份数据，一次拉取），列表**不按项目切片**——每个项目一组
+// 一次展示全部会话；组内「显示更多」控制单组展示量（超页先折，点了才展开，选中会话
+// 藏在页外时自动展开防深链丢行）。空项目组渲染占位（组头「+」可直接在此项目发起）。
+// 置顶/待审批仍是跨项目组且更靠前：置顶=「我要盯的」，待审批=「平台要审的」，
+// 都优先于「会话在哪个项目」；项目被删/不可见（project_id 对不上清单）的会话回落
+// 「未归属」组——会话永不因分组失联而消失。
 // 行内只留 标题+状态+主机；case_id / token / 成本收进整行悬浮 Tooltip。
 // 分组头可折叠（localStorage 持久化）；过滤中强制全展开（搜不到被折叠组里的匹配会误判「无结果」）。
+// 组头操作（仅项目组）：+ 在该项目新建会话（写 projectStore.activeId 并回欢迎台空态）、
+// 编辑项目（ProjectEditModal；删除后父层 refresh 把解绑会话拉回列表）。
 // 选中会话变化时 scrollIntoView 跟随（⌘K/深链/自动化回链打开的会话在列表里可见）；
 // 切页返回恢复上次滚动位置；`/` 全局聚焦过滤框，Esc 清空/交焦。
 // 置顶分组（批次六百三十九，ZCode TaskList pinnedTasks 对标）：行操作置顶/取消置顶，
-// 置顶组永远在最顶（比待审批组更靠前——「我要盯的」优先级高于「平台要审的」）；
-// localStorage 持久化=客户端偏好（与折叠分组同款，换设备不跟随——置顶是本机视图偏好）；
+// 置顶组永远在最顶（比待审批组更靠前）；localStorage 持久化=客户端偏好；
 // 删除会话同步清表（死引用不脏渲染）；置顶组内保持「新→旧」排序。
 import { App as AntApp, Alert, Badge, Button, Empty, Input, Modal, Popconfirm, Select, Tag, Tooltip, Typography } from 'antd';
 import type { InputRef } from 'antd';
@@ -19,6 +25,7 @@ import {
   DeploymentUnitOutlined,
   EditOutlined,
   ExclamationCircleFilled,
+  PlusOutlined,
   PushpinFilled,
   PushpinOutlined,
   ReloadOutlined,
@@ -34,7 +41,9 @@ import { errMsg } from '../../api/client';
 import { useSessionStore } from '../../store/sessionStore';
 import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
-import type { SessionSummaryView } from '../../types/api';
+import { useProjectStore } from '../../store/projectStore';
+import { ProjectEditModal } from './ProjectSpace';
+import type { ProjectView, SessionSummaryView } from '../../types/api';
 import { costLabel, formatTokens } from '../../utils/usage';
 import { lsGetJSON, lsSetJSON } from '../../utils/localStorage';
 import { isTerminalStatus } from '../../utils/sessionStatus';
@@ -42,19 +51,25 @@ import { SessionStatusTag } from '../shared/StatusTag';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
 import { useExpertNames } from '../../hooks/useExpertNames';
 
-type GroupKey = '置顶' | '待审批' | '今天' | '昨天' | '7 天内' | '更早';
+type GroupKey = 'pinned' | 'approval' | 'unassigned' | `project:${string}`;
 
-const GROUP_ORDER: GroupKey[] = ['置顶', '待审批', '今天', '昨天', '7 天内', '更早'];
+const LABELS: Record<'pinned' | 'approval' | 'unassigned', string> = {
+  pinned: '置顶',
+  approval: '待审批',
+  unassigned: '未归属',
+};
 
-const DAY_MS = 86_400_000;
+// 单组展示页大小：组内超过先折（「显示更多」展开），侧栏不被单一大项目刷屏。
+const GROUP_PAGE = 6;
 
-// 折叠分组持久化：只存组键数组，读回时过滤非法键（词表改名后旧数据不脏渲染）。
+// 折叠分组持久化：只存组键数组（'pinned'/'approval'/'unassigned'/'project:<id>'），
+// 读回只滤非字符串——项目改名/删除后旧键无害（不命中即视为展开）。
 const COLLAPSED_KEY = 'bq.console.historyGroupsCollapsed';
 
 function loadCollapsedGroups(): Set<GroupKey> {
   const arr = lsGetJSON(COLLAPSED_KEY);
   if (!Array.isArray(arr)) return new Set();
-  return new Set(arr.filter((x): x is GroupKey => GROUP_ORDER.includes(x as GroupKey)));
+  return new Set(arr.filter((x): x is GroupKey => typeof x === 'string' && x.length > 0));
 }
 
 function saveCollapsedGroups(s: Set<GroupKey>): void {
@@ -75,21 +90,16 @@ function savePinnedIds(ids: string[]): void {
   lsSetJSON(PINNED_KEY, ids);
 }
 
-// 本地时区「当天零点」基准：按日历日划分而非 24h 滚动窗口（昨天=上一个日历日）。
-function bucketOf(iso?: string): GroupKey {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(t)) return '更早';
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (t >= startOfToday) return '今天';
-  if (t >= startOfToday - DAY_MS) return '昨天';
-  if (t >= startOfToday - 7 * DAY_MS) return '7 天内';
-  return '更早';
-}
-
 // 会话列表滚动位置（切页返回恢复）。SPA 内组件随视图反复挂卸，模块级变量够用；
 // 刷新后从 0 开始（恢复语义只覆盖「离开又回来」，不值得进 localStorage）。
 let lastHistoryScrollTop = 0;
+
+// 组渲染元数据：label=组头文案（项目组=项目名），project 非空=项目组（有组头操作/颜色点）。
+interface GroupMeta {
+  key: GroupKey;
+  label: string;
+  project?: ProjectView;
+}
 
 export function SessionHistory({ refresh }: { refresh: () => void }) {
   const nameOf = useExpertNames();
@@ -104,6 +114,12 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
   const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   const selectedId = useSessionStore((s) => s.selectedId);
   const openSession = useAssetNav((s) => s.openSession);
+  const openWelcome = useAssetNav((s) => s.openWelcome);
+  // 项目清单（0.23）：与 composer 共用 projectStore 单源；挂载即拉（store 内部去重）。
+  const projectItems = useProjectStore((s) => s.items);
+  const loadProjects = useProjectStore((s) => s.load);
+  const refreshProjects = useProjectStore((s) => s.refresh);
+  const setActiveProject = useProjectStore((s) => s.setActive);
   const [query, setQuery] = useState('');
   const inputRef = useRef<InputRef>(null);
   const { message } = AntApp.useApp();
@@ -111,6 +127,10 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
   const [renameTitle, setRenameTitle] = useState('');
   const clearSelected = useSessionStore((s) => s.clearSelected);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<GroupKey>>(loadCollapsedGroups);
+  // 「显示更多」已展开组：内存态即可（刷新回默认折叠页大小，不进 localStorage）。
+  const [expandedGroups, setExpandedGroups] = useState<Set<GroupKey>>(new Set());
+  // 组头「编辑项目」弹窗目标（null=关）。删除项目后父层 refresh 把解绑会话拉回列表。
+  const [editProject, setEditProject] = useState<ProjectView | null>(null);
   // 置顶会话（批次六百三十九）：本地持久化数组 + 行操作切换；删除会话同步清表。
   const [pinnedIds, setPinnedIds] = useState<string[]>(loadPinnedIds);
   const togglePin = (sid: string) =>
@@ -140,6 +160,10 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
   // 每个选中会话只滚一次：数据未到（⌘K/深链比 10s 轮询先到）时保持 pending，
   // sessions 到货后补滚；此后轮询刷新不再反复把用户拽回选中行。
   const scrolledForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!anonymous) void loadProjects();
+  }, [anonymous, loadProjects]);
 
   useEffect(() => {
     if (!selectedId || scrolledForRef.current === selectedId) return;
@@ -181,10 +205,11 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
     },
   });
 
+  const projectMap = useMemo(() => new Map(projectItems.map((p) => [p.id, p])), [projectItems]);
+
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const out = new Map<GroupKey, SessionSummaryView[]>();
-    const pinnedSet = new Set(pinnedIds);
     for (const s of sessions) {
       if (teamFilter === '__none__' && s.team_slug) continue;
       if (teamFilter && teamFilter !== '__none__' && s.team_slug !== teamFilter) continue;
@@ -197,11 +222,15 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
       ) {
         continue;
       }
+      // project_id 对不上项目清单（已删/不可见/清单未到）→ 回落未归属：会话不消失。
+      const pid = s.project_id && projectMap.has(s.project_id) ? s.project_id : '';
       const key: GroupKey = pinnedSet.has(s.session_id)
-        ? '置顶'
+        ? 'pinned'
         : s.status === 'waiting_approval'
-          ? '待审批'
-          : bucketOf(s.updated_at);
+          ? 'approval'
+          : pid
+            ? (`project:${pid}` as GroupKey)
+            : 'unassigned';
       const arr = out.get(key);
       if (arr) arr.push(s);
       else out.set(key, [s]);
@@ -210,11 +239,26 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
       arr.sort((a, b) => (Date.parse(b.updated_at ?? '') || 0) - (Date.parse(a.updated_at ?? '') || 0));
     }
     return out;
-  }, [sessions, query, teamFilter, pinnedIds]);
+  }, [sessions, query, teamFilter, pinnedIds, projectMap]);
 
   const matched = [...groups.values()].reduce((n, arr) => n + arr.length, 0);
   // 过滤中强制全展开：折叠组里藏着匹配项会误判「没有匹配」
   const searching = query.trim().length > 0;
+
+  // 组序：置顶 > 待审批 > 项目组（projectStore 清单序=更新新→旧）> 未归属。
+  // 置顶/待审批/未归属只在有会话时出现；项目组常驻（空组出占位），搜索时隐藏空组。
+  const groupOrder = useMemo<GroupMeta[]>(() => {
+    const list: GroupMeta[] = [];
+    if (groups.get('pinned')?.length) list.push({ key: 'pinned', label: LABELS.pinned });
+    if (groups.get('approval')?.length) list.push({ key: 'approval', label: LABELS.approval });
+    for (const p of projectItems) {
+      const key = `project:${p.id}` as GroupKey;
+      if (searching && !groups.get(key)?.length) continue;
+      list.push({ key, label: p.name, project: p });
+    }
+    if (groups.get('unassigned')?.length) list.push({ key: 'unassigned', label: LABELS.unassigned });
+    return list;
+  }, [groups, projectItems, searching]);
 
   const doRename = () => {
     if (!renameFor) return;
@@ -239,6 +283,147 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
       })
       .catch((e) => message.error(errMsg(e, '删除失败（仅终态会话可删）')));
   };
+
+  const renderRow = (s: SessionSummaryView) => (
+    <div
+      key={s.session_id}
+      className={`history-item fade-up${s.session_id === selectedId ? ' active' : ''}`}
+      data-selected={s.session_id === selectedId || undefined}
+      onClick={() => openSession(s.session_id)}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        // 键盘可达：行是 div 无原生激活语义，Enter/Space 等价点击
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openSession(s.session_id);
+        }
+      }}
+    >
+      <Tooltip
+        title={
+          <span className="mono" style={{ fontSize: 11 }}>
+            case_id {s.case_id}
+            {s.llm_calls > 0 &&
+              ` · ${formatTokens(s.prompt_tokens + s.completion_tokens)} tok${
+                costLabel(s.cost_usd, s.cost_status) ? ` · ${costLabel(s.cost_usd, s.cost_status)}` : ''
+              }`}
+          </span>
+        }
+      >
+        <div style={{ width: '100%' }}>
+          <div
+            style={{
+              fontSize: 13, overflow: 'hidden', display: 'flex', alignItems: 'center',
+            }}
+          >
+            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {s.status === 'running' && <span className="history-run-dot" aria-label="运行中" />}
+              {(s.status === 'failed' || s.status === 'timed_out') && (
+                <ExclamationCircleFilled className="history-fail-dot" aria-label="失败" />
+              )}
+              {s.status === 'waiting_approval' && <Badge color="gold" style={{ marginRight: 6 }} />}
+              {/* 未读蓝点（批六四八）：终态落定后没打开过（报告等回看）。
+                  打开即由 applyDetail 落游标+刷列表消点。 */}
+              {s.unread && <Badge color="blue" style={{ marginRight: 6 }} />}
+              {s.title || s.case_id}
+            </span>
+            <span className="history-item-actions">
+              <Button
+                type="text"
+                size="small"
+                icon={pinnedSet.has(s.session_id) ? <PushpinFilled /> : <PushpinOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePin(s.session_id);
+                }}
+                aria-label={pinnedSet.has(s.session_id) ? '取消置顶' : '置顶会话'}
+              />
+              <Button
+                type="text"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenameFor(s);
+                  setRenameTitle(s.title || '');
+                }}
+                aria-label="重命名会话"
+              />
+              <Popconfirm
+                title="删除该会话？"
+                description="级联清事件/环节/审批，不可恢复（仅终态可删）"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={(e) => {
+                  e?.stopPropagation();
+                  doDelete(s);
+                }}
+                onCancel={(e) => e?.stopPropagation()}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="删除会话"
+                />
+              </Popconfirm>
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <SessionStatusTag status={s.status} />
+            {s.team_slug && (
+              <Tag
+                icon={<TeamOutlined />}
+                color="purple"
+                style={{ marginRight: 0, fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
+              >
+                {s.team_slug}
+              </Tag>
+            )}
+            {s.cluster ? (
+              <Tag
+                icon={<DeploymentUnitOutlined />}
+                color="geekblue"
+                style={{ marginRight: 0, fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
+              >
+                K8s·{s.cluster}
+              </Tag>
+            ) : s.target_pending && !isTerminalStatus(s.status) ? (
+              // 终端态隐徽标（批次二百六十一显示契约，同 SessionHeader 口径）。
+              <Typography.Text style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap' }}>
+                目标待确认
+              </Typography.Text>
+            ) : s.expert_slug ? (
+              // 专家名优先（批六四四，用户指认：localhost 是连接地址不合
+              // 「谁在处理」的身份语义）——翻译成专家中文名（与头部专家徽标
+              // 同源 fallback）；远程目标主机收进 tooltip 不丢事实。
+              <Tooltip title={`处理本会话的专家 · 目标主机 ${s.host || '本机'}`}>
+                <Typography.Text
+                  style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
+                  {nameOf(s.expert_slug)}
+                </Typography.Text>
+              </Tooltip>
+            ) : s.host && s.host !== 'localhost' ? (
+              <Typography.Text
+                className="mono"
+                style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              >
+                {s.host}
+              </Typography.Text>
+            ) : null}
+            {/* 相对时间（批次623）：状态/主机之外补「多久前活动」——
+                分组只到项目粒度，同组内多会话时看不清新旧。 */}
+            <span style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11, color: 'var(--text-quaternary)' }}>
+              {fmtRelative(s.updated_at)}
+            </span>
+          </div>
+        </div>
+      </Tooltip>
+    </div>
+  );
 
   return (
     <>
@@ -271,8 +456,17 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
             optionFilterProp="label"
           />
         </Tooltip>
-        <Tooltip title="刷新会话列表">
-          <Button type="text" size="small" icon={<ReloadOutlined />} onClick={refresh} aria-label="刷新会话列表" />
+        <Tooltip title="刷新会话列表与项目分组">
+          <Button
+            type="text"
+            size="small"
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              refresh();
+              void refreshProjects();
+            }}
+            aria-label="刷新会话列表"
+          />
         </Tooltip>
       </div>
       <div className="side-history-list" ref={listRef}>
@@ -333,169 +527,96 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
           )
         ) : (
           <>
-            {GROUP_ORDER.map((g) => {
-              const arr = groups.get(g);
-              if (!arr?.length) return null;
-              const isCollapsed = !searching && collapsedGroups.has(g);
+            {groupOrder.map(({ key, label, project }) => {
+              const arr = groups.get(key) ?? [];
+              const isCollapsed = !searching && collapsedGroups.has(key);
               // 折叠组里藏着当前选中会话：组头亮提示点，选中不因折叠「失踪」
               const hasSelectedInside = isCollapsed && arr.some((s) => s.session_id === selectedId);
+              // 单组页大小：超页先折；搜索强制全显；选中会话藏在页外时本组自动全显
+              // （深链/⌘K 打开的会话不能因为「显示更多」而查无此行）。
+              const expanded = searching || expandedGroups.has(key) || arr.findIndex((s) => s.session_id === selectedId) >= GROUP_PAGE;
+              const shown = expanded ? arr : arr.slice(0, GROUP_PAGE);
+              const hidden = arr.length - shown.length;
               return (
-                <div key={g}>
-                  <button
-                    type="button"
-                    className={`history-group-head${isCollapsed ? ' collapsed' : ''}`}
-                    onClick={() => toggleGroup(g)}
-                    aria-expanded={!isCollapsed}
-                    aria-label={`${isCollapsed ? '展开' : '折叠'}${g}分组（${arr.length} 个会话${
-                      hasSelectedInside ? '，含选中会话' : ''
-                    }）`}
-                  >
-                    <RightOutlined className="history-group-caret" />
-                    <span className="history-group-label">{g}</span>
-                    {hasSelectedInside && <span className="history-group-dot" aria-hidden="true" />}
-                    <span className="history-group-count">{arr.length}</span>
-                  </button>
-                  {!isCollapsed &&
-                    arr.map((s) => (
-                      <div
-                        key={s.session_id}
-                        className={`history-item fade-up${s.session_id === selectedId ? ' active' : ''}`}
-                        data-selected={s.session_id === selectedId || undefined}
-                        onClick={() => openSession(s.session_id)}
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          // 键盘可达：行是 div 无原生激活语义，Enter/Space 等价点击
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openSession(s.session_id);
-                          }
-                        }}
-                      >
-                        <Tooltip
-                          title={
-                            <span className="mono" style={{ fontSize: 11 }}>
-                              case_id {s.case_id}
-                              {s.llm_calls > 0 &&
-                                ` · ${formatTokens(s.prompt_tokens + s.completion_tokens)} tok${
-                                  costLabel(s.cost_usd, s.cost_status) ? ` · ${costLabel(s.cost_usd, s.cost_status)}` : ''
-                                }`}
-                            </span>
-                          }
-                        >
-                          <div style={{ width: '100%' }}>
-                            <div
-                              style={{
-                                fontSize: 13, overflow: 'hidden', display: 'flex', alignItems: 'center',
-                              }}
-                            >
-                              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {s.status === 'running' && <span className="history-run-dot" aria-label="运行中" />}
-                                {(s.status === 'failed' || s.status === 'timed_out') && (
-                                  <ExclamationCircleFilled className="history-fail-dot" aria-label="失败" />
-                                )}
-                                {s.status === 'waiting_approval' && <Badge color="gold" style={{ marginRight: 6 }} />}
-                                {/* 未读蓝点（批六四八）：终态落定后没打开过（报告等回看）。
-                                    打开即由 applyDetail 落游标+刷列表消点。 */}
-                                {s.unread && <Badge color="blue" style={{ marginRight: 6 }} />}
-                                {s.title || s.case_id}
-                              </span>
-                              <span className="history-item-actions">
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  icon={pinnedSet.has(s.session_id) ? <PushpinFilled /> : <PushpinOutlined />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    togglePin(s.session_id);
-                                  }}
-                                  aria-label={pinnedSet.has(s.session_id) ? '取消置顶' : '置顶会话'}
-                                />
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  icon={<EditOutlined />}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setRenameFor(s);
-                                    setRenameTitle(s.title || '');
-                                  }}
-                                  aria-label="重命名会话"
-                                />
-                                <Popconfirm
-                                  title="删除该会话？"
-                                  description="级联清事件/环节/审批，不可恢复（仅终态可删）"
-                                  okText="删除"
-                                  cancelText="取消"
-                                  onConfirm={(e) => {
-                                    e?.stopPropagation();
-                                    doDelete(s);
-                                  }}
-                                  onCancel={(e) => e?.stopPropagation()}
-                                >
-                                  <Button
-                                    type="text"
-                                    size="small"
-                                    danger
-                                    icon={<DeleteOutlined />}
-                                    onClick={(e) => e.stopPropagation()}
-                                    aria-label="删除会话"
-                                  />
-                                </Popconfirm>
-                              </span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <SessionStatusTag status={s.status} />
-                              {s.team_slug && (
-                                <Tag
-                                  icon={<TeamOutlined />}
-                                  color="purple"
-                                  style={{ marginRight: 0, fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
-                                >
-                                  {s.team_slug}
-                                </Tag>
-                              )}
-                              {s.cluster ? (
-                                <Tag
-                                  icon={<DeploymentUnitOutlined />}
-                                  color="geekblue"
-                                  style={{ marginRight: 0, fontSize: 11, lineHeight: '16px', padding: '0 6px' }}
-                                >
-                                  K8s·{s.cluster}
-                                </Tag>
-                              ) : s.target_pending && !isTerminalStatus(s.status) ? (
-                                // 终端态隐徽标（批次二百六十一显示契约，同 SessionHeader 口径）。
-                                <Typography.Text style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap' }}>
-                                  目标待确认
-                                </Typography.Text>
-                              ) : s.expert_slug ? (
-                                // 专家名优先（批六四四，用户指认：localhost 是连接地址不合
-                                // 「谁在处理」的身份语义）——翻译成专家中文名（与头部专家徽标
-                                // 同源 fallback）；远程目标主机收进 tooltip 不丢事实。
-                                <Tooltip title={`处理本会话的专家 · 目标主机 ${s.host || '本机'}`}>
-                                  <Typography.Text
-                                    style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                                  >
-                                    {nameOf(s.expert_slug)}
-                                  </Typography.Text>
-                                </Tooltip>
-                              ) : s.host && s.host !== 'localhost' ? (
-                                <Typography.Text
-                                  className="mono"
-                                  style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                                >
-                                  {s.host}
-                                </Typography.Text>
-                              ) : null}
-                              {/* 相对时间（批次623）：状态/主机之外补「多久前活动」——
-                                  分组只到天粒度，同组内多会话时看不清新旧。 */}
-                              <span style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11, color: 'var(--text-quaternary)' }}>
-                                {fmtRelative(s.updated_at)}
-                              </span>
-                            </div>
-                          </div>
+                <div key={key}>
+                  <div className="history-group-head">
+                    <button
+                      type="button"
+                      className={`history-group-toggle${isCollapsed ? ' collapsed' : ''}`}
+                      onClick={() => toggleGroup(key)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={`${isCollapsed ? '展开' : '折叠'}${label}分组（${arr.length} 个会话${
+                        hasSelectedInside ? '，含选中会话' : ''
+                      }）`}
+                    >
+                      <RightOutlined className="history-group-caret" />
+                      {project && (
+                        // 项目颜色点（0.23）：色值取项目 color（空=CSS 缺省色）
+                        <span
+                          className="history-group-project-dot"
+                          style={project.color ? { background: project.color } : undefined}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="history-group-label">{label}</span>
+                      {hasSelectedInside && <span className="history-group-dot" aria-hidden="true" />}
+                      <span className="history-group-count">{arr.length}</span>
+                    </button>
+                    {project && (
+                      // 组头操作（仅项目组）：+ 在该项目新建会话（写 activeId 回欢迎台）、
+                      // 编辑项目（改名/颜色/删除）。stopPropagation 防触发折叠。
+                      <span className="history-group-actions">
+                        <Tooltip title={`在「${project.name}」新建会话`}>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<PlusOutlined />}
+                            aria-label={`在「${project.name}」新建会话`}
+                            onClick={() => {
+                              setActiveProject(project.id);
+                              openWelcome();
+                            }}
+                          />
                         </Tooltip>
-                      </div>
-                    ))}
+                        <Tooltip title="项目设置（名称/颜色/删除）">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<EditOutlined />}
+                            aria-label={`编辑项目「${project.name}」`}
+                            onClick={() => setEditProject(project)}
+                          />
+                        </Tooltip>
+                      </span>
+                    )}
+                  </div>
+                  {!isCollapsed && (
+                    <>
+                      {arr.length === 0 && (
+                        // 空项目组占位（0.23）：项目常驻侧栏，没会话也给出处与出口。
+                        <div className="history-group-empty">暂无会话 · 点组头「+」在此项目发起</div>
+                      )}
+                      {shown.map(renderRow)}
+                      {hidden > 0 && (
+                        <div className="history-group-more">
+                          <Button
+                            type="text"
+                            size="small"
+                            aria-label={`显示更多「${label}」会话（剩余 ${hidden} 个）`}
+                            onClick={() =>
+                              setExpandedGroups((prev) => {
+                                const next = new Set(prev);
+                                next.add(key);
+                                return next;
+                              })
+                            }
+                          >
+                            显示更多（剩余 {hidden} 个）
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -537,6 +658,13 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
           onPressEnter={doRename}
         />
       </Modal>
+      {/* 项目设置弹窗（组头「编辑项目」入口）：删除解绑会话后父层 refresh 拉回列表。 */}
+      <ProjectEditModal
+        open={editProject !== null}
+        project={editProject}
+        onClose={() => setEditProject(null)}
+        onDeleted={() => refresh()}
+      />
     </>
   );
 }
