@@ -496,6 +496,14 @@ body {
   padding-right: 2px;
 }
 
+/* 项目切换器（0.23）：侧栏顶部一行——项目下拉吃满剩余宽，右侧新建/设置小按钮。 */
+.project-switcher {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 10px 6px;
+}
+
 .side-history-list {
   flex: 1;
   min-height: 0;

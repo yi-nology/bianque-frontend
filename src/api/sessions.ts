@@ -89,6 +89,7 @@ export function createSession(
   fileIds?: string[],
   customInstruction?: string,
   thinking?: string,
+  projectId?: string,
 ): Promise<CreateSessionView> {
   // 意图驱动创建（2026-09-23）：控制台不再传 entry/host/cluster——业务类型由意图路由
   // 从文本决定，目标（本机/远程主机/K8s 集群）由系统识别或会话内反问（@target: 状态机）。
@@ -109,6 +110,7 @@ export function createSession(
     file_ids: fileIds?.length ? fileIds : undefined,
     custom_instruction: customInstruction || undefined,
     thinking: thinking || undefined,
+    project_id: projectId || undefined,
   } satisfies Partial<CreateSessionReq>);
 }
 

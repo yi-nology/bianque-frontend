@@ -58,6 +58,8 @@ export interface SessionView {
   cost_unpriced_calls?: number;
   // #29 成本口径：estimated|partial|unknown（空=无 LLM 调用）
   cost_status?: string;
+  // 项目空间归属（0.23；空=未归属）
+  project_id?: string;
 }
 
 // ── 会话对话模式（批次四十，对标 ZCode runtime_mode）──
@@ -165,6 +167,8 @@ export interface SessionSummaryView {
   cost_unpriced_calls?: number;
   // #29：estimated|partial|unknown（空=无调用）
   cost_status?: string;
+  // 项目空间归属（0.23；空=未归属）
+  project_id?: string;
 }
 
 // MarkSessionReadView 打开即落已读游标（批六四八）的空载荷回包（信封统一，无数据面）。
@@ -190,6 +194,8 @@ export interface ListSessionsReq {
   limit?: number;
   // 团队切片（下沉 SQL，见 B2）
   team?: string;
+  // 项目切片（0.23；空=全量；"none"=未归属）
+  project?: string;
 }
 
 export interface ListSessionsView {
@@ -215,8 +221,10 @@ export interface CreateSessionReq {
   team_slug: string;
   // 会话级自定义设定（批次二百三十五「灵魂设定」；空=未设置）
   custom_instruction: string;
-  // 新会话思考档（auto|on|off；空=个人偏好/平台缺省；
+  // 新会话思考档（auto|on|off；空=个人偏好/平台缺省；匿名在 anon_force_fast 下强制 off——服务层钳制）
   thinking?: string;
+  // 项目空间归属（0.23；空=未归属；非空须当前用户可见）
+  project_id: string;
 }
 
 export interface ForkSessionReq {

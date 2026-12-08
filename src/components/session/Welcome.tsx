@@ -23,6 +23,8 @@ import { getMyPreferences } from '../../api/auth';
 import { listExperts } from '../../api/experts';
 import { errMsg } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
+import { useProjectStore, projectIdForCreate } from '../../store/projectStore';
+import { ProjectSelect } from '../layout/ProjectSpace';
 import { POLICY_MODE_PLAIN } from '../../utils/vocab';
 import { useHostOptions } from '../../hooks/useHostOptions';
 import type { ExpertView } from '../../types/api';
@@ -204,6 +206,7 @@ export function Welcome(props: {
       pendingFiles.map((f) => f.file_id),
       undefined,
       thinking || undefined,
+      projectIdForCreate(useProjectStore.getState().activeId),
     )
       .then((r) => {
         setValue('');
@@ -358,6 +361,7 @@ export function Welcome(props: {
           }
           footer={
             <div className="welcome-chips">
+              <ProjectSelect />
               <Select
                 size="small"
                 variant="borderless"

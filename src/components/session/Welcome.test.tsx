@@ -31,6 +31,7 @@ vi.mock('./atResources', async (orig) => {
 });
 
 import { useAuthStore } from '../../store/authStore';
+import { useProjectStore } from '../../store/projectStore';
 import { Welcome, greetingOf, resolveTarget } from './Welcome';
 
 describe('greetingOf 分时问候词表（批次六百三十九，ZCode 分档对标）', () => {
@@ -78,6 +79,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     prefsMock.mockClear();
     expertsMock.mockClear();
     useAuthStore.setState({ role: 'user', identity: 'alice' });
+    useProjectStore.setState({ activeId: 'all' });
   });
   afterEach(() => cleanup());
 
@@ -99,7 +101,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[0]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('web-01 负载飙到 8，接口大量超时，帮忙排查', '', '', undefined, 'confirm', undefined, [], undefined, undefined),
+      expect(createSessionMock).toHaveBeenCalledWith('web-01 负载飙到 8，接口大量超时，帮忙排查', '', '', undefined, 'confirm', undefined, [], undefined, undefined, undefined),
     );
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('s9'));
   });
@@ -111,7 +113,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[1]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('变更前巡检，检查系统健康状态并输出风险清单', '', '', undefined, 'plan', undefined, [], undefined, 'on'),
+      expect(createSessionMock).toHaveBeenCalledWith('变更前巡检，检查系统健康状态并输出风险清单', '', '', undefined, 'plan', undefined, [], undefined, 'on', undefined),
     );
   });
 
