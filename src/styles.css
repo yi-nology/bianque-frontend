@@ -1824,6 +1824,23 @@ html[data-theme='dark'] .chat-assistant-text {
 .welcome-box {
   width: 100%;
   max-width: var(--fn-chat-column-max);
+  position: relative;
+}
+
+/* @ 资源候选浮层（0.22）：贴在输入卡上方，不推挤 starter 卡。面板本体沿用
+   composer-at-menu；外壳补卡片底/描边/阴影，与 Composer 的候选视觉同族。 */
+.welcome-at-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  max-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--fn-border-subtle);
+  border-radius: 12px;
+  background: var(--fn-bg-elevated);
+  box-shadow: var(--fn-shadow-lg, 0 12px 32px -12px rgba(0, 0, 0, 0.32));
 }
 
 .welcome-chips {

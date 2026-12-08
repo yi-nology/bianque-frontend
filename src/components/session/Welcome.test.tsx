@@ -18,9 +18,20 @@ vi.mock('../../api/experts', async (orig) => {
   const actual = await orig<typeof import('../../api/experts')>();
   return { ...actual, listExperts: expertsMock };
 });
+// @ 资源候选：数据源用固定一组，验证面板出现与标记注入（真实 ensure 会打五端点）。
+vi.mock('./atResources', async (orig) => {
+  const actual = await orig<typeof import('./atResources')>();
+  return {
+    ...actual,
+    ensureAtResources: vi.fn(async () => undefined),
+    buildAtGroups: () => [
+      { type: 'host', label: '主机', items: [{ type: 'host', name: 'web-01', label: 'web-01' }] },
+    ],
+  };
+});
 
 import { useAuthStore } from '../../store/authStore';
-import { Welcome, greetingOf } from './Welcome';
+import { Welcome, greetingOf, resolveTarget } from './Welcome';
 
 describe('greetingOf 分时问候词表（批次六百三十九，ZCode 分档对标）', () => {
   it('六档边界逐档钉住', () => {
@@ -52,6 +63,15 @@ function mount() {
   );
 }
 
+describe('resolveTarget 目标选择词表（0.22）', () => {
+  it('自动/本机/主机/集群四态', () => {
+    expect(resolveTarget('')).toEqual({ host: '', cluster: '' });
+    expect(resolveTarget('local')).toEqual({ host: 'localhost', cluster: '' });
+    expect(resolveTarget('host:web-01')).toEqual({ host: 'web-01', cluster: '' });
+    expect(resolveTarget('cluster:prod-home')).toEqual({ host: '', cluster: 'prod-home' });
+  });
+});
+
 describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
   beforeEach(() => {
     createSessionMock.mockReset();
@@ -79,20 +99,33 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[0]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('web-01 负载飙到 8，接口大量超时，帮忙排查', '', '', undefined, 'confirm'),
+      expect(createSessionMock).toHaveBeenCalledWith('web-01 负载飙到 8，接口大量超时，帮忙排查', '', '', undefined, 'confirm', undefined, [], undefined, undefined),
     );
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('s9'));
   });
 
-  it('个人偏好策略作为新会话缺省', async () => {
-    prefsMock.mockResolvedValue({ custom_rules: '', thinking: '', policy_mode: 'plan' });
+  it('个人偏好策略/思考档作为新会话缺省', async () => {
+    prefsMock.mockResolvedValue({ custom_rules: '', thinking: 'on', policy_mode: 'plan' });
     createSessionMock.mockResolvedValue({ session_id: 's10' });
     const { container } = mount();
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[1]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('变更前巡检，检查系统健康状态并输出风险清单', '', '', undefined, 'plan'),
+      expect(createSessionMock).toHaveBeenCalledWith('变更前巡检，检查系统健康状态并输出风险清单', '', '', undefined, 'plan', undefined, [], undefined, 'on'),
     );
+  });
+
+  it('输入 @ 弹出资源候选，选中注入纯文本标记', async () => {
+    const { container } = mount();
+    const box = container.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '@' } });
+    const opt = await waitFor(() => {
+      const found = document.querySelectorAll('.composer-at-opt');
+      expect(found.length).toBe(1);
+      return found[0] as HTMLElement;
+    });
+    fireEvent.click(opt);
+    await waitFor(() => expect(box.value).toBe('[@host:web-01]'));
   });
 
   it('创建进行中重复点击不重复发起', async () => {
