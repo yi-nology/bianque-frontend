@@ -241,12 +241,12 @@ export function Welcome(props: {
         <div className="welcome-brand-text">
           {/* 定位四层（loopforge hero 同构）：品类标签 → 主标语 → 怎么做到的 → 能力短签。
               分时问候降级并入 sub 开头（greetingOf 词表与测试不动），首屏第一眼是定位。 */}
-          <div className="welcome-eyebrow welcome-enter">多智能体运维诊断平台</div>
+          <div className="welcome-eyebrow welcome-enter">扁鹊 多智能体</div>
           <h1 className="welcome-title welcome-enter welcome-enter--title">
             把运维专家的经验，变成 Agent 可执行的诊断。
           </h1>
           <p className="welcome-sub welcome-enter welcome-enter--sub">
-            {greetingOf(hour)}。描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，诊断经验沉淀进知识飞轮。开源，可自主部署。
+            {greetingOf(hour)} · 描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，诊断经验沉淀进知识飞轮。可自主部署。
           </p>
           <div className="welcome-caps welcome-enter" aria-label="产品能力">
             <span>自动意图路由</span>

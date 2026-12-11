@@ -1,6 +1,6 @@
 # bianque-frontend
 
-[扁鹊 · 智能（多智能体运维诊断）](https://github.com/yi-nology/bianque-service) 的**前端独立仓**
+[扁鹊 · 智能](https://github.com/yi-nology/bianque-service) 的**前端独立仓**
 （批六四六拆仓：自 monorepo `web/` 剥离，历史经 `git subtree split` 完整保留）。
 后端服务见 [bianque-service](https://github.com/yi-nology/bianque-service)，领域包
 内容资产见 [bianque-hub](https://github.com/yi-nology/bianque-hub)，部署（docker
@@ -11,7 +11,7 @@ compose / Kubernetes）见 [bianque](https://github.com/yi-nology/bianque)。
 **把运维专家的经验，变成 Agent 可执行的诊断。**
 
 描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，
-诊断经验沉淀进知识飞轮。开源，可自主部署。
+诊断经验沉淀进知识飞轮。可自主部署。
 
 能力短签：自动意图路由 · 多专家证据会诊 · 审批闸门全程生效
 
