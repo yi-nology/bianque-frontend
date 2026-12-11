@@ -9,6 +9,9 @@ vi.mock('../../store/sessionStore', () => ({
 }));
 vi.mock('../../hooks/useApprovalBadge', () => ({ useApprovalBadge: () => 3 }));
 vi.mock('./UserMenu', () => ({ UserMenu: () => <div data-testid="user-menu" /> }));
+// 会话历史内联块（「收到会话下面」）：SessionHistory 挂载会拉项目/会话清单——
+// 导航用例不测列表本体（SessionList.test 单测），mock 成测试桩防打真实 API。
+vi.mock('./SessionList', () => ({ SessionHistory: () => <div data-testid="session-history" /> }));
 
 import { SideNav } from './SideNav';
 
@@ -33,16 +36,17 @@ const renderNav = (over: Partial<{ railOpen: boolean }> = {}) => {
   const onNavigate = vi.fn();
   const onCreate = vi.fn();
   const onToggleRail = vi.fn();
-  render(
+  const rendered = render(
     <SideNav
       view="sessions"
       onNavigate={onNavigate}
       onCreate={onCreate}
       onToggleRail={onToggleRail}
       railOpen={over.railOpen ?? false}
+      refresh={vi.fn()}
     />,
   );
-  return { onNavigate, onCreate, onToggleRail };
+  return { ...rendered, onNavigate, onCreate, onToggleRail };
 };
 
 describe('SideNav（M2b 对等）', () => {
@@ -61,6 +65,14 @@ describe('SideNav（M2b 对等）', () => {
     const btn = screen.getByRole('button', { name: '收起会话历史栏' });
     fireEvent.click(btn);
     expect(onToggleRail).toHaveBeenCalledTimes(1);
+  });
+
+  it('会话历史内联块随 railOpen 出现/消失（收到会话下面）', () => {
+    const { unmount } = renderNav({ railOpen: true });
+    expect(screen.getByTestId('session-history')).toBeTruthy();
+    unmount();
+    renderNav({ railOpen: false });
+    expect(screen.queryByTestId('session-history')).toBeNull();
   });
 
   it('折叠后文字标签隐藏、再展开恢复（偏好可逆）', () => {

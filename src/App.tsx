@@ -7,7 +7,6 @@ import { setUnauthorizedHandler } from './api/client';
 import { handleUnauthorized } from './api/unauthorized';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SideNav } from './components/layout/SideNav';
-import { SessionHistory } from './components/layout/SessionList';
 import { SessionView } from './components/session/SessionView';
 import { TopBar } from './components/layout/TopBar';
 import { lsGetString, lsSetString } from './utils/localStorage';
@@ -195,18 +194,11 @@ export default function App() {
         onCreate={() => openWelcome()}
         onToggleRail={toggleRail}
         railOpen={railOpen}
+        refresh={refresh}
       />
-      {/* 会话历史栏（octop chat history rail 形态）**在所有页面都渲染**：扁鹊的会话历史
-          是全视图入口（批次一百二十三），而 octop 的应用导航 rail 在所有页面长得**一样**
-          ⇒ 侧栏只留纯导航、会话历史独立成第二列 ⇒ 两个页面结构完全一致
-          （此前会话页没有历史栏、其它页历史栏在侧栏里 ⇒ 同一套导航项一个贴顶一个沉底）。 */}
-      {railOpen && (
-        <aside className="chat-rail" aria-label="会话历史">
-          <div className="side-history">
-            <SessionHistory refresh={refresh} />
-          </div>
-        </aside>
-      )}
+      {/* 会话历史并入侧栏（「收到会话下面」）：取消独立第二竖栏（chat-rail），列表作为
+          侧栏「会话」项下方的内联块（SideNav 内 .side-rail-inline），全视图入口语义不变
+          （侧栏全视图常在）；railOpen/断点/localStorage 逻辑原样保留，只换消费方。 */}
       <Layout>
         <Content style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* 横向滚动提示（批次四百七十二）：统一包在**内容区根**⇒ 覆盖所有页面的表格

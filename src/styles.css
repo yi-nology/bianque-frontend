@@ -489,6 +489,23 @@ body {
   padding: 4px 4px 0;
 }
 
+/* 会话历史内联块（「收到会话下面」，chat-rail 独立竖栏退役后的落点）：沉在侧栏
+   导航下方、底部身份块上方；上边线分组，高度吃 side-body 剩余空间（不够时内部滚动）。 */
+.side-rail-inline {
+  flex: 1 1 auto;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--fn-border-subtle);
+}
+.side-rail-inline .side-history {
+  min-height: 0; /* 外层 .side-rail-inline 已给 160px 地板，内层允许压到 0 滚动 */
+  padding: 0 4px;
+}
+
 .side-history-head {
   display: flex;
   align-items: center;
@@ -3360,22 +3377,7 @@ details[open] .round-report-preview {
    扁鹊把它从主侧栏「搬」到会话视图旁边 ⇒ 会话页是「导航栏 | 历史栏 | 对话区」三列，
    非会话视图时历史仍驻留主侧栏（octop minimal records 同款位置）。
    宽度比 octop 略宽（280）：扁鹊的会话行带状态/目标标签，248 会折行。 */
-.chat-rail {
-  flex: none;
-  width: 280px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--fn-sidebar-bg);
-  border-right: 1px solid var(--fn-border-secondary);
-}
-
-.chat-rail .side-history {
-  flex: 1;
-  min-height: 0;
-  padding: 8px 6px 0;
-}
+/* .chat-rail 独立竖栏已退役（会话历史并入侧栏 .side-rail-inline，「收到会话下面」）。 */
 
 /* 侧栏「会话」项 + ⇄ 开关的容器（octop .chatRailExpandBtn 同款：28×28 图标钮）。 */
 .nav-item-wrap {

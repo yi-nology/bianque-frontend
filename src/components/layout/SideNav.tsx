@@ -1,11 +1,12 @@
-// 左侧导航栏（ChatGPT/ZCode 式布局壳）：品牌 + 新会话 + 会话历史常驻块 + 工作台导航。
-// 「新会话」直回欢迎台空态直发（二百一十三，openWelcome），不再弹新建表单——
-// 发起类入口收敛为空态输入框一个面，表单弹窗只留给高级选项/专家粘性等显式绑定入口。
-// 批次一百二十五信息架构重排：平台/管理十二项整体收编进「设置」页三段菜单
-// （routes.ts group=settings 单源，旧深链经 assetNavStore 翻译），侧栏只留运维日常
-// 工作台五项。会话列表全视图单源 SessionHistory（批次一百二十三）。可折叠为图标栏
-// （折叠态靠 Tooltip 辨识，会话块随之隐藏）。待审批徽标与审批中心同源（pending 总数
-// 10s 轮询，决策后即时归零）。导航结构唯一事实源在 routes.ts。
+// 左侧导航栏（ChatGPT/ZCode 式布局壳）：品牌 + 新会话 + 工作台导航 + 会话历史内联块
+// （「收到会话下面」：railOpen 时列表沉在导航下方，独立第二竖栏 chat-rail 已退役——
+// 全视图入口语义不变，侧栏全视图常在）。「新会话」直回欢迎台空态直发（二百一十三，
+// openWelcome），不再弹新建表单——发起类入口收敛为空态输入框一个面，表单弹窗只留给
+// 高级选项/专家粘性等显式绑定入口。批次一百二十五信息架构重排：平台/管理十二项整体
+// 收编进「设置」页三段菜单（routes.ts group=settings 单源，旧深链经 assetNavStore
+// 翻译），侧栏只留运维日常工作台五项。会话列表全视图单源 SessionHistory（批次一百
+// 二十三）。可折叠为图标栏（折叠态靠 Tooltip 辨识，会话块随之隐藏）。待审批徽标与
+// 审批中心同源（pending 总数 10s 轮询，决策后即时归零）。导航结构唯一事实源在 routes.ts。
 import { Badge, Button, Tooltip } from 'antd';
 import { MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { useSessionStore } from '../../store/sessionStore';
 import { lsGetString, lsSetString } from '../../utils/localStorage';
 import { BianqueMark } from '../shared/BianqueMark';
 import { NAV_ICONS } from './navIcons';
+import { SessionHistory } from './SessionList';
 import { UserMenu } from './UserMenu';
 import { APP_BUILD, versionLabel } from '../../utils/version';
 import { useApprovalBadge } from '../../hooks/useApprovalBadge';
@@ -53,11 +55,13 @@ export function SideNav(props: {
   view: AssetView;
   onNavigate: (v: AssetView) => void;
   onCreate: () => void;
-  /** 会话历史栏开合（octop 侧栏「会话」项右侧的 ⇄ 开关）。 */
+  /** 会话历史栏开合（octop 侧栏「会话」项右侧的 ⇄ 开关）——现控制侧栏内联块。 */
   onToggleRail?: () => void;
   railOpen?: boolean;
+  /** 会话列表刷新（SessionHistory 原样自 App 透传，内联块与原第二列同一数据面）。 */
+  refresh: () => void;
 }) {
-  const { view, onNavigate, onCreate, onToggleRail, railOpen = false } = props;
+  const { view, onNavigate, onCreate, onToggleRail, railOpen = false, refresh } = props;
   const [collapsed, setCollapsed] = useState(() => lsGetString(COLLAPSE_KEY) === '1');
   const toggleCollapsed = () =>
     setCollapsed((c) => {
@@ -248,14 +252,18 @@ export function SideNav(props: {
       </div>
 
       <div className="side-body">
-        {/* 侧栏只留**纯导航**（octop 应用导航 rail 的角色）：会话历史已独立成第二列
-            （chat history rail）且**所有页面都在** ⇒ 侧栏结构在每个页面完全一致
-            （此前会话页无历史栏、其它页历史栏在侧栏里 ⇒ 同一套导航项一个贴顶一个沉底）。 */}
         <div className="side-scroll">
           {/* 平台/管理组已收编进设置页（批次一百二十五）：入口=底部齿轮 */}
           {!collapsed && <div className="side-section-label">工作台</div>}
           {renderGroup('workbench')}
         </div>
+        {/* 会话历史内联块（「收到会话下面」）：railOpen 且侧栏展开时沉在导航下方；
+            折叠态随 nav 隐藏（折叠入口=会话项右侧 ⇄ 单独占行的既有兜底）。 */}
+        {!collapsed && railOpen && (
+          <section className="side-rail-inline" aria-label="会话历史">
+            <SessionHistory refresh={refresh} />
+          </section>
+        )}
       </div>
 
       <div className="side-footer" style={{ alignItems: collapsed ? 'center' : 'stretch' }}>
