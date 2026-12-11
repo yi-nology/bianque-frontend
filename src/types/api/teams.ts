@@ -2,7 +2,7 @@
 // 注释随 IDL 行内注释搬运；可选性语义：无 optional 键=wire 恒在（required）。
 
 // team.thrift — 团队域契约（批次九十四，G2b）：admin CRUD + 成员管理；资源 team 侧
-// 引用键=slug（改名不改 slug）。团队非空资源仅成员+admin 可见（写仍限属主/admin）。
+// 引用键=slug（改名不改 slug）。团队非空资源仅成员+admin 可见（会话驾驶面同队可共驾，破坏面仍限属主/admin）。
 // 全部管理端点 requireAdmin；mine 供登录用户取自身所属（前端资源过滤用）。
 export interface TeamView {
   slug: string;
