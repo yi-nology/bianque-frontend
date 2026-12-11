@@ -48,7 +48,7 @@ const renderNav = (over: Partial<{ railOpen: boolean }> = {}) => {
 describe('SideNav（M2b 对等）', () => {
   it('品牌+工作台导航渲染；点「需求」导航、点「新会话」直发', () => {
     const { onNavigate, onCreate } = renderNav();
-    expect(screen.getByText('扁鹊 · 运维诊断台')).toBeTruthy();
+    expect(screen.getByText('扁鹊 · 智能')).toBeTruthy();
     expect(screen.getByText('工作台')).toBeTruthy();
     fireEvent.click(screen.getByText('需求'));
     expect(onNavigate).toHaveBeenCalledWith('requirements');

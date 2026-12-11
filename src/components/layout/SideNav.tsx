@@ -211,7 +211,7 @@ export function SideNav(props: {
     >
       <div className="side-head">
         <BianqueMark size={22} live={hasRunning} />
-        {!collapsed && <span className="side-brand">扁鹊 · 运维诊断台</span>}
+        {!collapsed && <span className="side-brand">扁鹊 · 智能</span>}
         <Tooltip title={collapsed ? '展开侧栏' : '收起侧栏'} placement={collapsed ? 'right' : 'bottom'}>
           <Button
             type="text"

@@ -1760,8 +1760,8 @@ html[data-theme='dark'] .chat-assistant-text {
 
 /* 欢迎台场景建议卡（@ant-design/x Prompts）：限宽两行网格，卡片底色跟面板变量，
    悬停上浮 1px 提示可点（X 组件 token 走 XProvider 主题，此处只管布局与底色） */
-/* 欢迎区「AI 工作台」小标（LoopForge 首页 page-context 对齐）：字号小、字距宽，
-   只做页面身份提示，不与问候标题争层级。 */
+/* 欢迎区品类小标（LoopForge 首页 page-context 对齐，定位四层之一）：字号小、字距宽，
+   只做页面身份提示，不与主标语争层级。 */
 .welcome-eyebrow {
   color: var(--fn-color-brand);
   font-size: 11px;
@@ -1769,6 +1769,23 @@ html[data-theme='dark'] .chat-assistant-text {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   margin-bottom: 4px;
+}
+
+/* 能力短签（loopforge hero「7×24 云端工作区/团队共享会话/质量门禁 SOP」对位）：
+   主标语下方三枚胶囊，只读展示、不可点，跟 sub 同色系不抢标题层级。 */
+.welcome-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.welcome-caps span {
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px solid var(--fn-border-subtle);
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: var(--fn-bg-elevated);
 }
 
 /* 「可以这样开始」starter 卡（LoopForge home-starter 卡语言，0.21）：

@@ -46,8 +46,6 @@ export function greetingOf(hour: number): string {
   return '夜深了';
 }
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
 // 输入卡内的策略选择用短标签（人话主标签），长说明留在「更多选项」/会话内 Tooltip。
 const POLICY_SHORT_OPTIONS = Object.entries(POLICY_MODE_PLAIN).map(([value, v]) => ({
   value,
@@ -217,10 +215,9 @@ export function Welcome(props: {
       .finally(() => setBusy(false));
   };
 
-  // 问候与日期在挂载时读一次钟（欢迎台随视图频繁重挂，无需 ticker——重挂即刷新）。
+  // 问候在挂载时读一次钟（欢迎台随视图频繁重挂，无需 ticker——重挂即刷新）；日期行已按 loopforge 对齐去除。
   const now = new Date();
   const hour = now.getHours();
-  const dateLabel = `${now.getMonth() + 1}月${now.getDate()}日 星期${WEEKDAYS[now.getDay()]}`;
   const expertOptions = [
     { value: '', label: '自动路由专家' },
     ...experts.map((e) => ({ value: e.slug, label: e.name || e.slug })),
@@ -242,13 +239,20 @@ export function Welcome(props: {
           <BianqueEmpty />
         </div>
         <div className="welcome-brand-text">
-          <div className="welcome-eyebrow welcome-enter">AI 工作台</div>
+          {/* 定位四层（loopforge hero 同构）：品类标签 → 主标语 → 怎么做到的 → 能力短签。
+              分时问候降级并入 sub 开头（greetingOf 词表与测试不动），首屏第一眼是定位。 */}
+          <div className="welcome-eyebrow welcome-enter">多智能体运维诊断平台</div>
           <h1 className="welcome-title welcome-enter welcome-enter--title">
-            {greetingOf(hour)}。今天排查什么？
+            把运维专家的经验，变成 Agent 可执行的诊断。
           </h1>
           <p className="welcome-sub welcome-enter welcome-enter--sub">
-            今天是 {dateLabel} · 描述问题即可，目标与业务类型由平台识别
+            {greetingOf(hour)}。描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，诊断经验沉淀进知识飞轮。开源，可自主部署。
           </p>
+          <div className="welcome-caps welcome-enter" aria-label="产品能力">
+            <span>自动意图路由</span>
+            <span>多专家证据会诊</span>
+            <span>审批闸门全程生效</span>
+          </div>
         </div>
       </div>
       <div

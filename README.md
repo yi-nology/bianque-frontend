@@ -1,10 +1,34 @@
 # bianque-frontend
 
-[扁鹊](https://github.com/yi-nology/bianque-service) 智能运维诊断台的**前端独立仓**
+[扁鹊 · 智能（多智能体运维诊断）](https://github.com/yi-nology/bianque-service) 的**前端独立仓**
 （批六四六拆仓：自 monorepo `web/` 剥离，历史经 `git subtree split` 完整保留）。
 后端服务见 [bianque-service](https://github.com/yi-nology/bianque-service)，领域包
 内容资产见 [bianque-hub](https://github.com/yi-nology/bianque-hub)，部署（docker
 compose / Kubernetes）见 [bianque](https://github.com/yi-nology/bianque)。
+
+## 定位
+
+**把运维专家的经验，变成 Agent 可执行的诊断。**
+
+描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，
+诊断经验沉淀进知识飞轮。开源，可自主部署。
+
+能力短签：自动意图路由 · 多专家证据会诊 · 审批闸门全程生效
+
+### 为什么需要扁鹊
+
+**工具都上了，*故障为什么还是靠人扛*？**
+
+监控、日志、工单各管一段——卡住进度的往往不是缺工具，而是线索、经验与处置把关
+都落在人身上。
+
+1. **告警风暴人肉拼线索** —— 几十条告警同一分钟涌来，关联全靠老师傅凭记忆人肉串联。
+2. **经验锁在老师傅脑子里** —— 排查手法口口相传，人一走，同类故障就从头再探一遍。
+3. **处置缺硬把关** —— 建议直接进生产，改没改对、敢不敢执行全凭个人手感。
+4. **同类故障反复救火** —— 上次花两小时定位的问题，下次换个环境照样重演。
+5. **排查过程不可审计** —— 怎么判的、依据什么，事后无从回放，复盘只能靠回忆。
+
+把运维专家的排查经验，沉淀为可复用的诊断能力。
 
 React 19 + TypeScript + Vite + antd v6 + @ant-design/x：诊断会话时间线（流式/树形/
 思维流三视图）、插件/专家/技能/凭证/工作流等资产管理面、设置中心。与后端的唯一
