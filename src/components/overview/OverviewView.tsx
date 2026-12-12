@@ -5,7 +5,7 @@
 // admin 追加：用量报表（四段+团队段+CSV 导出）、告警动态、资产健康、审计（展开态持久化）。
 // 30s 轮询（页面隐藏时暂停）+ 手动刷新；资产卡点击跳对应资产页。
 // 本文件职责：取数编排（轮询/布局偏好持久化）+ 布局壳；常量表与卡片子组件见同目录拆分文件。
-import { Button, Card, List, Segmented, Statistic, Tooltip, Typography } from 'antd';
+import { Button, Card, Listy, Segmented, Statistic, Tooltip, Typography } from 'antd';
 import { fmtRelative } from '../../utils/datetime';
 import { fmtDurMin } from '../../utils/overview';
 import { AlertOutlined, ExclamationCircleFilled, ReloadOutlined } from '@ant-design/icons';
@@ -308,43 +308,42 @@ export function OverviewView() {
             extra={<Typography.Link onClick={() => navigate('sessions')}>全部</Typography.Link>}
             // 撑满行高：会话少时卡体不再半截（flex 默认 stretch，卡高=同行最高）
           >
-            <List
-              size="small"
-              dataSource={sessions.slice(0, 8)}
-              // 空态紧凑化（批次四百六十九）：此前是一行纯文字，处在与「7 日趋势」
-              // 等高的卡里 ⇒ 空会话时卡内 160px 留白（实弹），且没告诉用户能做什么。
-              // ⇒ 换成带引导的空态（紧凑插画 + 明确动作指引）。
-              locale={{
-                emptyText: (
-                  <div className="bq-table-empty">
-                    <BianqueEmpty size="compact" />
-                    <Typography.Text type="secondary">
-                      暂无会话——点上方「对话」发起第一次提问，或点「全部」查看历史
-                    </Typography.Text>
-                  </div>
-                ),
-              }}
-              renderItem={(s) => (
-                <List.Item style={{ padding: '6px 0', cursor: 'pointer' }} onClick={() => openSession(s.session_id)}>
-                  <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>
-                      {s.title || s.case_id}
-                    </span>
-                    {s.host && (
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', flexShrink: 0 }}>
-                        {s.host}
+            {/* List→Listy（antd v6 List 弃用）：空态紧凑化（批次四百六十九）从 locale.emptyText
+                迁到外建条件分支（Listy 无 locale 概念，antd 迁移口径=空态外建）——文案/引导零变。 */}
+            {sessions.length === 0 ? (
+              <div className="bq-table-empty">
+                <BianqueEmpty size="compact" />
+                <Typography.Text type="secondary">
+                  暂无会话——点上方「对话」发起第一次提问，或点「全部」查看历史
+                </Typography.Text>
+              </div>
+            ) : (
+              <Listy
+                items={sessions.slice(0, 8)}
+                rowKey="session_id"
+                styles={{ item: { padding: '6px 0' } }}
+                itemRender={(s) => (
+                  <div style={{ cursor: 'pointer' }} onClick={() => openSession(s.session_id)}>
+                    <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>
+                        {s.title || s.case_id}
                       </span>
-                    )}
-                    <span style={{ flexShrink: 0, fontSize: 11, color: 'var(--text-secondary)' }}>
-                      {fmtRelative(s.updated_at, Date.now(), '')}
-                    </span>
-                    <span style={{ flexShrink: 0 }}>
-                      <SessionStatusTag status={s.status} />
-                    </span>
+                      {s.host && (
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--fn-color-warning-text)', flexShrink: 0 }}>
+                          {s.host}
+                        </span>
+                      )}
+                      <span style={{ flexShrink: 0, fontSize: 11, color: 'var(--text-secondary)' }}>
+                        {fmtRelative(s.updated_at, Date.now(), '')}
+                      </span>
+                      <span style={{ flexShrink: 0 }}>
+                        <SessionStatusTag status={s.status} />
+                      </span>
+                    </div>
                   </div>
-                </List.Item>
-              )}
-            />
+                )}
+              />
+            )}
           </Card>
           <Card
             size="small"
