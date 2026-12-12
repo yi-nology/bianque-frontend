@@ -38,12 +38,14 @@ const RequirementsView = lazy(() => import('./components/requirements/Requiremen
 const RunnersView = lazy(() => import('./components/runners/RunnersView').then((m) => ({ default: m.RunnersView })));
 const RSIView = lazy(() => import('./components/rsi/RSIView').then((m) => ({ default: m.RSIView })));
 const AccessKeysView = lazy(() => import('./components/access/AccessKeysView').then((m) => ({ default: m.AccessKeysView })));
+const RunDetailPage = lazy(() => import('./components/workflows/RunDetailPage').then((m) => ({ default: m.RunDetailPage })));
 
 // The single pane table. overview stays static (first-screen path, batch H1).
 export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
   overview: OverviewView,
   approvals: ApprovalsView,
   requirements: RequirementsView,
+  rundetail: RunDetailPage,
   runners: RunnersView,
   rsi: RSIView,
   experts: ExpertsView,

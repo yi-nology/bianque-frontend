@@ -23,6 +23,8 @@ interface AssetNavState {
   consumeSubjectPage: () => void;
   navigate: (view: AssetView, focus?: string, tab?: string) => void;
   openSession: (id: string) => void;
+  /** P3 运行详情页（LF run-approval 对齐）：#/rundetail/<session_id> 路径深链直达。 */
+  openRunDetail: (id: string) => void;
   openWelcome: () => void;
   clearFocus: () => void;
 }
@@ -38,6 +40,9 @@ function resolveHash(hash: string): { view: AssetView; hash: string } | null {
   // id 由 RequirementsView 自行解析打开详情抽屉。形态与会话深链 #/sessions/<id> 同款；
   // parseViewHash 只认单段 #/<key>，故三段式在此先判（其余多段形态仍返 null）。
   if (/^#\/requirements\/\d+$/.test(hash)) return { view: 'requirements', hash };
+  // P3 运行详情页深链 #/rundetail/<session_id>（同款三段式）：hash 原样保留，
+  // id 由 RunDetailPage 自行解析。
+  if (/^#\/rundetail\/[A-Za-z0-9_-]+$/.test(hash)) return { view: 'rundetail', hash };
   const v = parseViewHash(hash);
   if (!v) return null;
   const assetHash = settingsHashOf(v);
@@ -77,6 +82,14 @@ export const useAssetNav = create<AssetNavState>((set) => ({
     if (window.location.hash !== target) history.replaceState(null, '', target);
     set({ view: 'sessions', focus: null });
     void useSessionStore.getState().selectSession(id);
+  },
+  // P3 运行详情页：与 openSession 同款显式写 URL（replaceState 不触发 hashchange、
+  // 与 App 深链 handler 无回环）——刷新/分享/收藏带运行定位；返回键由页面自己回
+  // 运行记录 Tab（?tab=runs）。
+  openRunDetail: (id) => {
+    const target = `#/rundetail/${id}`;
+    if (window.location.hash !== target) history.replaceState(null, '', target);
+    set({ view: 'rundetail', focus: null });
   },
   // openWelcome 回欢迎台空态直发（批次二百一十三，openSession 的清选对偶）：侧栏
   // 「新会话」/命令面板/总览「对话」等发起入口统一落到空态输入框（意图路由决定业务

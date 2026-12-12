@@ -593,9 +593,9 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     <VarKeysProvider>
     <Drawer
       title={creating ? '新建工作流（画布）' : `编辑工作流：${chain?.slug ?? ''}`}
-      width={Math.min(1180, window.innerWidth - 48)}
+      size={Math.min(1180, window.innerWidth - 48)}
       open={open}
-      destroyOnClose
+      destroyOnHidden
       onClose={attemptClose}
       extra={
         <Space>
@@ -615,7 +615,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
           <Alert
             type="error"
             showIcon
-            message="该工作流是 v2 旧模型（已退役）"
+            title="该工作流是 v2 旧模型（已退役）"
             description={`${legacyV2}。数据已作废：可在列表删除后按 v3 新建；下方只读展示原定义便于留档。`}
           />
         ) : (
@@ -725,6 +725,23 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
 
         {mode === 'canvas' ? (
           <div className="dag-main">
+            {/* 左竖节点 palette（LF designer 图对位）：类型图标条一键加节点——与工具栏
+                下拉同源（GRAPH_TYPE_OPTIONS/TYPE_ICONS/addGraphNodeOfType）；下拉保留
+                承载「在此之后添加」的语境文案。 */}
+            <div className="dag-palette" aria-label="节点类型面板">
+              {GRAPH_TYPE_OPTIONS.map((o) => (
+                <Tooltip key={o.value} title={`添加${o.label}`} placement="right">
+                  <button
+                    type="button"
+                    className="dag-palette-item"
+                    aria-label={`添加${o.label}`}
+                    onClick={() => graphEdit.addGraphNodeOfType(o.value)}
+                  >
+                    {TYPE_ICONS[o.value as ChainNodeType]}
+                  </button>
+                </Tooltip>
+              ))}
+            </div>
             <div className="dag-canvas-col">
               <div className="dag-toolbar">
                 <div className="dag-toolbar-group">
@@ -958,7 +975,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       type="success"
                       showIcon
                       style={{ marginTop: 8 }}
-                      message="服务端校验通过，链结构如下"
+                      title="服务端校验通过，链结构如下"
                       description={
                         <pre className="mono" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
                           {serverCheck.outline}
@@ -970,7 +987,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       type="error"
                       showIcon
                       style={{ marginTop: 8 }}
-                      message="服务端校验未通过"
+                      title="服务端校验未通过"
                       description={
                         <ul style={{ margin: 0, paddingLeft: 18 }}>
                           {serverCheck.issues.map((iss: string, k: number) => {

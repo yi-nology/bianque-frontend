@@ -20,6 +20,7 @@ import {
   FileSearchOutlined,
   GiftOutlined,
   GroupOutlined,
+  HistoryOutlined,
   KeyOutlined,
   MessageOutlined,
   SettingOutlined,
@@ -45,6 +46,7 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   approvals: <ExclamationCircleOutlined />,
   workflows: <ApartmentOutlined />,
   knowledge: <BookOutlined />,
+  rundetail: <HistoryOutlined />, // P3 独立运行详情页（HIDDEN_NAV 非菜单项，图标仅满足穷尽 Record）
   experts: <TeamOutlined />,
   skills: <ThunderboltOutlined />,
   mcp: <ClusterOutlined />,

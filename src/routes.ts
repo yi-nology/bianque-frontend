@@ -13,6 +13,7 @@ export const ROUTES = [
   { key: 'approvals', label: '审批', group: 'workbench' , header: true },
   { key: 'workflows', label: '工作流', group: 'workbench' , header: true },
   { key: 'knowledge', label: '知识', group: 'workbench' , header: true },
+  { key: 'rundetail', label: '运行详情', group: 'workbench', header: false }, // P3：#/rundetail/<session_id> 独立运行页（LF run-approval 图对位；HIDDEN_NAV 非菜单项；页自带返回条+H1 故顶栏标题块隐藏）
   { key: 'experts', label: '专家', group: 'settings', sub: '能力' , header: true },
   { key: 'skills', label: '技能', group: 'settings', sub: '能力' , header: true },
   { key: 'mcp', label: 'MCP', group: 'settings', sub: '能力' , header: true },
@@ -45,7 +46,7 @@ export const VIEW_KEYS: readonly AssetView[] = ROUTES.map((r) => r.key);
 
 // 设置菜单里不展示、但路由保留（深链可达）的键：skills/mcp 已作为「插件市场」页的
 // 内嵌资产 Tab（扩展中心）；settings 是本页自身。批次五十三续 + 批次一百零五。
-export const HIDDEN_NAV: readonly string[] = ['skills', 'mcp', 'settings'];
+export const HIDDEN_NAV: readonly string[] = ['skills', 'mcp', 'settings', 'rundetail'];
 
 // 批六五十：HIDDEN_NAV 深链别名单源——skills/mcp 深链渲染插件页（菜单不展示这两键，
 // 已并入插件页内嵌资产 Tab；消费方=useSettingsTab 的 tab 解析 + TopBar 的标题渲染，
