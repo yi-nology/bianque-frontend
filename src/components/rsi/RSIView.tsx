@@ -334,14 +334,14 @@ export function RSIView() {
       )}
 
       <Drawer
-        width={560}
+        size={560}
         open={detail != null}
         onClose={() => setDetail(null)}
         title={detail ? `改进任务 #${detail.id}` : ''}
         loading={detailLoading}
       >
         {detail ? (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <div>
               <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 6 }}>{detail.title}</Typography.Title>
               <Space size={6} wrap>
@@ -419,7 +419,7 @@ export function RSIView() {
                 <Timeline
                   items={history.map((h) => ({
                     color: 'blue',
-                    children: (
+                    content: (
                       <div>
                         <Space size={6} wrap>
                           <Tag style={{ margin: 0 }}>{STATE_META[h.from_state]?.label ?? h.from_state}</Tag>

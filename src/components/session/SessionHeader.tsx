@@ -248,7 +248,6 @@ function TeamTag({ session, readonly }: { session: SessionView; readonly?: boole
 
 export function SessionHeader({ session, readonly = false }: { session: SessionView; readonly?: boolean }) {
   const needsReview = useSessionStore((s) => s.needsReview);
-  const connected = useSessionStore((s) => s.connected);
   const connChipVisible = useConnectionGrace();
   const headerSteps = useSessionStore((s) => s.steps);
   const role = useAuthStore((s) => s.role);
@@ -545,8 +544,8 @@ function BrainButton() {
         title="诊断大脑"
         open={open}
         onClose={() => setOpen(false)}
-        width="min(920px, 94vw)"
-        destroyOnClose
+        size="min(920px, 94vw)"
+        destroyOnHidden
       >
         <BrainView onJump={jumpToEvent} />
       </Drawer>

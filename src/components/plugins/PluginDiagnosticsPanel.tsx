@@ -51,7 +51,7 @@ export function PluginDiagnosticsPanel({ variant, diagnostics, title = '诊断' 
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="部分插件登记与 experts/ 实盘不一致（需人工处理）"
+        title="部分插件登记与 experts/ 实盘不一致（需人工处理）"
         description={summary.map((row) => `${row.code} ×${row.count}`).join('、')}
       />
     );

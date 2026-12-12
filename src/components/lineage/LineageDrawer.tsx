@@ -133,7 +133,7 @@ export function LineageDrawer({ focus, onClose }: { focus: string | null; onClos
           )}
         </Space>
       }
-      width={640}
+      size={640}
       open={focus != null}
       onClose={onClose}
       extra={
@@ -160,7 +160,7 @@ export function LineageDrawer({ focus, onClose }: { focus: string | null; onClos
         <Alert
           type="error"
           showIcon
-          message={error}
+          title={error}
           style={{ marginBottom: 12 }}
           action={
             <Button size="small" onClick={() => setNonce((n) => n + 1)}>

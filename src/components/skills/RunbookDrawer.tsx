@@ -70,22 +70,22 @@ export function RunbookDrawer({
   return (
     <Drawer
       title={draft ? '提炼 Runbook（确认入库）' : '新建技能'}
-      width={760}
+      size={760}
       open={open}
       onClose={onClose}
-      destroyOnClose
+      destroyOnHidden
       extra={
         <Button type="primary" size="small" loading={submitting} onClick={() => form.submit()}>
           创建并生效
         </Button>
       }
     >
-      <Space direction="vertical" style={{ width: '100%' }} size={10}>
+      <Space orientation="vertical" style={{ width: '100%' }} size={10}>
         {draft?.mock && (
           <Alert
             type="warning"
             showIcon
-            message="mock 模式草稿"
+            title="mock 模式草稿"
             description="当前服务为 mock LLM：以下内容是最终报告的占位归档，入库前请人工改写方法论正文。"
           />
         )}

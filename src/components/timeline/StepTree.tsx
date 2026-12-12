@@ -109,7 +109,7 @@ function TreeCard({
       style={{ borderLeft: `3px solid ${stepTone(s.status).color}`, marginBottom: 8 }}
       styles={{ body: { padding: '8px 12px' } }}
     >
-      <Space direction="vertical" size={4} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={4} style={{ width: '100%' }}>
         <Space wrap size={6}>
           <b style={{ fontSize: 13 }} title={s.agent_slug || undefined}>
             {s.agent_slug ? agentName(s.agent_slug) : s.step_type}

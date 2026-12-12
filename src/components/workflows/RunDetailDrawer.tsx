@@ -4,6 +4,7 @@
 // 事件流）。节点 = chain_node 事件按 node_id/path 去重后的最新状态；不新增后端
 // 端点，事件有损/非链式运行显式提示（不假装「没有节点=没有执行」）。
 import { App as AntApp, Alert, Button, Checkbox, Descriptions, Drawer, Input, Modal, Popconfirm, Space, Table, Tag, Tabs, Tooltip, Typography } from 'antd';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react'; // React 19：JSX namespace 移出全局（批654 同款）
@@ -223,11 +224,14 @@ export function RunDetailDrawer({
   open,
   run,
   onClose,
+  variant = 'drawer',
 }: {
   open: boolean;
   run: RunLike | null;
   onClose: () => void;
-}): JSX.Element {
+  /** P3 双形态：drawer=原抽屉（既有调用方/测试零改动）；page=独立运行详情页（LF run-approval 图对位）。 */
+  variant?: 'drawer' | 'page';
+}): JSX.Element | null {
   const { message } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
   const [detail, setDetail] = useState<SessionDetailView | null>(null);
@@ -583,14 +587,8 @@ export function RunDetailDrawer({
     },
   ];
 
-  return (
-    <Drawer
-      width={760}
-      open={open}
-      onClose={onClose}
-      title={run ? `运行详情 · ${run.session_id}` : '运行详情'}
-      extra={
-        sid ? (
+  const title = run ? `运行详情 · ${run.session_id}` : '运行详情';
+  const extra = sid ? (
           <Space size={6}>
             <Button
               size="small"
@@ -644,10 +642,10 @@ export function RunDetailDrawer({
               打开会话
             </Button>
           </Space>
-        ) : null
-      }
-    >
-      {error ? <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} /> : null}
+        ) : null;
+  const body = (
+    <>
+      {error ? <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} /> : null}
       <div className="run-detail-head">
         <Typography.Text strong ellipsis={{ tooltip: meta.title }}>
           {meta.title}
@@ -677,7 +675,7 @@ export function RunDetailDrawer({
                   <Alert
                     type="warning"
                     showIcon
-                    message="运行已暂停"
+                    title="运行已暂停"
                     description="当前波次节点跑完后不再调度下一波；可打开会话补充上下文（入队，恢复后消费），点右上「继续」恢复。"
                     style={{ marginBottom: 12 }}
                   />
@@ -724,7 +722,7 @@ export function RunDetailDrawer({
                   <Alert
                     type="info"
                     showIcon
-                    message="没有 chain_node 事件"
+                    title="没有 chain_node 事件"
                     description={
                       historyTruncated
                         ? `已扫描最近 ${scanned} 条事件仍未见节点事件（更早事件未加载）。`
@@ -755,7 +753,7 @@ export function RunDetailDrawer({
             label: '轨迹',
             children:
               traceRows.length === 0 ? (
-                <Alert type="info" showIcon message="事件窗口内没有可展示的轨迹" description="该运行可能是刚创建，或事件总线丢帧。打开会话可看完整时间线。" />
+                <Alert type="info" showIcon title="事件窗口内没有可展示的轨迹" description="该运行可能是刚创建，或事件总线丢帧。打开会话可看完整时间线。" />
               ) : (
                 <div className="run-trace" role="list">
                   {traceRows.map((e) => {
@@ -776,7 +774,7 @@ export function RunDetailDrawer({
         ]}
       />
       <Drawer
-        width={560}
+        size={560}
         open={!!inspect}
         onClose={() => {
           setInspect(null);
@@ -837,7 +835,7 @@ export function RunDetailDrawer({
                 type="info"
                 showIcon
                 style={{ marginTop: 12 }}
-                message="该节点没有持久产物"
+                title="该节点没有持久产物"
                 description={`${artifactErr}（条件/审批/通知类节点不产报告；运行未收尾时产物也尚未落库）`}
               />
             ) : null}
@@ -947,7 +945,7 @@ export function RunDetailDrawer({
                 </Space>
               </div>
               {nodeEventErr ? (
-                <Alert type="warning" showIcon message={nodeEventErr} style={{ marginBottom: 8 }} />
+                <Alert type="warning" showIcon title={nodeEventErr} style={{ marginBottom: 8 }} />
               ) : null}
               {nodeEventRows.length === 0 ? (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -1002,6 +1000,39 @@ export function RunDetailDrawer({
           onClose={() => setTopoOpen(false)}
         />
       ) : null}
+    </>
+  );
+
+  // P3 独立运行详情页形态（LF run-approval 图对位）：返回条 + 标题 + 元数据 chip 行
+  // （Run id/状态/链 slug/入口）+ 原操作行（extra）+ 正文；open=false 不渲染。
+  if (variant === 'page') {
+    if (!open) return null;
+    return (
+      <div className="run-detail-page">
+        <div className="run-detail-page-head">
+          <Button icon={<ArrowLeftOutlined />} onClick={onClose}>
+            返回
+          </Button>
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            {title}
+          </Typography.Title>
+          <Space size={6} wrap>
+            {sid ? <Tag>{sid}</Tag> : null}
+            {status ? <Tag color="blue">{status}</Tag> : null}
+            {slug ? <Tag color="geekblue">{slug}</Tag> : null}
+            {detail?.session?.entry ? <Tag>{detail.session.entry}</Tag> : null}
+          </Space>
+          <span style={{ flex: 1 }} />
+          {extra}
+        </div>
+        <div className="run-detail-page-body">{body}</div>
+      </div>
+    );
+  }
+
+  return (
+    <Drawer size={760} open={open} onClose={onClose} title={title} extra={extra}>
+      {body}
     </Drawer>
   );
 }

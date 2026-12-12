@@ -95,7 +95,7 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
     }
   };
   return (
-    <Drawer title="排队输入" width={420} open={open} onClose={close}>
+    <Drawer title="排队输入" size={420} open={open} onClose={close}>
       {!loaded ? null : items.length === 0 ? (
         <Typography.Text type="secondary">队列为空：编排运行中发送的补充输入会在这里排队，本轮结束后自动续跑。</Typography.Text>
       ) : (

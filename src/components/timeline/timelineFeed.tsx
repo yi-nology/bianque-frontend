@@ -5,7 +5,6 @@
 // 只做「投影组装喂入」：滚动/吸底/查找定位留在 EventTimeline.tsx，三视图渲染体在
 // ./timelineViews。函数体逐字未动，仅随文件迁移。
 import { App as AntApp } from 'antd';
-import type { TimelineItemProps } from 'antd';
 import { Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import { useAssetNav } from '../../store/assetNavStore';
@@ -36,6 +35,7 @@ import {
   roundSummaryItem,
   toTimelineItem,
   type BianqueTimelineProps,
+  type TimelineEntryProps,
   type RowRole,
 } from './timelineItems';
 import { diagnosingItem } from './statusIndicators';
@@ -219,12 +219,12 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
     }
     return Date.now();
   }, [items, roundBoundary]);
-  const diagnosingNode: TimelineItemProps | null = diagnosing ? diagnosingItem(waitingSince) : null;
+  const diagnosingNode: TimelineEntryProps | null = diagnosing ? diagnosingItem(waitingSince) : null;
 
   // 待开轮空态（骨架会话专属）：插画 + 一句话指引，替代「专家即将就位·已等待 Xs」
   // 的诊断等待屏（那暗示引擎在工作，实际在等用户输入开轮）。
-  const pendingStartNode: TimelineItemProps | null = pendingStart
-    ? { color: 'default', children: (
+  const pendingStartNode: TimelineEntryProps | null = pendingStart
+    ? { color: 'default', content: (
         <div className="fade-up" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '26px 0 10px' }}>
           <BianqueEmpty />
           <Typography.Text type="secondary" style={{ marginTop: 10, fontSize: 13 }}>
@@ -235,11 +235,11 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
     : null;
 
   // 报告占位节点放行尾：succeeded 但报告未拉到时不突兀
-  const pendingReport = useMemo((): TimelineItemProps | null => {
+  const pendingReport = useMemo((): TimelineEntryProps | null => {
     if (!(session?.status === 'succeeded' && report === null)) return null;
     return {
           color: 'gray',
-          children: (
+          content: (
             <span style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <BianquePulse />
               正在生成处理报告…
@@ -251,13 +251,13 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
   // 等待响应指示：终态追问已发出（awaitingReply）但状态尚未翻转为 created/running 的
   // 空窗（SSE 重连最长 8s+）——时间线尾部的心电跳动提示「输入已被接收」；状态一翻转
   // 即由诊断等待屏接管，本轮 session_created 到达时彻底解除。
-  const awaitingTail = useMemo((): TimelineItemProps | null => {
+  const awaitingTail = useMemo((): TimelineEntryProps | null => {
     if (!(awaitingReply && session !== null && ['succeeded', 'failed', 'cancelled'].includes(session.status))) {
       return null;
     }
     return {
       color: 'blue',
-      children: (
+      content: (
         <div className="fade-up">
           <span style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8, color: 'var(--fn-color-brand)' }}>
             <BianquePulse />
@@ -294,7 +294,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
       texts.push(text);
       roles.push(role);
       avatars.push(role === 'user' ? false : avatar);
-      props.push({ ...p, children: <div data-find={idx} data-jump={jump}>{p.children}</div> });
+      props.push({ ...p, content: <div data-find={idx} data-jump={jump}>{p.content}</div> });
     };
     // 回合内引擎行的头像闸：首行放行，之后关掉。
     const engineRow = (avatar: boolean) => {
@@ -350,7 +350,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
         {
           eventId: 'synthetic-live-report', // 批G3：尾部合成行单例，稳定名与事件行键空间隔离
           color: 'green',
-          children: fadeUp(
+          content: fadeUp(
             <ReportCard markdown={liveMarkdown} sessionID={session?.session_id} verdicts={verdicts} charts={reportCharts} />,
           ),
         },

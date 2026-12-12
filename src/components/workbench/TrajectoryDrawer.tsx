@@ -31,7 +31,7 @@ export function TrajectoryDrawer({ sessionId }: { sessionId: string }) {
       title="运行轨迹"
       open={open}
       onClose={() => setOpen(false)}
-      width={mobile ? '100%' : TRAJECTORY_DRAWER_WIDTH}
+      size={mobile ? '100%' : TRAJECTORY_DRAWER_WIDTH}
       // 关闭即释放：轨迹正文订阅事件流，长驻不关会持续重算行与指标。
       destroyOnHidden
       styles={{

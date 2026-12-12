@@ -133,10 +133,10 @@ export function OneShotDrawer({
   return (
     <Drawer
       title="一句话创建资产"
-      width={860}
+      size={860}
       open={open}
       onClose={onClose}
-      destroyOnClose
+      destroyOnHidden
       extra={
         <Space>
           <Button size="small" loading={generating} onClick={generate}>
@@ -148,7 +148,7 @@ export function OneShotDrawer({
         </Space>
       }
     >
-      <Space direction="vertical" style={{ width: '100%' }} size={10}>
+      <Space orientation="vertical" style={{ width: '100%' }} size={10}>
         <Radio.Group
           value={type}
           onChange={(e) => {
@@ -185,7 +185,7 @@ export function OneShotDrawer({
           <Alert
             type="error"
             showIcon
-            message={draft.message || '草稿未过校验'}
+            title={draft.message || '草稿未过校验'}
             description={
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {draft.issues.map((s, i) => (

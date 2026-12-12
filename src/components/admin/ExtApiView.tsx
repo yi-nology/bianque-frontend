@@ -111,7 +111,7 @@ export function ExtApiView() {
   };
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <Card
         title={
           <Space>
@@ -169,7 +169,7 @@ export function ExtApiView() {
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="逐条工作流的嵌入入口在工作流页"
+          title="逐条工作流的嵌入入口在工作流页"
           description={
             <span style={{ fontSize: 13 }}>
               要把**某一条**工作流嵌给外部程序 ⇒ 走
@@ -182,13 +182,13 @@ export function ExtApiView() {
           }
         />
         <Steps
-          direction="vertical"
+          orientation="vertical"
           size="small"
           items={[
             {
               title: '① 服务端开启（缺省硬关）',
-              description: (
-                <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              content: (
+                <Space orientation="vertical" size="small" style={{ width: '100%' }}>
                   <Paragraph style={{ marginBottom: 0 }}>
                     外部接入面 <Text code>ext_api.enabled</Text> 缺省 <Text code>false</Text>（装包≠开洞
                     同纪律）。开启时 <Text code>token</Text> 必填——token 空则启动即失败，
@@ -214,7 +214,7 @@ export function ExtApiView() {
             },
             {
               title: '② 登记来源（浏览器同源策略）',
-              description: (
+              content: (
                 <Paragraph style={{ marginBottom: 0 }}>
                   挂件页面在<strong>接入方的域名</strong>上，请求要发到扁鹊 ⇒ 平台侧必须登记
                   接入方的来源，否则浏览器会拦掉（表现为「气泡挂上了但发不出消息」）。
@@ -230,7 +230,7 @@ export function ExtApiView() {
             },
             {
               title: '③ 贴片段',
-              description: (
+              content: (
                 <Paragraph style={{ marginBottom: 0 }}>
                   把下面这行贴进接入方页面 <Text code>&lt;/body&gt;</Text> 前即可——零构建、零依赖。
                 </Paragraph>
@@ -287,9 +287,9 @@ export function ExtApiView() {
       <Alert
         type="warning"
         showIcon
-        message="治理与安全口径（接入前请读）"
+        title="治理与安全口径（接入前请读）"
         description={
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <Text>
               · <strong>机器身份</strong>：外部调用以 <Text code>extapi:server</Text> 身份发起，
               不进配额、不触发目标反问——审计与审批分离不会被冒充的真人身份搞串。

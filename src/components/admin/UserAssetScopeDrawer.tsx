@@ -133,15 +133,15 @@ export function UserAssetScopeDrawer({
     <Drawer
       open={!!username}
       onClose={onClose}
-      width={760}
+      size={760}
       title={`可用面 · ${username}`}
-      destroyOnClose
+      destroyOnHidden
     >
       <Alert
         type="warning"
         showIcon
         style={{ marginBottom: 12 }}
-        message="这里设的是天花板：勾掉的项该用户在任何页面都不可用，用户自己也不能重新打开。用户还能在自己的「我的插件」里继续收窄。"
+        title="这里设的是天花板：勾掉的项该用户在任何页面都不可用，用户自己也不能重新打开。用户还能在自己的「我的插件」里继续收窄。"
       />
       <Spin spinning={loading}>
         {!surface ? (

@@ -248,7 +248,7 @@ export function AutomationsView() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         {exec && (
           <MetricCards
             items={[
@@ -368,7 +368,7 @@ export function AutomationsView() {
                       styles={{ body: { padding: '10px 12px' } }}
                       onClick={() => showDraft(t.draft)}
                     >
-                      <Space direction="vertical" size={4}>
+                      <Space orientation="vertical" size={4}>
                         <b style={{ fontSize: 13 }}>{t.title}</b>
                         <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t.summary}</Typography.Text>
                         <Tag icon={<ClockCircleOutlined />} color="blue" style={{ marginInlineEnd: 0, width: 'fit-content' }}>
@@ -388,7 +388,7 @@ export function AutomationsView() {
                 const dots = healthDots(a);
                 return (
                   <Card key={a.id} size="small" styles={{ body: { padding: '10px 12px' } }}>
-                    <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={6} style={{ width: '100%' }}>
                       {/* 标题行：批量勾选 + 状态胶囊 + 标题 + 团队/全局 + 操作 */}
                       <Space size={6} style={{ width: '100%', justifyContent: 'space-between' }}>
                         <Space size={6} wrap>
@@ -536,10 +536,10 @@ export function AutomationsView() {
       {/* 运行历史抽屉（批681）：列表直接看，不必进编辑页 */}
       <Drawer
         title="运行历史"
-        width={760}
+        size={760}
         open={runsFor !== null}
         onClose={() => setRunsFor(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         {runsFor && <AutomationRunHistory automationId={runsFor} onOpenSession={openSession} />}
       </Drawer>
@@ -574,7 +574,7 @@ function NextRuns({ a }: { a: AutomationView }) {
     return <Typography.Text type="secondary" style={{ fontSize: 12 }}>无未来触发点</Typography.Text>;
   }
   return (
-    <Space direction="vertical" size={2}>
+    <Space orientation="vertical" size={2}>
       {times.map((t) => (
         <Typography.Text key={t} style={{ fontSize: 12 }}>{fmtDateTime(t)}</Typography.Text>
       ))}

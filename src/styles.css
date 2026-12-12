@@ -489,23 +489,6 @@ body {
   padding: 4px 4px 0;
 }
 
-/* 会话历史内联块（「收到会话下面」，chat-rail 独立竖栏退役后的落点）：沉在侧栏
-   导航下方、底部身份块上方；上边线分组，高度吃 side-body 剩余空间（不够时内部滚动）。 */
-.side-rail-inline {
-  flex: 1 1 auto;
-  min-height: 160px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--fn-border-subtle);
-}
-.side-rail-inline .side-history {
-  min-height: 0; /* 外层 .side-rail-inline 已给 160px 地板，内层允许压到 0 滚动 */
-  padding: 0 4px;
-}
-
 .side-history-head {
   display: flex;
   align-items: center;
@@ -1748,10 +1731,13 @@ html[data-theme='dark'] .chat-assistant-text {
   margin-bottom: auto;
 }
 
+/* 品牌入场（LoopForge 首页 P1 居中形态）：logo 上、定位四层下、整体水平居中。 */
 .welcome-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
+  text-align: center;
   max-width: var(--fn-chat-column-max);
   margin-bottom: 18px;
 }
@@ -1760,19 +1746,22 @@ html[data-theme='dark'] .chat-assistant-text {
 }
 .welcome-brand-text {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .welcome-title {
   font-size: 30px;
   font-weight: 600;
   margin: 0 0 4px;
-  text-align: left;
+  text-align: center;
 }
 
 .welcome-sub {
   color: var(--text-secondary);
   font-size: 13px;
   margin: 0;
-  text-align: left;
+  text-align: center;
 }
 
 /* 欢迎台场景建议卡（@ant-design/x Prompts）：限宽两行网格，卡片底色跟面板变量，
@@ -1793,6 +1782,7 @@ html[data-theme='dark'] .chat-assistant-text {
 .welcome-caps {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   margin-top: 10px;
 }
@@ -1803,6 +1793,24 @@ html[data-theme='dark'] .chat-assistant-text {
   border-radius: 999px;
   padding: 2px 10px;
   background: var(--fn-bg-elevated);
+}
+
+/* 引导条（LF 首页「连接一个执行器即可开始对话」黄条位）：匿名态登录直达；
+   与输入卡同轴限宽，警示色低饱和底不压主标语。 */
+.welcome-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--fn-chat-column-max);
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--fn-color-warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fn-color-warning) 35%, transparent);
 }
 
 /* 「可以这样开始」starter 卡（LoopForge home-starter 卡语言，0.21）：
@@ -2368,6 +2376,135 @@ body {
   stroke: var(--fn-color-warning);
   stroke-dasharray: 5 3;
 }
+
+/* ── 工作流卡片列表（P2，LF sops 资产列表图对位）：统计五卡 + 筛选行 + 两列卡片。
+   卡片=头（启停/名称/更多）+ slug/来源 + 描述两行钳制 + 指标行 + 右对齐操作。 ── */
+.chain-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 1100px) {
+  .chain-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .chain-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.chain-stat {
+  background: var(--fn-bg-elevated);
+  border: 1px solid var(--fn-border-subtle);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.chain-stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.chain-stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.chain-card-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.chain-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 1000px) {
+  .chain-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.chain-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--fn-bg-elevated);
+  border: 1px solid var(--fn-border-subtle);
+  border-radius: 12px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.chain-card:hover {
+  border-color: var(--fn-color-brand);
+  box-shadow: 0 12px 26px -14px var(--fn-color-brand);
+}
+.chain-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.chain-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.chain-card-desc {
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2; /* 标准属性双写：新内核免前缀生效；jsdom31 CSSOM 只回读标准名 */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chain-card-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--fn-border-subtle);
+}
+.chain-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ── 独立运行详情页（P3，LF run-approval 图对位）：返回条 + 标题 + 元数据 chip 行
+   + 操作行；正文复用 RunDetailDrawer page 形态，整页滚动（原抽屉 760px 宽收窄为
+   页面流式宽度）。 ── */
+.run-detail-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px 20px 24px;
+}
+.run-detail-page-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0 12px;
+  background: var(--fn-bg, var(--fn-bg-elevated));
+  border-bottom: 1px solid var(--fn-border-subtle);
+  margin-bottom: 12px;
+}
+.run-detail-page-body {
+  flex: 1;
+  min-height: 0;
+  max-width: 1100px;
+  width: 100%;
+}
+
 /* 链画布运行态：节点右上角状态点；执行中/等待审批脉动，未执行整体降透明 */
 .dag-run-dot {
   position: absolute;
@@ -3377,7 +3514,45 @@ details[open] .round-report-preview {
    扁鹊把它从主侧栏「搬」到会话视图旁边 ⇒ 会话页是「导航栏 | 历史栏 | 对话区」三列，
    非会话视图时历史仍驻留主侧栏（octop minimal records 同款位置）。
    宽度比 octop 略宽（280）：扁鹊的会话行带状态/目标标签，248 会折行。 */
-/* .chat-rail 独立竖栏已退役（会话历史并入侧栏 .side-rail-inline，「收到会话下面」）。 */
+/* 会话历史第二列（LoopForge 两级壳 P0）：图标 rail 与主区之间的上下文列表列。
+   宽度=内联 style（siderWidth 拖宽记忆），右缘手柄复用 .sider-resize-handle。 */
+.history-column {
+  position: relative; /* 拖宽手柄的定位上下文 */
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fn-sidebar-bg);
+  border-right: 1px solid var(--fn-border-secondary);
+}
+
+/* 列头：品牌词 + ⇄ 收起（LF「▶ LoopForge」位）。高度对齐 rail 的 side-head 视觉轴。 */
+.history-column-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 12px;
+}
+.history-column-head .side-brand {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-column-toggle.ant-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+.history-column .side-history {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 6px 0;
+}
 
 /* 侧栏「会话」项 + ⇄ 开关的容器（octop .chatRailExpandBtn 同款：28×28 图标钮）。 */
 .nav-item-wrap {
@@ -4877,6 +5052,35 @@ details[open] .round-report-preview {
   gap: 8px;
   flex: 1;
   min-height: 0;
+}
+/* 左竖节点 palette（LF designer 图对位）：类型图标条，与工具栏下拉同源。 */
+.dag-palette {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px;
+  border: 1px solid var(--fn-border-subtle);
+  border-radius: 10px;
+  background: var(--fn-bg-elevated);
+}
+.dag-palette-item {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 16px;
+  cursor: pointer;
+}
+.dag-palette-item:hover {
+  background: color-mix(in srgb, var(--fn-color-brand) 12%, transparent);
+  color: var(--fn-color-brand);
 }
 .dag-canvas-col {
   flex: 1;

@@ -256,7 +256,7 @@ export function ImView() {
         <span className="list-toolbar-spacer" />
       </div>
 
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <SettingCard title="通道" desc="通道全部以长连接主动连出（无公网回调面）；增删改启停动态生效，无需重启。装包≠开洞。" extra={<CountExtra n={channels.length} />}>
           {channels.length === 0 ? (
             // 空态不放插画：下方会话绑定卡已有一个葫芦，同屏双插画重复；此卡主角是指引文案。
@@ -311,7 +311,7 @@ export function ImView() {
                   >
                     <Card.Meta
                       description={
-                        <Space direction="vertical" size={2}>
+                        <Space orientation="vertical" size={2}>
                           <span>
                             {`入口 ${c.entry || 'incident'} · 主机 ${c.host || 'localhost'}${c.expert ? ` · 专家 ${c.expert}` : ' · 自动路由'}`}
                             {c.kind === 'lark' || c.group_routing === 'member'
@@ -329,7 +329,7 @@ export function ImView() {
                         type="error"
                         showIcon
                         style={{ marginTop: 8 }}
-                        message="最近启动失败"
+                        title="最近启动失败"
                         description={c.error}
                       />
                     ) : null}

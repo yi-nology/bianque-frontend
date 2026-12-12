@@ -99,7 +99,7 @@ export function ChainEmbedModal({
         <Alert
           type="warning"
           showIcon
-          message="这条工作流不能对外嵌入"
+          title="这条工作流不能对外嵌入"
           description={
             <Paragraph style={{ marginBottom: 0 }}>
               外部接入面以<strong>机器身份</strong>看工作流清单，服务端只放行
@@ -136,9 +136,9 @@ export function ChainEmbedModal({
             type="info"
             showIcon
             style={{ marginTop: 12 }}
-            message="嵌入前要确认的三件事"
+            title="嵌入前要确认的三件事"
             description={
-              <Space direction="vertical" size={2}>
+              <Space orientation="vertical" size={2}>
                 <Text style={{ fontSize: 12.5 }}>
                   ① <strong>服务端已开启外部接入面</strong>且 token 非空（缺省硬关）——
                   设置 → 集成 → 外部接入。

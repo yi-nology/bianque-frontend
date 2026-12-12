@@ -15,7 +15,7 @@
 // - 一次性 → trigger_type=run_at + run_at（RFC3339）。
 import {
   App as AntApp, Alert, AutoComplete, Button, Collapse, DatePicker, Dropdown, Form, Input, InputNumber, Segmented,
-  Select, Space, Spin, Switch, Table, Tabs, Tag, TimePicker, Typography,
+  Select, Space, Switch, Tabs, Tag, TimePicker, Typography,
 } from 'antd';
 import { ArrowLeftOutlined, HistoryOutlined, MoreOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,7 @@ import { useAutomationEditDirty } from '../../store/automationEditDirtyStore';
 import { useExpertOptions } from '../../hooks/useExpertNames';
 import { useHostOptions } from '../../hooks/useHostOptions';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
-import type { AutomationRunView, AutomationView, UpdateAutomationReq } from '../../types/api';
+import type { AutomationView, UpdateAutomationReq } from '../../types/api';
 import {
   fromWireScheduleRule,
   humanSummaryScheduleRule,
@@ -41,7 +41,6 @@ import {
   type ScheduleRuleTS,
 } from '../../utils/scheduleRule';
 import { fmtDateTime, fmtRelativeFuture, toLocalRFC3339 } from '../../utils/datetime';
-import { AUTOMATION_OUTCOME_TAG, RUN_STATUS_TAG } from '../../utils/vocab';
 import { switchWorkflowEdit } from '../workflows/workflowTab';
 import { confirmOnDisable } from '../shared/confirmOnDisable';
 import {
@@ -584,7 +583,6 @@ export function AutomationEditView({
     const summary = humanSummaryScheduleRule(rule);
     const next = err ? null : nextRunAfter(rule, new Date());
     return { err, summary, next };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedMode, unit, interval, hm, weekdays, monthDays, months]);
 
   const submit = (v: FormValues, runAfter = false) => {
@@ -749,9 +747,9 @@ export function AutomationEditView({
   if (editingId && loaded && !editing) {
     return (
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-        <Space direction="vertical" size={12}>
+        <Space orientation="vertical" size={12}>
           <Button icon={<ArrowLeftOutlined />} onClick={back}>返回定时任务</Button>
-          <Alert type="warning" showIcon message="该定时任务不存在或已被删除（列表可能已被他人刷新）。" />
+          <Alert type="warning" showIcon title="该定时任务不存在或已被删除（列表可能已被他人刷新）。" />
         </Space>
       </div>
     );
@@ -763,7 +761,7 @@ export function AutomationEditView({
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={12} style={{ width: '100%', maxWidth: 860 }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%', maxWidth: 860 }}>
         <Space size={8}>
           <Button icon={<ArrowLeftOutlined />} onClick={back}>返回定时任务</Button>
           <Typography.Title level={5} style={{ margin: 0 }}>
@@ -859,7 +857,7 @@ export function AutomationEditView({
                   {/* ── 调度行（批616 句式条）：频率 Segmented + 句式容器内按语序排布控件，
                       行尾实时摘要与下次触发预览；错误内联显形（不再 toast-only）。── */}
                   <Form.Item label="调度" required>
-                    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={10} style={{ width: '100%' }}>
                       <Segmented
                         value={schedMode === 'builder' ? unit : schedMode}
                         onChange={(v) => {

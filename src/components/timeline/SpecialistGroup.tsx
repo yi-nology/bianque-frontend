@@ -108,7 +108,7 @@ export function SpecialistGroup(props: { title: string; steps: StepNodeVM[]; obs
       key: 'obs',
       label: `执行过程（${observations.length}）`,
       children: (
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={10} style={{ width: '100%' }}>
           {perAgent.map(({ agent, items }) => (
             <div key={agent}>
               <Typography.Text type="secondary" style={{ fontSize: 11 }}>
@@ -126,7 +126,7 @@ export function SpecialistGroup(props: { title: string; steps: StepNodeVM[]; obs
       key: 'reports',
       label: `专家报告（${reporters.length}）`,
       children: (
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={10} style={{ width: '100%' }}>
           {reporters.map((n) => (
             <div key={n.step.id}>
               <Typography.Text strong style={{ fontSize: 12 }}>
@@ -142,7 +142,7 @@ export function SpecialistGroup(props: { title: string; steps: StepNodeVM[]; obs
 
   return (
     <Card size="small" title={`${title}（并行 ${steps.length} 路）`} className={anyRunning ? "step-running" : undefined}>
-      <Space direction="vertical" size={8} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         <Space wrap size={6}>
           {duration && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>

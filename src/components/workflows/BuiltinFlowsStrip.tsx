@@ -92,7 +92,7 @@ export function BuiltinFlowsStrip({
                 style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
                 styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column' } }}
               >
-                <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                   {/* 标题行：标题不换行（nowrap）+ 标签可收缩 ⇒ 窄列下标题保持
                       整词一行，标签被压缩而不是把标题挤成竖排。 */}
                   <Space size={6} style={{ width: '100%', flexWrap: 'nowrap' }}>

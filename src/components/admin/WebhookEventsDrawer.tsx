@@ -88,7 +88,7 @@ export function WebhookEventsDrawer({ open, source, onClose, canReload }: Webhoo
           <code style={{ fontSize: 12, fontWeight: 400 }}>POST {endpointOf(source)}</code>
         </Space>
       }
-      width={760}
+      size={760}
       open={open}
       onClose={onClose}
       extra={

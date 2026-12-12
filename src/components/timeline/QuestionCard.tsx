@@ -74,7 +74,7 @@ export const QuestionCard = memo(function QuestionCard({ approval: a, readonly =
 
   return (
     <Card size="small" style={{ borderColor: pending ? 'var(--fn-color-warning)' : undefined }}>
-      <Space direction="vertical" style={{ width: '100%' }} size={6}>
+      <Space orientation="vertical" style={{ width: '100%' }} size={6}>
         <Space wrap size={6}>
           <Badge status={st.color as 'warning'} text={<b>{st.long}</b>} />
           <Tag color="purple" style={{ marginRight: 0 }}>向你提问</Tag>
@@ -97,7 +97,7 @@ export const QuestionCard = memo(function QuestionCard({ approval: a, readonly =
           {payload.question || payload.text_render || '（提问载荷缺失）'}
         </Typography.Paragraph>
         {pending && !readonly && (
-          <Space direction="vertical" style={{ width: '100%' }} size={4}>
+          <Space orientation="vertical" style={{ width: '100%' }} size={4}>
             {(payload.options ?? []).map((opt, i) => (
               <Button key={i} size="small" block loading={busy} onClick={() => void answer('approved', opt)}>
                 {i + 1}. {opt}

@@ -76,8 +76,8 @@ export function ResourceGraphCard({ days = 7 }: { days?: number }) {
       style={{ marginTop: 12 }}
       extra={
         <Space size={16}>
-          <Statistic title="资源" value={resources} valueStyle={{ fontSize: 16 }} />
-          <Statistic title="诊断组合" value={sessions} valueStyle={{ fontSize: 16 }} />
+          <Statistic title="资源" value={resources} styles={{ content: { fontSize: 16 } }} />
+          <Statistic title="诊断组合" value={sessions} styles={{ content: { fontSize: 16 } }} />
           <Tag>近 {data?.window_days ?? days} 天</Tag>
         </Space>
       }
@@ -85,7 +85,7 @@ export function ResourceGraphCard({ days = 7 }: { days?: number }) {
       {err ? (
         <Typography.Text type="secondary">{err}</Typography.Text>
       ) : loading ? (
-        <Spin tip="正在汇总被诊断资源…">
+        <Spin description="正在汇总被诊断资源…">
           <div style={{ height: 80 }} />
         </Spin>
       ) : !spec ? (

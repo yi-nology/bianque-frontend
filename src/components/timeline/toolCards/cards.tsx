@@ -31,10 +31,12 @@ export function ProgramRow({ obs }: { obs: Extract<ObservationVM, { type: 'tool-
 }
 // ProgramResultSummary run_program 结果摘要徽标（批三百零八）：{ok,calls,bytes} /
 // {error_kind} 拍成一行状态——程序卡面的另一半（程序体在调用行，账目在结果行）。
-export function ProgramResultSummary({ output }: { output: string }) {  let ok = false;
-  let calls = 0;
-  let bytes = 0;
-  let kind = '';
+export function ProgramResultSummary({ output }: { output: string }) {
+  // 声明不落初值：try 内四连赋值 + catch 即 return ⇒ 初值永远不可达（no-useless-assignment）。
+  let ok: boolean;
+  let calls: number;
+  let bytes: number;
+  let kind: string;
   try {
     const parsed = JSON.parse(output) as { ok?: unknown; calls?: unknown; bytes?: unknown; error_kind?: unknown };
     ok = parsed.ok === true;

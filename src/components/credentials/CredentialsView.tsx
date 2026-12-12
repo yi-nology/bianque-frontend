@@ -319,12 +319,12 @@ export function CredentialsView() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Alert
           type="info"
           showIcon
           banner
-          message="密文 AES-256-GCM 加密存储、任何接口不回传明文；凭证写操作已自动重物化 staging——ssh 类保存即生效，kubeconfig 等路径绑定型需重启 MCP server；SSH 实例名须与目标机别名一致"
+          title="密文 AES-256-GCM 加密存储、任何接口不回传明文；凭证写操作已自动重物化 staging——ssh 类保存即生效，kubeconfig 等路径绑定型需重启 MCP server；SSH 实例名须与目标机别名一致"
         />
         {/* 用一句话创建（批次一百八十三，与工作流/定时任务侧 nl-draft 同构统一：
             草稿不落库，回填新建表单人工确认后才保存；token 类密钥永远在表单里粘贴，
@@ -452,7 +452,7 @@ export function CredentialsView() {
                       </Space>
                     }
                   >
-                    <Space direction="vertical" size={2} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={2} style={{ width: '100%' }}>
                       {r.type === 'oauth2' && r.masked?.expires_at && (
                         <div style={{ fontSize: 11, marginBottom: 4 }}>
                           <Typography.Text type="secondary">

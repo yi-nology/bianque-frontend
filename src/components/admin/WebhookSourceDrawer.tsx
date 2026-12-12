@@ -78,7 +78,7 @@ export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: Webhook
   useLayoutEffect(() => {
     if (!open) return;
     if (editing) {
-      let rows: SourceForm['rows'] = [];
+      let rows: SourceForm['rows'];
       try {
         rows = editing.filters ? (JSON.parse(editing.filters) as WebhookFilter[]) : [];
       } catch {
@@ -142,7 +142,7 @@ export function WebhookSourceDrawer({ open, editing, onClose, onSaved }: Webhook
   return (
     <Drawer
       title={editing ? `编辑事件源：${editing.name}` : '新建事件源'}
-      width={560}
+      size={560}
       open={open}
       onClose={onClose}
       extra={

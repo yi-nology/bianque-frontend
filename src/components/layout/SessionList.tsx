@@ -493,7 +493,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 8, textAlign: 'left' }}
-                message={`会话列表加载失败（连续 ${listFailCount} 次）`}
+                title={`会话列表加载失败（连续 ${listFailCount} 次）`}
                 description="服务可能高载或网络不稳，后台仍在自动重试。"
               />
               <Button size="small" icon={<ReloadOutlined />} onClick={refresh}>
@@ -521,7 +521,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
             >
               <BianqueEmpty />
               <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: 1.7, maxWidth: 220 }}>
-                暂无会话：点上方「新会话」发起第一次对话
+                暂无会话：点侧栏「新会话」发起第一次对话
               </Typography.Text>
             </div>
           )
@@ -648,7 +648,7 @@ export function SessionHistory({ refresh }: { refresh: () => void }) {
         onCancel={() => setRenameFor(null)}
         okText="保存"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <Input
           value={renameTitle}

@@ -239,10 +239,10 @@ export function KnowledgeReviewsView() {
       {/* 详情：全文预览 + 待审单的批准/驳回动作（与列表动作同源） */}
       <Drawer
         title={detail ? detail.review.title || detail.review.doc_path : ''}
-        width="min(760px, 92vw)"
+        size="min(760px, 92vw)"
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        destroyOnClose
+        destroyOnHidden
         extra={
           detail?.review.status === 'pending' ? (
             <Space>
@@ -299,7 +299,7 @@ export function KnowledgeReviewsView() {
         okText="驳回"
         okButtonProps={{ danger: true, disabled: !rejectNote.trim() }}
         confirmLoading={busy === rejectTarget?.id}
-        destroyOnClose
+        destroyOnHidden
       >
         <Input.TextArea
           rows={4}

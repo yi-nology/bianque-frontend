@@ -63,9 +63,9 @@ export function PluginInstallModal({
       onOk={handleSubmit}
       okText={upgradeName === null ? '安装' : '升级'}
       cancelText="取消"
-      destroyOnClose
+      destroyOnHidden
     >
-      <Space direction="vertical" size={8} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         <Typography.Text type="secondary">
           二选一：<b>上传 zip</b>（按值直传，远端/容器部署免拷文件，50MB 上限）或填写
           <b>服务端可见路径</b>（须与扁鹊实例同机）。两种通道同走原子安装：物化到

@@ -12,12 +12,15 @@ import {
   Drawer,
   Dropdown,
   Input,
+  Segmented,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
   Tooltip,
   Typography,
+  type MenuProps,
 } from 'antd';
 import {
   ApartmentOutlined,
@@ -150,6 +153,20 @@ export function ChainsView() {
     [rows],
   );
 
+  // P2 卡片化（LF sops 资产列表图对位）：搜索+状态分段走客户端过滤（清单本就全量拉取）；
+  // 统计行五卡自清单/触发器派生——零新接口、数字与下方卡片同源不会说两套话。
+  const [q, setQ] = useState('');
+  const [stateFilter, setStateFilter] = useState<'all' | 'on' | 'off'>('all');
+  const filtered = useMemo(() => {
+    const kw = q.trim().toLowerCase();
+    return rows.filter((t) => {
+      if (stateFilter === 'on' && !t.enabled) return false;
+      if (stateFilter === 'off' && t.enabled) return false;
+      if (!kw) return true;
+      return `${t.name} ${t.slug} ${t.description ?? ''}`.toLowerCase().includes(kw);
+    });
+  }, [rows, q, stateFilter]);
+
   // 触发器徽标数据源：定时触发规则 + 告警路由（增强数据，拉取失败静默归空不当门禁）。
   const [schedules, setSchedules] = useState<AutomationView[]>([]);
   const [alertRoutes, setAlertRoutes] = useState<ChainAlertRouteView[]>([]);
@@ -168,6 +185,18 @@ export function ChainsView() {
   useEffect(() => {
     refetchTriggers();
   }, [refetchTriggers]);
+
+  // 统计行五卡（须在 schedules/alertRoutes 声明后——memo 依赖它们）。
+  const stats = useMemo(
+    () => ({
+      total: rows.length,
+      enabled: rows.filter((t) => t.enabled).length,
+      schedules: schedules.length,
+      routes: alertRoutes.length,
+      nodes: rows.reduce((s, t) => s + (t.node_count ?? 0), 0),
+    }),
+    [rows, schedules, alertRoutes],
+  );
 
   // 自然语言创建（批次一百八十收敛进画布编辑器新建态，一百八十一追加两侧统一同构）：
   // 入口唯一化——「新建工作流」打开编辑器即见「用一句话创建」，与定时任务侧同款。
@@ -258,9 +287,57 @@ export function ChainsView() {
     }
   };
 
+  // 卡片头「更多」菜单（原表操作列同款语义，P2 卡片化后原样迁移）：主操作（运行/记录）
+  // 常驻卡底，二级操作（嵌入/版本/编辑/删除）收进菜单——删除仍走二次确认。
+  const chainMenu = (t: ChainTemplateView): MenuProps => ({
+    items: [
+      {
+        key: 'embed',
+        icon: <CodeOutlined />,
+        label: (
+          <Tooltip
+            title={
+              chainEmbeddable(t.team_id)
+                ? '把这条工作流以可嵌入小气泡交给外部程序'
+                : '团队私有链不对外暴露（外部接入面只看得到平台全局链与包声明链）'
+            }
+          >
+            <span>嵌入</span>
+          </Tooltip>
+        ),
+        disabled: !chainEmbeddable(t.team_id),
+      },
+      ...(isPackChain(t)
+        ? []
+        : [
+            { key: 'versions', icon: <HistoryOutlined />, label: '版本' },
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]),
+    ],
+    onClick: ({ key, domEvent }) => {
+      if (key === 'embed') {
+        setEmbedFor(t);
+        return;
+      }
+      if (key === 'versions') {
+        setVersionFor(t);
+        return;
+      }
+      if (key === 'edit') {
+        openEdit(t);
+        return;
+      }
+      if (key === 'delete') {
+        domEvent.stopPropagation();
+        confirmDeleteFor(t);
+      }
+    },
+  });
+
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <Space>
           <Button icon={<ReloadOutlined />} onClick={fetchList}>
             刷新
@@ -283,9 +360,9 @@ export function ChainsView() {
           <Alert
             type="warning"
             showIcon
-            message={`${staleImpacts.length} 条已启用的工作流引用了未注册的专家（当前跑不了）`}
+            title={`${staleImpacts.length} 条已启用的工作流引用了未注册的专家（当前跑不了）`}
             description={
-              <Space direction="vertical" size={2}>
+              <Space orientation="vertical" size={2}>
                 {staleImpacts.map((im) => (
                   <Typography.Text key={im.slug} style={{ fontSize: 12 }}>
                     {im.name || im.slug}（{im.slug}）：缺 {im.missing_experts?.join('、')}
@@ -297,196 +374,170 @@ export function ChainsView() {
           />
         )}
         <BuiltinFlowsStrip automations={schedules} onOpenSchedules={() => switchWorkflowTab('schedules')} />
-        <Table<ChainTemplateView>
-          rowKey="id"
-          size="small"
-          loading={loading}
-          locale={{ emptyText: <div className="bq-table-empty"><BianqueEmpty size="compact" /></div> }}
-          dataSource={rows}
-          pagination={false}
-          // tableLayout="fixed"（批次四百六十九）：rc-table **只在列定义上有 ellipsis 时**
-          // 才切 fixed 布局（rc-table/lib/Table.js:467-472）⇒ 否则声明的 width 只是
-          // 「建议」，实际由浏览器按内容分配 ⇒ 本表「工作流」列声明 300px 仍被分到
-          // 552px，而「操作」列被挤到 106px（按钮被推出可视区）。⇒ 显式固定布局。
-          tableLayout="fixed"
-          // 列宽下限：窄屏横向滚动，而不是把某列压成 0 宽（批次四百零八/四百六十九契约）。
-          scroll={{ x: 786 }}
-          columns={[
-            {
-              title: '启停',
-              width: 64,
-              render: (_, t) =>
-                isPackChain(t) ? (
-                  <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
-                    包链
-                  </Tag>
-                ) : (
-                  <Switch
-                    size="small"
-                    checked={t.enabled}
-                    disabled={legacyIds.has(t.id)}
-                    onChange={(v) => void toggle(t, v)}
-                  />
-                ),
-            },
-            {
-              // 列宽契约（批次四百六十九）：本列是**唯一的弹性列**（不声明 width，
-              // 吃 fixed 布局下的剩余宽度）——它承载名称/slug/描述，是本表的**主内容列**，
-              // 此前无 width ⇒ rc-table 走 auto 布局 ⇒ 浏览器把余量全给「操作」列
-              // （width:300 严格保留），本列在 1440px 视口只分到 112px ⇒ 描述竖排 8 行
-              // （实弹）。⇒ 显式固定布局 + 本列作弹性列，内容用省略号裁剪。
-              title: '工作流',
-              render: (_, t) => (
-                <Space direction="vertical" size={0} style={{ maxWidth: '100%' }}>
-                  <Typography.Text ellipsis={{ tooltip: t.name }} style={{ maxWidth: '100%' }}>
-                    <b>{t.name}</b>
-                  </Typography.Text>
-                  <Space size={6} wrap>
-                    <Typography.Text type="secondary" code style={{ fontSize: 12 }} ellipsis={{ tooltip: t.slug }}>
-                      {t.slug}
-                    </Typography.Text>
-                    {legacyIds.has(t.id) && (
-                      <Tooltip title="v2 旧模型已退役（数据作废）：打开编辑器可只读留档；请按 v3 重建">
-                        <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
-                          v2·已退役
-                        </Tag>
-                      </Tooltip>
-                    )}
-                  </Space>
-                  {t.description && (
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }} ellipsis={{ tooltip: t.description }}>
-                      {t.description}
-                    </Typography.Text>
-                  )}
-                </Space>
-              ),
-            },
-            { title: '节点', width: 56, render: (_, t) => <Tag>{t.node_count}</Tag> },
-            {
-              title: '触发',
-              width: 112,
-              render: (_, t) => {
+        {/* 统计行 + 筛选 + 卡片网格（P2，LF sops 资产列表图对位）：表格退役换两列卡。
+            原列宽契约（批次四百六十九）随表消失，防缺陷精神迁入卡片契约测试：
+            删除仍收「更多」菜单、描述两行截断、指标不挤压、窄屏单列。 */}
+        <div className="chain-stat-grid">
+          <div className="chain-stat">
+            <div className="chain-stat-value">{stats.total}</div>
+            <div className="chain-stat-label">工作流总数</div>
+          </div>
+          <div className="chain-stat">
+            <div className="chain-stat-value">{stats.enabled}</div>
+            <div className="chain-stat-label">已启用</div>
+          </div>
+          <div className="chain-stat">
+            <div className="chain-stat-value">{stats.schedules}</div>
+            <div className="chain-stat-label">定时触发</div>
+          </div>
+          <div className="chain-stat">
+            <div className="chain-stat-value">{stats.routes}</div>
+            <div className="chain-stat-label">告警路由</div>
+          </div>
+          <div className="chain-stat">
+            <div className="chain-stat-value">{stats.nodes}</div>
+            <div className="chain-stat-label">节点总数</div>
+          </div>
+        </div>
+        <div className="chain-card-filter">
+          <Input.Search
+            allowClear
+            placeholder="搜索名称 / slug / 描述"
+            style={{ maxWidth: 260 }}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <Segmented
+            value={stateFilter}
+            onChange={(v) => setStateFilter(v as 'all' | 'on' | 'off')}
+            options={[
+              { label: '全部', value: 'all' },
+              { label: '启用', value: 'on' },
+              { label: '停用', value: 'off' },
+            ]}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {filtered.length}/{rows.length} 条
+          </Typography.Text>
+        </div>
+        <Spin spinning={loading}>
+          {filtered.length === 0 ? (
+            <div className="bq-table-empty">
+              <BianqueEmpty size="compact" />
+            </div>
+          ) : (
+            <div className="chain-card-grid">
+              {filtered.map((t) => {
                 const { schedules: sch, alertRoutes: rt } = collectWorkflowTriggers(t.slug, schedules, alertRoutes);
                 const activeSchedules = sch.filter((a) => a.enabled).length;
                 const activeRoutes = rt.filter((r) => r.status === 'enabled' || r.status === 'pack').length;
+                const legacy = legacyIds.has(t.id);
                 return (
-                  <Button
-                    size="small"
-                    type="text"
-                    style={{ padding: '0 4px', height: 22 }}
-                    onClick={() => setTriggersFor(t)}
-                  >
-                    <Space size={4}>
-                      <Tooltip title={`定时触发 ${activeSchedules}/${sch.length} 启用`}>
-                        <Tag icon={<ClockCircleOutlined />} color={activeSchedules > 0 ? 'blue' : 'default'} style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
-                          {sch.length}
+                  <div className="chain-card" key={t.id}>
+                    <div className="chain-card-head">
+                      {isPackChain(t) ? (
+                        <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
+                          包链
                         </Tag>
-                      </Tooltip>
-                      <Tooltip title={`告警路由 ${activeRoutes}/${rt.length} 启用`}>
-                        <Tag icon={<ThunderboltOutlined />} color={activeRoutes > 0 ? 'geekblue' : 'default'} style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
-                          {rt.length}
+                      ) : (
+                        <Switch
+                          size="small"
+                          checked={t.enabled}
+                          disabled={legacy}
+                          onChange={(v) => void toggle(t, v)}
+                          aria-label={`${t.name} 启停`}
+                        />
+                      )}
+                      <Typography.Text strong ellipsis={{ tooltip: t.name }} style={{ flex: 1, minWidth: 0 }}>
+                        {t.name}
+                      </Typography.Text>
+                      {legacy && (
+                        <Tooltip title="v2 旧模型已退役（数据作废）：打开编辑器可只读留档；请按 v3 重建">
+                          <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
+                            v2·已退役
+                          </Tag>
+                        </Tooltip>
+                      )}
+                      <Dropdown trigger={['click']} menu={chainMenu(t)}>
+                        <Button size="small" type="text" icon={<MoreOutlined />} aria-label="更多操作" />
+                      </Dropdown>
+                    </div>
+                    <div className="chain-card-meta">
+                      <Typography.Text code style={{ fontSize: 12 }} ellipsis={{ tooltip: t.slug }}>
+                        {t.slug}
+                      </Typography.Text>
+                      {t.created_by?.startsWith('pack:') ? (
+                        <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                          {t.created_by.slice(5)}
                         </Tag>
+                      ) : (
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {t.created_by}
+                        </Typography.Text>
+                      )}
+                    </div>
+                    {t.description && (
+                      <Tooltip title={t.description}>
+                        <Typography.Text type="secondary" className="chain-card-desc">
+                          {t.description}
+                        </Typography.Text>
                       </Tooltip>
-                    </Space>
-                  </Button>
-                );
-              },
-            },
-            {
-              title: '来源',
-              width: 96,
-              dataIndex: 'created_by',
-              ellipsis: true,
-              render: (v: string) =>
-                v?.startsWith('pack:') ? (
-                  <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>{v.slice(5)}</Tag>
-                ) : (
-                  v
-                ),
-            },
-            {
-              title: '操作',
-              // 操作列瘦身（批次四百六十九）：此前 5 个平铺按钮（运行/记录/嵌入/编辑/删除）
-              // 占 300px，是「工作流」主内容列被挤到 112px 的直接原因（auto 布局下固定宽列
-              // 严格保留、弹性列吃余量）；且 5 个按钮横向平铺难扫读（「删除」与「运行」相邻
-              // ＝误删风险面）。
-              // ⇒ 主操作（运行/记录）常驻 + 「更多」收纳二级操作（嵌入/编辑/删除），
-              //    操作列收到 196px，破坏性操作也顺势与主操作分离。
-              width: 196,
-              render: (_, t) => (
-                <Space size={4}>
-                  <Button
-                    size="small"
-                    type="primary"
-                    ghost
-                    icon={<CaretRightOutlined />}
-                    disabled={!t.enabled || legacyIds.has(t.id)}
-                    onClick={() => setRunFor(t)}
-                  >
-                    运行
-                  </Button>
-                  <Button size="small" icon={<HistoryOutlined />} onClick={() => openRuns(t)}>
-                    记录
-                  </Button>
-                  <Dropdown
-                    trigger={['click']}
-                    menu={{
-                      items: [
-                        {
-                          key: 'embed',
-                          icon: <CodeOutlined />,
-                          label: (
-                            // 「嵌入」收进菜单后，原本挂在按钮上的 Tooltip 说明不能丢
-                            //（它区分「平台全局链可嵌入」与「团队私有链不对外暴露」，
-                            //  这是用户判断能否对外暴露的唯一依据）。
-                            <Tooltip
-                              title={
-                                chainEmbeddable(t.team_id)
-                                  ? '把这条工作流以可嵌入小气泡交给外部程序'
-                                  : '团队私有链不对外暴露（外部接入面只看得到平台全局链与包声明链）'
-                              }
+                    )}
+                    <div className="chain-card-metrics">
+                      <Tag style={{ marginInlineEnd: 0 }}>节点 {t.node_count ?? 0}</Tag>
+                      <Button
+                        size="small"
+                        type="text"
+                        style={{ padding: '0 4px', height: 22 }}
+                        onClick={() => setTriggersFor(t)}
+                        aria-label={`${t.name} 触发器`}
+                      >
+                        <Space size={4}>
+                          <Tooltip title={`定时触发 ${activeSchedules}/${sch.length} 启用`}>
+                            <Tag
+                              icon={<ClockCircleOutlined />}
+                              color={activeSchedules > 0 ? 'blue' : 'default'}
+                              style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}
                             >
-                              <span>嵌入</span>
-                            </Tooltip>
-                          ),
-                          disabled: !chainEmbeddable(t.team_id),
-                        },
-                        ...(isPackChain(t)
-                          ? []
-                          : [
-                              { key: 'versions', icon: <HistoryOutlined />, label: '版本' },
-                              { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-                              { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
-                            ]),
-                      ],
-                      onClick: ({ key, domEvent }) => {
-                        // 删除走二次确认（Popconfirm）：菜单项点完不能立即删。
-                        if (key === 'embed') {
-                          setEmbedFor(t);
-                          return;
-                        }
-                        if (key === 'versions') {
-                          setVersionFor(t);
-                          return;
-                        }
-                        if (key === 'edit') {
-                          openEdit(t);
-                          return;
-                        }
-                        if (key === 'delete') {
-                          domEvent.stopPropagation();
-                          confirmDeleteFor(t);
-                        }
-                      },
-                    }}
-                  >
-                    <Button size="small" icon={<MoreOutlined />} aria-label="更多操作" />
-                  </Dropdown>
-                </Space>
-              ),
-            },
-          ]}
-        />
+                              {sch.length}
+                            </Tag>
+                          </Tooltip>
+                          <Tooltip title={`告警路由 ${activeRoutes}/${rt.length} 启用`}>
+                            <Tag
+                              icon={<ThunderboltOutlined />}
+                              color={activeRoutes > 0 ? 'geekblue' : 'default'}
+                              style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}
+                            >
+                              {rt.length}
+                            </Tag>
+                          </Tooltip>
+                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                            触发
+                          </Typography.Text>
+                        </Space>
+                      </Button>
+                    </div>
+                    <div className="chain-card-actions">
+                      <Button
+                        size="small"
+                        type="primary"
+                        ghost
+                        icon={<CaretRightOutlined />}
+                        disabled={!t.enabled || legacy}
+                        onClick={() => setRunFor(t)}
+                      >
+                        运行
+                      </Button>
+                      <Button size="small" icon={<HistoryOutlined />} onClick={() => openRuns(t)}>
+                        记录
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Spin>
       </Space>
 
       <ChainDagEditor
@@ -515,9 +566,9 @@ export function ChainsView() {
 
       <Drawer
         title={`运行记录：${runsFor?.slug ?? ''}`}
-        width={640}
+        size={640}
         open={!!runsFor}
-        destroyOnClose
+        destroyOnHidden
         onClose={() => setRunsFor(null)}
       >
         <Table<ChainRunView>
@@ -536,7 +587,7 @@ export function ChainsView() {
             {
               title: '会话',
               render: (_, r) => (
-                <Space direction="vertical" size={0}>
+                <Space orientation="vertical" size={0}>
                   <Typography.Text style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
                     {r.title || r.case_id}
                   </Typography.Text>
@@ -623,12 +674,12 @@ export function ChainsView() {
 
       <Drawer
         title={`运行工作流：${runFor?.slug ?? ''}`}
-        width={480}
+        size={480}
         open={!!runFor}
-        destroyOnClose
+        destroyOnHidden
         onClose={() => setRunFor(null)}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             以 entry=chain 创建会话（与报障同一治理链：P0 红线/审计门/审批闸门全程生效）。
           </Typography.Text>

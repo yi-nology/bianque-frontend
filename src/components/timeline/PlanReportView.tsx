@@ -28,7 +28,7 @@ const DECISION_META: Record<string, { color: string; label: string }> = {
 
 function EvidenceList({ plan }: { plan: PlanReport }) {
   return (
-    <Space direction="vertical" size={6} style={{ width: '100%' }}>
+    <Space orientation="vertical" size={6} style={{ width: '100%' }}>
       {plan.evidence?.map((e, i) => (
         <div key={i}>
           <Typography.Text strong style={{ fontSize: 12 }}>
@@ -64,7 +64,7 @@ export function PlanReportView({ raw }: { raw: unknown }) {
   const riskLevel = riskLevelOf(parsed.risk);
 
   return (
-    <Space direction="vertical" size={8} style={{ width: '100%' }}>
+    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
       {(parsed.agent_name || parsed.domain || decision) && (
         <Space wrap size={4}>
           {parsed.agent_name && (
@@ -150,7 +150,7 @@ export function PlanReportView({ raw }: { raw: unknown }) {
         <Alert
           type="warning"
           showIcon
-          message={`回滚预案：${parsed.rollback || '见步骤'}`}
+          title={`回滚预案：${parsed.rollback || '见步骤'}`}
           description={
             parsed.rollback_steps && (
               <ol style={{ margin: 0, paddingLeft: 20 }}>

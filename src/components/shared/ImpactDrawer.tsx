@@ -67,18 +67,18 @@ export function ImpactDrawer({
   return (
     <Drawer
       title={`重载影响面 · ${expertCount} 专家`}
-      width={520}
+      size={520}
       open={open}
       onClose={onClose}
     >
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         {impact.length === 0 && (
           <Typography.Text type="secondary">
             本次重载无可观察变化（重启后首次重载也没有 diff 基线；双副本部署时影响面只在受理重载的副本呈现）。
           </Typography.Text>
         )}
         {sections.map((sec) => (
-          <Space key={sec.type} direction="vertical" size={4} style={{ width: '100%' }}>
+          <Space key={sec.type} orientation="vertical" size={4} style={{ width: '100%' }}>
             <Typography.Text strong style={{ fontSize: 13 }}>
               {sec.title}
               <Tag style={{ marginLeft: 6, marginRight: 0, fontSize: 11 }}>{sec.items.length}</Tag>
@@ -99,10 +99,10 @@ export function ImpactDrawer({
           </Space>
         ))}
         {warnings.length > 0 && (
-          <Space direction="vertical" size={4} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={4} style={{ width: '100%' }}>
             <Typography.Text strong style={{ fontSize: 13 }}>警告（{warnings.length}）</Typography.Text>
             {warnings.map((w, i) => (
-              <Alert key={i} type="warning" showIcon message={w} style={{ fontSize: 12 }} />
+              <Alert key={i} type="warning" showIcon title={w} style={{ fontSize: 12 }} />
             ))}
           </Space>
         )}

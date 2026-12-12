@@ -51,9 +51,9 @@ export function ProjectSelect() {
           optionFilterProp="label"
           showSearch
           popupMatchSelectWidth={false}
-          suffixIcon={<FolderOutlined />}
+          suffix={<FolderOutlined />}
           style={{ maxWidth: 170 }}
-          dropdownRender={(menu) => (
+          popupRender={(menu) => (
             <>
               {menu}
               <Divider style={{ margin: '4px 0' }} />
@@ -169,7 +169,7 @@ export function ProjectEditModal(props: {
       okText={project ? '保存' : '创建'}
       cancelText="取消"
       confirmLoading={saving || deleting}
-      destroyOnClose
+      destroyOnHidden
     >
       <Form form={form} layout="vertical" requiredMark={false} preserve={false}>
         <Form.Item name="name" label="项目名" rules={[{ required: true, message: '请填写项目名' }]}>

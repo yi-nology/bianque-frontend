@@ -13,6 +13,7 @@ import { usePageHeaderStore } from '../../store/pageHeaderStore';
 import { useConnectionGrace } from '../../hooks/useConnectionGrace';
 import { ConnectionChip } from '../shared/ConnectionChip';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { ProjectSelect } from './ProjectSpace';
 import type { AssetView } from '../../store/assetNavStore';
 
 // 设置页 Tab 键（批次一百二十五，批次六百一十五扩到基础五段）：Tab 只变 hash 不变
@@ -85,6 +86,9 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
         {/* 视图发布的标题行动作（octop PageShell 的 pathTabs/actions 槽）：工作流页的
             Tab 切换器等在这里渲染——octop 桌面端的页头就是「标题 + 右侧动作」一行。 */}
         {headerActions}
+        {/* 项目切换位（LF 顶栏「LOOP · LoopForge 切换项目」对位）：单源复用 composer
+            同款 ProjectSelect；会话视图由 SessionHeader 自管页头不渲染本行（本组件）。 */}
+        <ProjectSelect />
         {loggedIn ? (
           // 登录态：身份/角色/改密/退出**全部收进侧栏底部用户菜单**（批次四百四十九：
           // 顶栏那组与侧栏菜单功能重复 ⇒ 整块删除；改密入口随之迁到菜单里）。

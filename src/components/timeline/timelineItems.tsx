@@ -54,6 +54,13 @@ export function jumpKeyOf(it: TimelineItem): string | undefined {
   return undefined;
 }
 
+// antd Timeline 单项 props，去掉已弃用的 `children`（antd v6：`items.children` → `items.content`）。
+//
+// ⭐ 刻意 Omit：`children` 在 antd 的 TimelineItemProps 上**仍然存在**（只是标了弃用）——
+//   不摘掉的话，「构造侧改写成 content、消费侧还在读 .children」tsc 不报错，那一行会
+//   **静默渲染成空白**。摘掉后这种漏改是编译错误，由编译器列出全部过期读写点。
+export type TimelineEntryProps = Omit<TimelineItemProps, 'children'>;
+
 // ── 行稳定 key（批G3）：时间线行 key=底层身份，不再用数组序 key={i}──
 //
 // 「加载更早」在窗头上方补页时，行索引整体错位 ⇒ React 按 key={i} 复用旧 DOM 节点
@@ -62,7 +69,7 @@ export function jumpKeyOf(it: TimelineItem): string | undefined {
 // 补页只新增行、不动旧行（spec §4.3 验收判据：details 展开态保留、动画不重播）。
 // 键形与 jumpKeyOf/data-jump 同词表：事件行 ev-{id}、环节行 step-{id}；投影合成的
 // 行（轮摘要/收起）以 synthetic-{锚点事件id} 兜底——两套键空间互不重叠。
-export type BianqueTimelineProps = TimelineItemProps & { eventId?: string };
+export type BianqueTimelineProps = TimelineEntryProps & { eventId?: string };
 
 // 条目行身份：带事件的事件 id；无事件的取其结构锚点（环节 id / 结论归属环节 id /
 // 审批 id）。同一 WireEvent 在 conversation 投影里至多产出一行，键即唯一。
@@ -130,7 +137,7 @@ export function roundSummaryItem(seg: RoundSegment, onExpand: () => void): Bianq
   return {
     eventId: syntheticKeyOf(seg),
     color: seg.status === 'needs_review' ? 'gold' : 'gray',
-    children: (
+    content: (
       <div className="round-fold-head" onClick={onExpand} role="button" tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(); } }}
       >
@@ -147,7 +154,7 @@ export function roundCollapseItem(seg: RoundSegment, onCollapse: () => void): Bi
   return {
     eventId: syntheticKeyOf(seg),
     color: 'gray',
-    children: (
+    content: (
       <div
         onClick={onCollapse}
         style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-secondary)', userSelect: 'none' }}
@@ -235,12 +242,12 @@ function toTimelineItemBase(
   charts?: ChartSpecVM[],
   readonly = false,
   opts?: TimelineItemOptions,
-): TimelineItemProps {
+): TimelineEntryProps {
   switch (item.kind) {
     case 'session-start':
       return {
         color: 'gray',
-        children: fadeUp(
+        content: fadeUp(
           <span style={{ fontSize: 12 }}>
             {/* 意图驱动创建后 entry 多为缺省 incident（真实类型由意图路由决定），不再展示
                 「入口」标签——目标（集群优先）如实展示。续跑复活（取消后注入输入开新 case）
@@ -253,7 +260,7 @@ function toTimelineItemBase(
     case 'intent':
       return {
         color: 'blue',
-        children: fadeUp(
+        content: fadeUp(
           <>
             <IntentRouteCard
               target={item.target}
@@ -278,7 +285,7 @@ function toTimelineItemBase(
       // spawn_finished 按 spawn_id 收口成/败/超时+耗时。
       return {
         color: 'cyan',
-        children: fadeUp(
+        content: fadeUp(
           <>
             <SpawnCard
               caller={item.caller}
@@ -299,10 +306,10 @@ function toTimelineItemBase(
     case 'step-group':
       return {
         color: 'blue',
-        children: fadeUp(<SpecialistGroup title={item.title} steps={item.steps} observations={item.observations} />),
+        content: fadeUp(<SpecialistGroup title={item.title} steps={item.steps} observations={item.observations} />),
       };
     case 'step':
-      return { color: stepTone(item.node.step.status).preset, children: fadeUp(<StepNode node={item.node} />) };
+      return { color: stepTone(item.node.step.status).preset, content: fadeUp(<StepNode node={item.node} />) };
     case 'approval':
       return {
         color:
@@ -311,7 +318,7 @@ function toTimelineItemBase(
             : item.approval.status === 'approved'
               ? 'green'
               : 'red',
-        children: (
+        content: (
           <div data-pending-approval={item.approval.status === 'pending' || undefined}>
             <div className="fade-up">
               {item.approval.request_type === 'ask_user' ? (
@@ -328,7 +335,7 @@ function toTimelineItemBase(
     case 'user-msg':
       return {
         color: 'blue',
-        children: fadeUp(
+        content: fadeUp(
           <UserMessage
             text={item.text}
             queued={item.queued}
@@ -346,21 +353,21 @@ function toTimelineItemBase(
     case 'notice':
       return {
         color: noticeColor(item.level),
-        children: fadeUp(<NoticeNode level={item.level} text={item.text} subtle={item.subtle} />),
+        content: fadeUp(<NoticeNode level={item.level} text={item.text} subtle={item.subtle} />),
       };
     case 'automation-suggest':
       return {
         color: 'purple',
-        children: fadeUp(
+        content: fadeUp(
           <AutomationSuggestCard draft={item.draft} sessionId={item.ev.session_id} />
         ),
       };
     case 'verdict':
-      return { color: 'cyan', children: fadeUp(<VerdictCard node={item} />) };
+      return { color: 'cyan', content: fadeUp(<VerdictCard node={item} />) };
     case 'artifact':
-      return { color: 'gold', children: fadeUp(<ArtifactCard item={item} />) };
+      return { color: 'gold', content: fadeUp(<ArtifactCard item={item} />) };
     case 'report':
-      return { color: 'green', children: fadeUp(<ReportCard markdown={item.markdown} verdicts={verdicts} charts={charts} />) };
+      return { color: 'green', content: fadeUp(<ReportCard markdown={item.markdown} verdicts={verdicts} charts={charts} />) };
     case 'round-report':
       // 历史轮结论卡（sess-1007-fqw8ks8r 实弹）：上一轮结论以环节报告形态常驻轮组内，
       // 新一轮开始不再「一输入结论就没」；最新轮由尾部 report 项覆盖不重复出卡。
@@ -368,7 +375,7 @@ function toTimelineItemBase(
       // 用户令「第一次结论不应该消失，应该还在，只是被置灰标记废弃」。
       return {
         color: opts?.superseded ? 'gray' : 'green',
-        children: fadeUp(<RoundReportCard raw={item.raw} superseded={!!opts?.superseded} />),
+        content: fadeUp(<RoundReportCard raw={item.raw} superseded={!!opts?.superseded} />),
       };
   }
 }

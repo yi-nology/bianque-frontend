@@ -280,7 +280,7 @@ export function KnowledgeInsightsView({
       <Alert
         type="info"
         showIcon
-        message="口径说明"
+        title="口径说明"
         description={
           <Typography.Text style={{ fontSize: 12 }}>
             零命中 = 检索结果为空串；「未配对」是工具异常/超时导致没拿到结果，不等于「库里没有」——

@@ -175,7 +175,7 @@ export function AccessKeysView() {
         <Alert
           type="error"
           showIcon
-          message="访问密钥加载失败"
+          title="访问密钥加载失败"
           description={
             loadError.includes('访问密钥不能管理访问密钥')
               ? '当前请求来自访问密钥本身：请用账号登录态打开本页（密钥不能再签发密钥）。'
@@ -218,7 +218,7 @@ export function AccessKeysView() {
             <Select options={EXPIRES_OPTIONS} />
           </Form.Item>
         </Form>
-        <Alert type="warning" showIcon message="创建后请立即保存明文；关闭弹窗后无法再次查看。" />
+        <Alert type="warning" showIcon title="创建后请立即保存明文；关闭弹窗后无法再次查看。" />
       </Modal>
 
       <Modal
@@ -232,7 +232,7 @@ export function AccessKeysView() {
         }
         width={620}
       >
-        <Alert type="warning" showIcon message="这是明文唯一一次展示，请存入密码管理器；关闭后只能看到前缀。" style={{ marginBottom: 12 }} />
+        <Alert type="warning" showIcon title="这是明文唯一一次展示，请存入密码管理器；关闭后只能看到前缀。" style={{ marginBottom: 12 }} />
         <Typography.Text strong>密钥</Typography.Text>
         <Input
           readOnly

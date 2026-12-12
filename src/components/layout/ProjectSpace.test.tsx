@@ -98,7 +98,7 @@ describe('ProjectSelect composer 项目选择', () => {
     mountSelect();
     fireEvent.mouseDown(screen.getByRole('combobox'));
     await waitFor(() => expect(document.querySelector('.ant-select-dropdown')).toBeTruthy());
-    // 「新建项目」是 dropdownRender 内的按钮（非 option），按文本点击
+    // 「新建项目」是 popupRender 内的按钮（非 option），按文本点击
     fireEvent.click(screen.getByText('新建项目'));
     // 弹窗标题锚定（下拉按钮同名，须区分）
     expect(await screen.findByText('新建项目', { selector: '.ant-modal-title' })).toBeTruthy();

@@ -330,7 +330,7 @@ export function EvalsView() {
         onOk={() => void doImport()}
         onCancel={() => setImportOpen(false)}
         width={640}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={importForm} layout="vertical">
           <Form.Item name="name" rules={[{ required: true, message: '请输入名称' }]}>

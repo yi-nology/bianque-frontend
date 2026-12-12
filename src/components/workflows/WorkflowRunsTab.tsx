@@ -23,7 +23,6 @@ import { costLabel, formatTokens } from '../../utils/usage';
 import { RUN_STATUS_TAG } from '../../utils/vocab';
 import { sourceTagOf } from '../../utils/workflowTriggers';
 import { ChainTopologyDrawer } from '../chains/ChainTopologyDrawer';
-import { RunDetailDrawer, type RunLike } from './RunDetailDrawer';
 
 // 簿记异常态（触发失败/重叠跳过——没建成会话的拍；run_pending 是进行中不算异常）。
 const BOOKKEEPING_ABNORMAL = new Set(['skipped_overlap', 'failed_enqueue']);
@@ -110,6 +109,7 @@ export function runCostText(r: ChainRunView): string {
 export function WorkflowRunsTab() {
   const { message, modal } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
+  const openRunDetail = useAssetNav((s) => s.openRunDetail);
   const [runs, setRuns] = useState<ChainRunView[]>([]);
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
@@ -124,8 +124,7 @@ export function WorkflowRunsTab() {
   // 运行中自动刷新（批618）：只在本页有 running 行时每 12s 静默刷新（不闪 loading）。
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [topoFor, setTopoFor] = useState<{ slug: string; sessionId: string } | null>(null);
-  // 运行详情抽屉（frontend #6）：节点级状态/重跑；数据面=会话 + chain_node 事件。
-  const [detailRun, setDetailRun] = useState<RunLike | null>(null);
+  // P3：运行详情升独立页（#/rundetail/<id>，LF run-approval 对齐）——抽屉退役，本处只导航。
   // 工作流筛选项来自模板目录（服务端分页后不能再从「当前页」提取，否则选项会随页漂移）。
   const [chainOptions, setChainOptions] = useState<{ value: string; label: string }[]>([]);
   const [cancelBusy, setCancelBusy] = useState<string | null>(null);
@@ -230,7 +229,7 @@ export function WorkflowRunsTab() {
     [statusCounts, totalAll],
   );
 
-  const openDetail = (r: ChainRunView) => setDetailRun(r);
+  const openDetail = (r: ChainRunView) => openRunDetail(r.session_id);
 
   // 取消运行（复用会话取消端点：协作式中止当前编排；终态行不显示入口）。
   const doCancel = (r: ChainRunView) => {
@@ -466,7 +465,6 @@ export function WorkflowRunsTab() {
         sessionId={topoFor?.sessionId ?? ''}
         onClose={() => setTopoFor(null)}
       />
-      <RunDetailDrawer open={!!detailRun} run={detailRun} onClose={() => setDetailRun(null)} />
     </div>
   );
 }

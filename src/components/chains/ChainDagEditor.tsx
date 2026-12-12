@@ -31,7 +31,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as chainsApi from '../../api/chains';
 import { listMcp } from '../../api/inventory';
 import { errMsg } from '../../api/client';
-import type { ChainTemplateView, ChainValidateView, McpServerView } from '../../types/api';
+import type { ChainTemplateView, ChainValidateView, ChainVersionsView, McpServerView } from '../../types/api';
+import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import {
   GRAPH_PORT_FAIL,
   GRAPH_PORT_OUT,
@@ -589,13 +590,36 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     }
   };
 
+  // 版本标签（LF designer 顶部「v1·发布态」对位）：编辑既有链时拉一次版本面——
+  // vN/未发布/漂移徽标 + 「版本」入口（抽屉内发布/回滚/漂移明细）；新建态无版本面。
+  const [versions, setVersions] = useState<ChainVersionsView | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  useEffect(() => {
+    if (!open || creating || !chain?.id) {
+      setVersions(null);
+      return;
+    }
+    let alive = true;
+    void chainsApi
+      .getChainVersions(chain.id)
+      .then((v) => {
+        if (alive) setVersions(v);
+      })
+      .catch(() => {
+        if (alive) setVersions(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, creating, chain?.id]);
+
   return (
     <VarKeysProvider>
     <Drawer
       title={creating ? '新建工作流（画布）' : `编辑工作流：${chain?.slug ?? ''}`}
-      width={Math.min(1180, window.innerWidth - 48)}
+      size={Math.min(1180, window.innerWidth - 48)}
       open={open}
-      destroyOnClose
+      destroyOnHidden
       onClose={attemptClose}
       extra={
         <Space>
@@ -615,7 +639,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
           <Alert
             type="error"
             showIcon
-            message="该工作流是 v2 旧模型（已退役）"
+            title="该工作流是 v2 旧模型（已退役）"
             description={`${legacyV2}。数据已作废：可在列表删除后按 v3 新建；下方只读展示原定义便于留档。`}
           />
         ) : (
@@ -713,6 +737,32 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          {!creating && (
+            <Space size={6}>
+              {versions && (
+                <Tooltip
+                  title={
+                    versions.drifted
+                      ? '已发布哈希与运行时不一致（漂移）——发布或回滚可修复'
+                      : versions.published_rev
+                        ? `已发布 v${versions.published_rev}`
+                        : '尚未发布过（保存只写草稿修订，发布后运行面才生效）'
+                  }
+                >
+                  <Tag
+                    color={versions.drifted ? 'orange' : versions.published_rev ? 'green' : 'default'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {versions.published_rev ? `v${versions.published_rev}` : '未发布'}
+                    {versions.drifted ? ' · 漂移' : ''}
+                  </Tag>
+                </Tooltip>
+              )}
+              <Button size="small" onClick={() => setVersionsOpen(true)}>
+                版本
+              </Button>
+            </Space>
+          )}
           <Segmented
             value={mode}
             onChange={(v) => switchMode(v as 'canvas' | 'yaml')}
@@ -725,6 +775,23 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
 
         {mode === 'canvas' ? (
           <div className="dag-main">
+            {/* 左竖节点 palette（LF designer 图对位）：类型图标条一键加节点——与工具栏
+                下拉同源（GRAPH_TYPE_OPTIONS/TYPE_ICONS/addGraphNodeOfType）；下拉保留
+                承载「在此之后添加」的语境文案。 */}
+            <div className="dag-palette" aria-label="节点类型面板">
+              {GRAPH_TYPE_OPTIONS.map((o) => (
+                <Tooltip key={o.value} title={`添加${o.label}`} placement="right">
+                  <button
+                    type="button"
+                    className="dag-palette-item"
+                    aria-label={`添加${o.label}`}
+                    onClick={() => graphEdit.addGraphNodeOfType(o.value)}
+                  >
+                    {TYPE_ICONS[o.value as ChainNodeType]}
+                  </button>
+                </Tooltip>
+              ))}
+            </div>
             <div className="dag-canvas-col">
               <div className="dag-toolbar">
                 <div className="dag-toolbar-group">
@@ -958,7 +1025,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       type="success"
                       showIcon
                       style={{ marginTop: 8 }}
-                      message="服务端校验通过，链结构如下"
+                      title="服务端校验通过，链结构如下"
                       description={
                         <pre className="mono" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
                           {serverCheck.outline}
@@ -970,7 +1037,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       type="error"
                       showIcon
                       style={{ marginTop: 8 }}
-                      message="服务端校验未通过"
+                      title="服务端校验未通过"
                       description={
                         <ul style={{ margin: 0, paddingLeft: 18 }}>
                           {serverCheck.issues.map((iss: string, k: number) => {
@@ -1019,6 +1086,9 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
         )}
       </div>
     </Drawer>
+    {chain && (
+      <ChainVersionsDrawer chainID={chain.id} open={versionsOpen} onClose={() => setVersionsOpen(false)} />
+    )}
     </VarKeysProvider>
   );
 }

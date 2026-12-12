@@ -474,7 +474,7 @@ export function MemoryView() {
         okText="收录"
         onOk={() => void submitAdd()}
         onCancel={() => setAddOpen(false)}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical" initialValues={{ subject_kind: 'host', kind: 'fact', importance: 'medium' }}>
           <Row gutter={12}>
@@ -546,10 +546,10 @@ export function MemoryView() {
             {profile?.mock && <Tag color="default">mock 占位</Tag>}
           </Space>
         }
-        width={520}
+        size={520}
         open={!!pageSubject}
         onClose={closePage}
-        destroyOnClose
+        destroyOnHidden
       >
         {pageLoading ? (
           <Typography.Text type="secondary">加载中…</Typography.Text>

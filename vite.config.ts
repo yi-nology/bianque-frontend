@@ -1,17 +1,38 @@
 import { defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { fileURLToPath } from 'node:url';
-import { chunkForModule } from './src/utils/chunking';
+import { chunkGateViolations, chunkGroups, chunkSummariesOf } from './src/utils/chunking.js';
+
+// 构建期 chunk 闸：判**真实产物**——规则自洽由 chunking.test.ts 守，打包器的真实行为只有
+// 产物上才验得出来。三条判据（落位 / 懒加载边界 / 无静态环）见 chunkGateViolations；
+// 有违规就让构建失败：分包退化不能再靠人眼读构建日志发现。
+// 输入抽取走 chunkSummariesOf（rolldown 的 chunk 没有 rollup 的 staticImports 字段，那边有判据守）。
+function chunkGatePlugin(): Plugin {
+  return {
+    name: 'bq:chunk-gate',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const violations = chunkGateViolations(chunkSummariesOf(bundle));
+      if (violations.length === 0) return;
+      const shown = violations.slice(0, 20).map((v) => `  · [${v.kind}] ${v.message}`);
+      if (violations.length > shown.length) shown.push(`  · …另有 ${violations.length - shown.length} 条`);
+      this.error(`[chunk 闸] 构建产物的分包违反不变式（共 ${violations.length} 条）：\n${shown.join('\n')}`);
+    },
+  };
+}
 
 // root 钉死在本配置文件所在目录（= web/）：vite 的 root 缺省取 process.cwd() ⇒
 // 从仓库根跑 vitest 时 root 会变成仓库根 ⇒ 测试范围被静默放大（批次五百五十六收官
 // 实弹：扫到 .gomodcache-mavis/** 里第三方模块自带的 *.spec.js/*.test.js ⇒ 一堆假失败）。
 // ⇒ 钉死 root 后，**从哪个目录跑**，测试范围都是 web/src。
+// vite8（rolldown）下改用 import.meta.dirname：旧式 fileURLToPath(new URL('.', …))
+// 产出带尾斜杠路径，rolldown 的入口解析不吃（UNRESOLVED_ENTRY index.html，升级实测）；
+// chunking 导入补显式扩展名（vite8 native config loader 的硬要求，见其升级警告）。
 
 // dev 代理：/api → bianque 服务（standalone 默认 8900；cluster 指向 leader 副本或 LB）
 export default defineConfig({
-  root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [react()],
+  root: import.meta.dirname,
+  plugins: [react(), chunkGatePlugin()],
   test: {
     // ⚠️ **判定面钉死**（批次五百五十六收官实弹）：vitest 的 root 由「cwd 找到的配置文件」
     //   决定 ⇒ root 一旦不是 web/，默认 include 会变成**全仓扫描**，把仓库里第三方模块
@@ -52,25 +73,25 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     // 依赖分包：单块 1.6MB+ 拆为可长缓存的 vendor 块（优化点：重复访问只拉业务代码；
-    // antd 独立成块避免业务小改动导致整包失效）。函数式排除 css-in-js 的动态依赖切分歧义。
-    rollupOptions: {
+    // antd 独立成块避免业务小改动导致整包失效）。
+    //
+    // ⭐ 分包规则与组优先级收口到 `src/utils/chunking.ts`（批次四百六十二；vite8 升级轮
+    // 改按组优先级切）：那边是**普通模块** ⇒ 可被单测直接打（chunking.test.ts 用**真实
+    // node_modules 依赖图**守「生态独占归位 / markdown-vendor 是汇 / 跨组边依赖组优先级
+    // 严格更高」三条不变式）。
+    //
+    // ⚠️ rolldown 不是逐模块严格归属：组按优先级认领模块，**被认领模块的依赖会被一并
+    // 吸进认领组**（同优先级时序号小者胜）⇒ 必须用 `codeSplitting.groups` + 显式
+    // priority，不能沿用 rollup 式的 manualChunks 函数（vite8 实测：同优先级下 React /
+    // @babel/runtime / dayjs 等 82 个模块被吸进 antd-vendor，react-vendor 整块消失）。
+    // 产物上的真实落位由上面的 chunk 闸守。
+    //
+    // markdown 生态独立成块：经 ReportCard 等的动态 import 按需加载（首屏不下载）。
+    // ⚠️ 勿把 @ant-design/x-markdown 及其 deps 再往 markdown-vendor 分流——x-markdown 随
+    // antd-vendor 急加载，React.lazy 边界退化为无op，增量实测 ~24KB 可接受。
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined;
-          if (id.includes('antd') || id.includes('@ant-design') || id.includes('rc-')) return 'antd-vendor';
-          // ⭐ 分包判定收口到 `src/utils/chunking.ts`（批次四百六十二）：规则搬到**普通
-          // 模块**里 ⇒ 可被单测直接打（`chunking.test.ts` 用**真实 node_modules 依赖图**
-          // 守住「markdown 生态闭包不跨 chunk」这条不变式）。
-          //
-          // 此前规则写在本文件里（构建期代码、测不到）⇒ 分包退化只能靠 vite 的
-          // 「Circular chunk」告警发现，而**双向 chunk 环会让模块初始化序断裂 ⇒ 白屏**
-          // （批次一百六十六实弹同族事故：x-markdown 落 markdown-vendor 引发的）。
-          //
-          // markdown 生态独立成块：经 ReportCard 的动态 import 按需加载（首屏不下载）。
-          // ⚠️ 勿把 @ant-design/x-markdown 及其 deps 再往这里分流——x-markdown 随
-          // antd-vendor 急加载，React.lazy 边界退化为无op，增量实测 ~24KB 可接受。
-          return chunkForModule(id);
-        },
+        codeSplitting: { groups: chunkGroups() },
       },
     },
   },

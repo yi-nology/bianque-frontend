@@ -192,11 +192,11 @@ export function LlmPane() {
     <Alert
       type="warning"
       showIcon
-      message="当前为 mock 模式"
+      title="当前为 mock 模式"
       description={`引擎返回占位报告（${fastProfile?.api_key_set ? 'BQ_LLM_MOCK=1 强制' : '快速档未配置 API Key 或模型名'}）。为「快速模型」档案配置真实端点与 Key 后「保存并生效」即热切换为真实模型。`}
     />
   ) : (
-    <Alert type="success" showIcon message="真实模型链运行中" description="配置修改保存后立即热生效，无需重启。" />
+    <Alert type="success" showIcon title="真实模型链运行中" description="配置修改保存后立即热生效，无需重启。" />
   );
 
   const roleOptions = rows.map((r) => ({ value: r.name, label: r.name }));
@@ -275,7 +275,7 @@ export function LlmPane() {
                 style={{ marginBottom: 10 }}
                 type={probe.result.ok ? 'success' : 'error'}
                 showIcon
-                message={probe.result.ok ? `连通正常（${probe.result.latency_ms}ms）` : `连通失败（${probe.result.latency_ms}ms）`}
+                title={probe.result.ok ? `连通正常（${probe.result.latency_ms}ms）` : `连通失败（${probe.result.latency_ms}ms）`}
                 description={[
                   KEY_SOURCE_LABEL[probe.result.key_source] ?? '',
                   probe.result.ok ? `模型回复：${probe.result.reply || '（空）'}` : probe.result.error,
@@ -335,7 +335,7 @@ export function LlmPane() {
                     type="warning"
                     showIcon
                     style={{ marginTop: 6 }}
-                    message={`环境变量 ${row.api_key_env} 已设置，生效优先级高于此处输入——本次保存将被拒绝。如需改用平台密封密钥，请先清空「Key 环境变量名」字段再保存。`}
+                    title={`环境变量 ${row.api_key_env} 已设置，生效优先级高于此处输入——本次保存将被拒绝。如需改用平台密封密钥，请先清空「Key 环境变量名」字段再保存。`}
                   />
                 )}
               </Col>

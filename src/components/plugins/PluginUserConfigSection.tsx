@@ -132,7 +132,7 @@ export function PluginUserConfigSection({ name }: { name: string }) {
         配置
       </Typography.Text>
       {error ? (
-        <Alert type="error" showIcon message={`读包用户配置失败：${error}`} />
+        <Alert type="error" showIcon title={`读包用户配置失败：${error}`} />
       ) : loading || !data ? (
         <Spin size="small" />
       ) : data.schema.length === 0 ? (

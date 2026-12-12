@@ -89,7 +89,7 @@ export function LoginDialog() {
       }}
       footer={null}
       width={400}
-      destroyOnClose
+      destroyOnHidden
       title={null}
       centered
       className="login-modal"

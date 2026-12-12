@@ -91,7 +91,7 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
   };
 
   return (
-    <Drawer title={`团队详情（${team?.slug ?? ''}）`} width="min(620px, 94vw)" open={open} onClose={onClose} destroyOnClose>
+    <Drawer title={`团队详情（${team?.slug ?? ''}）`} size="min(620px, 94vw)" open={open} onClose={onClose} destroyOnHidden>
       {!team ? null : (
         <>
           <Descriptions size="small" column={1} bordered>

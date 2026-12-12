@@ -206,7 +206,7 @@ export function TicketsView() {
         onOk={() => void submit()}
         onCancel={() => setFormOpen(false)}
         width={560}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical">
           <Form.Item
