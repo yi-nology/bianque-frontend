@@ -1,33 +1,23 @@
 // 扁鹊控制台布局壳（ChatGPT 式）：常驻可折叠左侧栏（导航+会话历史）/ 细顶栏 / 居中内容列。
 // 业务状态全部在 store，本文件只做组装与全局副作用（深链、401 回调）。
-import { App as AntApp, Button, Layout, Skeleton, Typography } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as AntApp, Layout } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
 import { getApproval } from './api/approvals';
 import { setUnauthorizedHandler } from './api/client';
 import { handleUnauthorized } from './api/unauthorized';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SideNav } from './components/layout/SideNav';
+import { HistoryColumn } from './components/layout/HistoryColumn';
 import { SessionView } from './components/session/SessionView';
 import { TopBar } from './components/layout/TopBar';
 import { lsGetString, lsSetString } from './utils/localStorage';
 import { resolveChatRailDefaultOpen, CHAT_RAIL_WIDE_BREAKPOINT } from './utils/chatRail';
-import { Composer } from './components/session/Composer';
-import { TargetPendingCard } from './components/session/TargetPendingCard';
 import { CreateSessionModal } from './components/session/CreateSessionModal';
-import { Welcome } from './components/session/Welcome';
-import { SessionHeader } from './components/session/SessionHeader';
-import { WorkbenchDock } from './components/workbench/WorkbenchDock';
-import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { TableScrollHint } from './components/shared/TableScrollHint';
 import { PaneSuspense } from './components/shared/PaneSuspense';
 import { PANES } from './routesPanes';
-import { ErrorPanel, ErrorPanelActions } from './components/shared/ErrorPanel';
-import { BianqueMark } from './components/shared/BianqueMark';
-import { isTerminalStatus } from './utils/sessionStatus';
 import { LoginDialog } from './components/auth/LoginDialog';
-import { OverviewView } from './components/overview/OverviewView';
 import { useCreateSessionStore } from './store/createSessionStore';
-import { EventTimeline } from './components/timeline/EventTimeline';
 import { ShareView } from './components/session/ShareView';
 import { useSessionEvents } from './hooks/useSessionEvents';
 import { useSessionPolling } from './hooks/useSessionPolling';
@@ -53,10 +43,7 @@ const RAIL_KEY = 'bq.console.chatRailOpen';
 export default function App() {
   const { message } = AntApp.useApp();
   const selectedId = useSessionStore((s) => s.selectedId);
-  const session = useSessionStore((s) => s.session);
   const connected = useSessionStore((s) => s.connected);
-  const detailError = useSessionStore((s) => s.detailError);
-  const retryDetail = useSessionStore((s) => s.retryDetail);
   const selectSession = useSessionStore((s) => s.selectSession);
   const refreshSessions = useSessionStore((s) => s.refreshSessions);
   // 资产页视图全局化（血缘跳转对侧需跨组件切页：navigate(view, focus?)）
@@ -66,7 +53,6 @@ export default function App() {
   // 新建会话弹窗全局化（二百一十三起只剩「显式绑定」入口复用：欢迎台「更多选项」
   // 高级表单 + 工作台内置流 compose 卡；发起类入口走 assetNav.openWelcome 空态直发）
   const createOpen = useCreateSessionStore((s) => s.open);
-  const openCreate = useCreateSessionStore((s) => s.openWith);
   const closeCreate = useCreateSessionStore((s) => s.close);
   // 只读分享路由（#/share/<token>）：优先于常规壳渲染
   const [shareToken, setShareToken] = useState<string | null>(() => {
@@ -92,8 +78,6 @@ export default function App() {
 
   // 身份面 bootstrap（spec 2026-09-21）：恢复登录态/匿名身份与剩余额度可视。
   const authBootstrap = useAuthStore((s) => s.bootstrap);
-  const anonymous = useAuthStore((s) => s.role === 'anonymous');
-  const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   useEffect(() => {
     void authBootstrap();
   }, [authBootstrap]);
@@ -192,13 +176,12 @@ export default function App() {
         view={view}
         onNavigate={(v) => navigate(v)}
         onCreate={() => openWelcome()}
-        onToggleRail={toggleRail}
         railOpen={railOpen}
-        refresh={refresh}
+        onToggleRail={toggleRail}
       />
-      {/* 会话历史并入侧栏（「收到会话下面」）：取消独立第二竖栏（chat-rail），列表作为
-          侧栏「会话」项下方的内联块（SideNav 内 .side-rail-inline），全视图入口语义不变
-          （侧栏全视图常在）；railOpen/断点/localStorage 逻辑原样保留，只换消费方。 */}
+      {/* 会话历史第二列（LoopForge 两级壳 P0）：56px 图标 rail + 本列 + 主区三段式；
+          railOpen/断点/localStorage 逻辑原样保留，只换消费方（列头⇄收起、rail 会话项⇄ 展开）。 */}
+      <HistoryColumn open={railOpen} onToggle={toggleRail} refresh={refresh} />
       <Layout>
         <Content style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* 横向滚动提示（批次四百七十二）：统一包在**内容区根**⇒ 覆盖所有页面的表格

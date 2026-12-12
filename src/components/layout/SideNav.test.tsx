@@ -1,5 +1,7 @@
-// SideNav 对等用例（M2b 清单 §11 壳）：品牌/新会话直发/工作台导航点击/两级壳⇄开关/
-// 折叠可逆（折叠隐藏文字标签）。依赖 store 与徽标 hook 全 mock。
+// 两级壳对等用例（LoopForge P0「全面抄袭页面布局」）：SideNav=56px 图标 rail
+// （导航图标 aria-label 单源/新会话直发/⇄ 展开入口随 railOpen 出没）；
+// HistoryColumn=第二列（品牌词+⇄ 收起+SessionHistory+开合）。依赖 store 与
+// 徽标 hook 全 mock；SessionList mock 成测试桩（SessionHistory 挂载会拉清单）。
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -9,11 +11,14 @@ vi.mock('../../store/sessionStore', () => ({
 }));
 vi.mock('../../hooks/useApprovalBadge', () => ({ useApprovalBadge: () => 3 }));
 vi.mock('./UserMenu', () => ({ UserMenu: () => <div data-testid="user-menu" /> }));
-// 会话历史内联块（「收到会话下面」）：SessionHistory 挂载会拉项目/会话清单——
-// 导航用例不测列表本体（SessionList.test 单测），mock 成测试桩防打真实 API。
-vi.mock('./SessionList', () => ({ SessionHistory: () => <div data-testid="session-history" /> }));
+vi.mock('./SessionList', () => ({
+  SessionHistory: ({ refresh }: { refresh: () => void }) => (
+    <div data-testid="session-history" data-has-refresh={typeof refresh === 'function' ? '1' : '0'} />
+  ),
+}));
 
 import { SideNav } from './SideNav';
+import { HistoryColumn } from './HistoryColumn';
 
 beforeAll(() => {
   window.matchMedia = ((q: string) => ({
@@ -32,55 +37,68 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
-const renderNav = (over: Partial<{ railOpen: boolean }> = {}) => {
+const renderRail = (over: Partial<{ railOpen: boolean }> = {}) => {
   const onNavigate = vi.fn();
   const onCreate = vi.fn();
   const onToggleRail = vi.fn();
-  const rendered = render(
+  render(
     <SideNav
       view="sessions"
       onNavigate={onNavigate}
       onCreate={onCreate}
-      onToggleRail={onToggleRail}
       railOpen={over.railOpen ?? false}
-      refresh={vi.fn()}
+      onToggleRail={onToggleRail}
     />,
   );
-  return { ...rendered, onNavigate, onCreate, onToggleRail };
+  return { onNavigate, onCreate, onToggleRail };
 };
 
-describe('SideNav（M2b 对等）', () => {
-  it('品牌+工作台导航渲染；点「需求」导航、点「新会话」直发', () => {
-    const { onNavigate, onCreate } = renderNav();
-    expect(screen.getByText('扁鹊 · 智能')).toBeTruthy();
-    expect(screen.getByText('工作台')).toBeTruthy();
-    fireEvent.click(screen.getByText('需求'));
+describe('SideNav（两级壳 P0：56px 图标 rail）', () => {
+  it('工作台导航以 aria-label 渲染（rail 无文字标签）；点「需求」导航、点「新会话」直发', () => {
+    const { onNavigate, onCreate } = renderRail();
+    // rail 形态恒为图标：文字标签不出现在 DOM（无障碍名走 aria-label）。
+    expect(screen.queryByText('需求')).toBeNull();
+    expect(screen.getByRole('button', { name: '需求' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '总览' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '需求' }));
     expect(onNavigate).toHaveBeenCalledWith('requirements');
-    fireEvent.click(screen.getByText('新会话'));
+    fireEvent.click(screen.getByRole('button', { name: '新会话' }));
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it('会话项 ⇄ 开关带语义 aria-label（railOpen 双态）', () => {
-    const { onToggleRail } = renderNav({ railOpen: true });
-    const btn = screen.getByRole('button', { name: '收起会话历史栏' });
+  it('「会话」项右侧 ⇄ 展开入口只在列收起时出现（列打开后入口移入列头）', () => {
+    const { onToggleRail } = renderRail({ railOpen: false });
+    const btn = screen.getByRole('button', { name: '展开会话历史栏' });
     fireEvent.click(btn);
     expect(onToggleRail).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderRail({ railOpen: true });
+    expect(screen.queryByRole('button', { name: '展开会话历史栏' })).toBeNull();
+  });
+});
+
+describe('HistoryColumn（两级壳 P0：会话历史第二列）', () => {
+  const renderCol = (open: boolean) => {
+    const onToggle = vi.fn();
+    const refresh = vi.fn();
+    render(<HistoryColumn open={open} onToggle={onToggle} refresh={refresh} />);
+    return { onToggle, refresh };
+  };
+
+  it('open=true：品牌词 + ⇄ 收起 + SessionHistory（refresh 透传）', () => {
+    renderCol(true);
+    expect(screen.getByText('扁鹊 · 智能')).toBeTruthy();
+    expect(screen.getByTestId('session-history').getAttribute('data-has-refresh')).toBe('1');
+    expect(screen.getByRole('button', { name: '收起会话历史栏' })).toBeTruthy();
   });
 
-  it('会话历史内联块随 railOpen 出现/消失（收到会话下面）', () => {
-    const { unmount } = renderNav({ railOpen: true });
-    expect(screen.getByTestId('session-history')).toBeTruthy();
-    unmount();
-    renderNav({ railOpen: false });
+  it('⇄ 收起触发 onToggle；open=false 整列不渲染', () => {
+    const { onToggle } = renderCol(true);
+    fireEvent.click(screen.getByRole('button', { name: '收起会话历史栏' }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderCol(false);
     expect(screen.queryByTestId('session-history')).toBeNull();
-  });
-
-  it('折叠后文字标签隐藏、再展开恢复（偏好可逆）', () => {
-    renderNav();
-    expect(screen.getByText('需求')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '收起或展开侧栏' }));
-    expect(screen.queryByText('需求')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '收起或展开侧栏' }));
-    expect(screen.getByText('需求')).toBeTruthy();
+    expect(screen.queryByText('扁鹊 · 智能')).toBeNull();
   });
 });

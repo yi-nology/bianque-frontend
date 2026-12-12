@@ -113,6 +113,7 @@ export function Welcome(props: {
   const { onCreated, onAdvanced } = props;
   const { message } = AntApp.useApp();
   const role = useAuthStore((s) => s.role);
+  const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   // 输入卡 footer 的内联选择（LoopForge composer picker 对齐）：
@@ -231,7 +232,7 @@ export function Welcome(props: {
 
   return (
     <div className="welcome">
-      {/* 品牌入场（LoopForge 首页）：左 Logo、右标题/副标题；文字宽度首帧预留，
+      {/* 品牌入场（LoopForge 首页 P1 居中形态）：logo 上、定位四层下、整体水平居中；
           入场只做遮罩淡入+上移，不逐字改 DOM、不产生宽度跳动；reduced-motion 直达
           最终态。主题切换/输入/悬停不重播（动画只在挂载时跑）。 */}
       <div className="welcome-brand">
@@ -255,6 +256,16 @@ export function Welcome(props: {
           </div>
         </div>
       </div>
+      {/* 引导条（LF「连接一个执行器即可开始对话」黄条位）：匿名态给登录直达；
+          登录后不渲染（LF 同款——就绪后引导消失）。 */}
+      {role === 'anonymous' && (
+        <div className="welcome-hint" role="status">
+          <span>匿名浏览中——登录后可提问、管理与审批</span>
+          <Button size="small" type="primary" onClick={() => setLoginOpen(true)}>
+            登录
+          </Button>
+        </div>
+      )}
       <div
         className="welcome-box"
         onDragOver={onDragOver}
