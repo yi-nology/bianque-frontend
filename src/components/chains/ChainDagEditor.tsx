@@ -31,7 +31,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as chainsApi from '../../api/chains';
 import { listMcp } from '../../api/inventory';
 import { errMsg } from '../../api/client';
-import type { ChainTemplateView, ChainValidateView, McpServerView } from '../../types/api';
+import type { ChainTemplateView, ChainValidateView, ChainVersionsView, McpServerView } from '../../types/api';
+import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import {
   GRAPH_PORT_FAIL,
   GRAPH_PORT_OUT,
@@ -589,6 +590,29 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     }
   };
 
+  // 版本标签（LF designer 顶部「v1·发布态」对位）：编辑既有链时拉一次版本面——
+  // vN/未发布/漂移徽标 + 「版本」入口（抽屉内发布/回滚/漂移明细）；新建态无版本面。
+  const [versions, setVersions] = useState<ChainVersionsView | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  useEffect(() => {
+    if (!open || creating || !chain?.id) {
+      setVersions(null);
+      return;
+    }
+    let alive = true;
+    void chainsApi
+      .getChainVersions(chain.id)
+      .then((v) => {
+        if (alive) setVersions(v);
+      })
+      .catch(() => {
+        if (alive) setVersions(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, creating, chain?.id]);
+
   return (
     <VarKeysProvider>
     <Drawer
@@ -713,6 +737,32 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          {!creating && (
+            <Space size={6}>
+              {versions && (
+                <Tooltip
+                  title={
+                    versions.drifted
+                      ? '已发布哈希与运行时不一致（漂移）——发布或回滚可修复'
+                      : versions.published_rev
+                        ? `已发布 v${versions.published_rev}`
+                        : '尚未发布过（保存只写草稿修订，发布后运行面才生效）'
+                  }
+                >
+                  <Tag
+                    color={versions.drifted ? 'orange' : versions.published_rev ? 'green' : 'default'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {versions.published_rev ? `v${versions.published_rev}` : '未发布'}
+                    {versions.drifted ? ' · 漂移' : ''}
+                  </Tag>
+                </Tooltip>
+              )}
+              <Button size="small" onClick={() => setVersionsOpen(true)}>
+                版本
+              </Button>
+            </Space>
+          )}
           <Segmented
             value={mode}
             onChange={(v) => switchMode(v as 'canvas' | 'yaml')}
@@ -1036,6 +1086,9 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
         )}
       </div>
     </Drawer>
+    {chain && (
+      <ChainVersionsDrawer chainID={chain.id} open={versionsOpen} onClose={() => setVersionsOpen(false)} />
+    )}
     </VarKeysProvider>
   );
 }
