@@ -1,7 +1,7 @@
 // EventTimeline 三视图对等用例（M2b，G34 缺口补齐）：流式/树形/思维流切换与偏好持久化、
 // 流式条目渲染、加载更早入口。滚动吸底/待审批自动定位依赖真实布局，jsdom 下不测几何。
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 

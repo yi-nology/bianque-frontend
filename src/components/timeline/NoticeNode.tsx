@@ -13,7 +13,7 @@ export function NoticeNode({ level, text, subtle }: { level: 'info' | 'warn' | '
     <Alert
       type={level === 'warn' ? 'warning' : level}
       showIcon
-      message={text}
+      title={text}
       style={{ borderRadius: 6 }}
     />
   );

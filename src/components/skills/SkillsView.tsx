@@ -126,7 +126,7 @@ export function SkillsView() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }} align="start">
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             技能随领域包外置（文件管定义）；mode 切换会写回 SKILL.md 并自动重载生效。
@@ -163,7 +163,7 @@ export function SkillsView() {
                 dataIndex: 'name',
                 width: 220,
                 render: (v: string, r) => (
-                  <Space direction="vertical" size={2} style={{ maxWidth: '100%' }}>
+                  <Space orientation="vertical" size={2} style={{ maxWidth: '100%' }}>
                     {/* 这里不用 <Space>：它给每个子项套一层 .ant-space-item（min-width:auto），
                         该层不肯收缩 ⇒ 按钮保持 max-content 宽、长技能名冲出单元格压到描述列。
                         直接用 flex 容器，让「谁收缩」显式可控（批次四百零八实弹）。 */}
@@ -265,7 +265,7 @@ export function SkillsView() {
                 ellipsis: true,
                 render: (v?: SkillView['requires_mcp']) =>
                   v?.length ? (
-                    <Space direction="vertical" size={0}>
+                    <Space orientation="vertical" size={0}>
                       {v.map((d) => (
                         <Button
                           key={d.server}
@@ -347,7 +347,7 @@ export function SkillsView() {
             {viewing && <Tag color={viewing.mode === 'on_demand' ? 'purple' : 'blue'}>{viewing.mode}</Tag>}
           </Space>
         }
-        width={760}
+        size={760}
         open={!!viewing}
         onClose={() => setViewing(null)}
         extra={
@@ -357,7 +357,7 @@ export function SkillsView() {
         }
       >
         {viewing && (
-          <Space direction="vertical" style={{ width: '100%' }} size={8}>
+          <Space orientation="vertical" style={{ width: '100%' }} size={8}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {viewing.description || '（无描述）'}——frontmatter（name/mode/description）由平台与模式开关管理，
               这里只编辑正文；保存后自动重载热生效。

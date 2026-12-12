@@ -175,19 +175,19 @@ export function ChainVersionsDrawer(props: { chainID: string; open: boolean; onC
   }, [info, liveSpec, baseRev]);
 
   return (
-    <Drawer title="工作流版本" width={720} open={open} onClose={onClose} destroyOnHidden>
+    <Drawer title="工作流版本" size={720} open={open} onClose={onClose} destroyOnHidden>
       {error && !info ? (
         <ErrorState title="版本信息加载失败" error={error} onRetry={() => void load()} />
       ) : info && info.revisions.length === 0 ? (
         <EmptyState title="还没有修订" hint="在编辑器保存草稿后，这里会出现可发布的历史修订" />
       ) : (
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           {info?.drifted ? (
             <>
               <Alert
                 type="warning"
                 showIcon
-                message="线上运行内容与已发布修订不一致（drifted）"
+                title="线上运行内容与已发布修订不一致（drifted）"
                 description={
                   <div>
                     模板内容被版本面之外的途径修改过。请确认变更后用「发布」把某个修订切回线上，避免线上与版本历史脱节。

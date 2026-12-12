@@ -55,9 +55,9 @@ export function TreeTimelineView(props: {
             // 隐去，Timeline 只用来吃行间距
             return {
               ...p,
-              children: (
+              content: (
                 <div data-find={treeFind ? j : undefined} data-jump={jumpKeyOf(it)}>
-                  {p.children}
+                  {p.content}
                 </div>
               ),
             };
@@ -122,7 +122,7 @@ export function StreamTimelineView(props: {
         <div className="chat-msg-avatar" aria-hidden>
           <BianqueMark size={20} plain />
         </div>
-        <div className="chat-msg-body">{diagnosingItem(waitingSince).children}</div>
+        <div className="chat-msg-body">{diagnosingItem(waitingSince).content}</div>
       </div>
     ) : !connected ? (
       /* 首屏历史同步中（批次623）：快照已到、事件面还没补齐——给对话形状的
@@ -147,7 +147,7 @@ export function StreamTimelineView(props: {
           <div key={p.eventId ?? i} className={`chat-msg-row chat-msg-row--${role}`}>
             {role === 'user' ? (
               <>
-                <div className="chat-msg-body">{p.children}</div>
+                <div className="chat-msg-body">{p.content}</div>
                 <div className="chat-msg-avatar chat-msg-avatar--user" aria-hidden title={identity}>
                   {(identity || '?').slice(0, 1).toUpperCase()}
                 </div>
@@ -159,7 +159,7 @@ export function StreamTimelineView(props: {
                     <BianqueMark size={20} plain />
                   </div>
                 )}
-                <div className="chat-msg-body">{p.children}</div>
+                <div className="chat-msg-body">{p.content}</div>
               </>
             )}
           </div>

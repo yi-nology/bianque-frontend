@@ -45,7 +45,7 @@ export function SpillViewer({
 
   return (
     <Modal title={`溢出存档 · ${locator}`} open={open} onCancel={close} footer={null} width={720}>
-      {err && <Alert type="error" showIcon message={err} style={{ marginBottom: 8 }} />}
+      {err && <Alert type="error" showIcon title={err} style={{ marginBottom: 8 }} />}
       {loading && (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
           <Spin />

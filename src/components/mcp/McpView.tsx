@@ -136,11 +136,11 @@ export function McpView() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Alert
           type="info"
           showIcon
-          message="MCP server 定义在 etc/config-*.yaml 的 mcp.servers 与包声明（文件管定义）；运行时启停与包 server 激活/凭证绑定走治理面即时生效。专家经 agent.yaml 的 tools.server 授予使用。"
+          title="MCP server 定义在 etc/config-*.yaml 的 mcp.servers 与包声明（文件管定义）；运行时启停与包 server 激活/凭证绑定走治理面即时生效。专家经 agent.yaml 的 tools.server 授予使用。"
         />
         <Spin spinning={loading}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 8 }}>

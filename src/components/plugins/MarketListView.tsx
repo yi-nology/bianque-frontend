@@ -56,7 +56,7 @@ export function MarketListView() {
 
       {/* hub 不可达/目录取件失败：页内 Alert 如实显形（不弹 toast、不伪装空目录） */}
       {marketFetchError && (
-        <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={`市场目录不可达：${marketFetchError}`} />
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`市场目录不可达：${marketFetchError}`} />
       )}
 
       {/* 市场搜索 + 计数 */}

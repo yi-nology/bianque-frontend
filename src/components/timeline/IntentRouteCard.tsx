@@ -161,7 +161,7 @@ export function IntentRouteCard(props: {
 
   return (
     <Card size="small">
-      <Space direction="vertical" size={2} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={2} style={{ width: '100%' }}>
         <Space wrap size={6}>
           <AimOutlined style={{ color: 'var(--fn-color-brand)' }} />
           {shortTarget ? (

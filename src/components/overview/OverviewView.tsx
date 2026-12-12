@@ -250,7 +250,7 @@ export function OverviewView() {
             <Statistic
               title="待审批"
               value={data.approvals_pending}
-              valueStyle={data.approvals_pending > 0 ? { color: 'var(--fn-color-warning-text)' } : undefined}
+              styles={{ content: data.approvals_pending > 0 ? { color: 'var(--fn-color-warning-text)' } : undefined }}
               prefix={data.approvals_pending > 0 ? <ExclamationCircleFilled /> : undefined}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12, marginTop: 'auto' }}>

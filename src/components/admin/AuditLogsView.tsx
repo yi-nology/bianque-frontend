@@ -150,7 +150,7 @@ export function AuditLogsView() {
           style={{ marginBottom: 12 }}
           type={verify.ok ? 'success' : 'error'}
           showIcon
-          message={
+          title={
             verify.ok
               ? `链完整：${verify.checked} 行全数通过${verify.genesis_anchored ? '（含创世锚，完整证明）' : '（链头经保留清扫截断，自最早存活行起）'}`
               : `链断裂：首个断点 ID=${verify.first_broken_id}（已核 ${verify.checked} 行）——${verify.reason}`

@@ -590,7 +590,7 @@ export function ApprovalsView() {
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="逐单调用同一决策端点，失败项不影响其他单"
+          title="逐单调用同一决策端点，失败项不影响其他单"
           description="权限、L4 双确认、方案单等校验全部继承单笔路径；L4/方案单已由批量批准按钮资格拦截。"
         />
         <Input.TextArea

@@ -15,7 +15,7 @@ describe('round-report 历史结论（批次六百一十九）', () => {
 
   it('已废弃：结论仍在 + 置灰类 + 废弃标记 + 默认折叠摘要（批次628）', () => {
     const p = toTimelineItem(item, [], [], false, { superseded: true });
-    const { container } = render(<AntApp>{p.children}</AntApp>);
+    const { container } = render(<AntApp>{p.content}</AntApp>);
     expect(screen.getByText('本轮结论')).toBeTruthy();
     expect(screen.getByText('已废弃 · 已被后续对话取代')).toBeTruthy();
     expect(container.querySelector('.round-report-body--superseded')).not.toBeNull();
@@ -29,7 +29,7 @@ describe('round-report 历史结论（批次六百一十九）', () => {
 
   it('最新结论：不降级、无废弃标记、不折叠', () => {
     const p = toTimelineItem(item, [], [], false, { superseded: false });
-    const { container } = render(<AntApp>{p.children}</AntApp>);
+    const { container } = render(<AntApp>{p.content}</AntApp>);
     expect(screen.queryByText('已废弃 · 已被后续对话取代')).toBeNull();
     expect(container.querySelector('.round-report-body--superseded')).toBeNull();
     expect(container.querySelector('details')).toBeNull();

@@ -373,7 +373,7 @@ export function KnowledgeView() {
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="知识库未启用"
+          title="知识库未启用"
           description="配置 etc/config-*.yaml 的 knowledge.dir 后重启即启用；会话成功后自动归档为知识案例。"
         />
       )}
@@ -432,7 +432,7 @@ export function KnowledgeView() {
           </Card>
 
           {data && !data.enabled && (
-            <Alert type="info" showIcon style={{ marginTop: 12 }} message="知识库未启用" description="配置 etc/config-*.yaml 的 knowledge.dir 后重启即启用。" />
+            <Alert type="info" showIcon style={{ marginTop: 12 }} title="知识库未启用" description="配置 etc/config-*.yaml 的 knowledge.dir 后重启即启用。" />
           )}
 
           <Card
@@ -630,10 +630,10 @@ export function KnowledgeView() {
       {/* 文档详情：内容预览+切块只读预览（切块与索引侧同源，预览=实际检索单元） */}
       <Drawer
         title={detail ? `${detail.name}（${detail.chunk_count} 块）` : ''}
-        width="min(720px, 90vw)"
+        size="min(720px, 90vw)"
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        destroyOnClose
+        destroyOnHidden
       >
         {detail && (
           <>
@@ -685,7 +685,7 @@ export function KnowledgeView() {
         okText="提升"
         width={640}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             飞轮案例是给 agent 检索的原料（含会话脚手架），手册是给人读的成品。
             提升后落 knowledge 根，可继续编辑；同名手册不会被覆盖。
@@ -724,7 +724,7 @@ export function KnowledgeView() {
         okText="提交审核"
         width={640}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             候选不会立即生效：管理员在「知识审核」批准后才写盘并进索引（驳回只留审计）。
             目标路径必须相对知识根且为 .md/.markdown，例如 <span className="mono">cases/2026-12-03-oom.md</span>。
@@ -803,7 +803,7 @@ export function KnowledgeView() {
         okText="创建"
         width={640}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Space.Compact style={{ width: '100%' }}>
             <Input
               placeholder="文档名（缺省补 .md）"

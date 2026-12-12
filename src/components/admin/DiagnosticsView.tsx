@@ -130,7 +130,7 @@ export function DiagnosticsView() {
 
       {busy && !bundle && (
         <Card>
-          <Spin tip="正在汇总诊断信息…">
+          <Spin description="正在汇总诊断信息…">
             <div style={{ height: 80 }} />
           </Spin>
         </Card>

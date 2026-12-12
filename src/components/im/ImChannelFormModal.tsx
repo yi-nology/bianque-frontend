@@ -184,7 +184,7 @@ export function ImChannelFormModal({ open, initial, credOptions, teamOptions, is
         </Form.Item>
       </Form>
       {editing && initial?.error ? (
-        <Alert type="error" showIcon message={`最近启动失败：${initial.error}`} />
+        <Alert type="error" showIcon title={`最近启动失败：${initial.error}`} />
       ) : null}
     </Modal>
   );

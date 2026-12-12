@@ -4,7 +4,7 @@
 // 零行为变化纪律）：Welcome 空态/失败与骨架/WorkbenchDock 三分支的渲染与文案、
 // 注入受理即刷排队、中断回填让位提示、停止受理双形态分派全部原样搬移。
 import { App as AntApp } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button, Skeleton, Typography } from 'antd';
 import { cancelSession, pauseSession, resumeSession } from '../../api/sessions';
 import { isErrorCode, errMsg } from '../../api/client';

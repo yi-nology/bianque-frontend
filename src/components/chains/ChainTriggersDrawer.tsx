@@ -53,7 +53,7 @@ export function ChainTriggersDrawer({
   };
 
   const scheduleRows = triggers.schedules.map((a) => (
-    <Space key={a.id} direction="vertical" size={2} style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--fn-border-secondary)', borderRadius: 8 }}>
+    <Space key={a.id} orientation="vertical" size={2} style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--fn-border-secondary)', borderRadius: 8 }}>
       <Space size={6} style={{ width: '100%', justifyContent: 'space-between' }}>
         <Space size={6}>
           <Badge status={a.enabled ? (a.status === 'active' ? 'processing' : 'default') : 'warning'} />
@@ -101,12 +101,12 @@ export function ChainTriggersDrawer({
   return (
     <Drawer
       title={`触发器：${chain.name}`}
-      width={520}
+      size={520}
       open={open}
-      destroyOnClose
+      destroyOnHidden
       onClose={onClose}
     >
-      <Space direction="vertical" size={14} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={14} style={{ width: '100%' }}>
         <div>
           <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }}>
             <Space size={6}>
@@ -119,7 +119,7 @@ export function ChainTriggersDrawer({
             </Button>
           </Space>
           {scheduleRows.length > 0 ? (
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>{scheduleRows}</Space>
+            <Space orientation="vertical" size={8} style={{ width: '100%' }}>{scheduleRows}</Space>
           ) : (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               还没有定时触发——把这条工作流交给排期自动跑。

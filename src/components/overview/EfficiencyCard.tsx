@@ -145,7 +145,7 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
             <Typography.Text type="secondary" style={{ fontSize: 11 }}>
               档位分布（窗口全量；三套档位语义正交，只回答用了多少，不作收敛依据）
             </Typography.Text>
-            <Space direction="vertical" size={2} style={{ marginTop: 4, width: '100%' }}>
+            <Space orientation="vertical" size={2} style={{ marginTop: 4, width: '100%' }}>
               {modeLine('对话', rep?.conv_modes)}
               {modeLine('放行', rep?.policy_modes)}
               {modeLine('推理', rep?.thinking_modes)}

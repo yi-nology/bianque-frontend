@@ -54,7 +54,7 @@ export function ModelPolicyCard() {
         限定各角色可分配的档案集：换装时集外分配将被拒绝（留空=该角色不限）。策略对设置页保存同样生效。
       </Typography.Text>
       <Spin spinning={loading}>
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={10} style={{ width: '100%' }}>
           {ROLE_ROWS.map(({ key, label }) => (
             <Space key={key} style={{ display: 'flex', alignItems: 'center' }}>
               <Typography.Text style={{ width: 140, fontSize: 13 }}>{label}</Typography.Text>

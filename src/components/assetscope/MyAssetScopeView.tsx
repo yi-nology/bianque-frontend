@@ -135,7 +135,7 @@ export function MyAssetScopeView() {
         type="info"
         showIcon
         style={{ marginBottom: 12 }}
-        message="这里只做减法：你关掉的插件只对你自己生效。管理员全局停用或对你的账号设了天花板的项不能在这里打开。"
+        title="这里只做减法：你关掉的插件只对你自己生效。管理员全局停用或对你的账号设了天花板的项不能在这里打开。"
         description="用途：定向测试某个领域的专家/技能/MCP 时，关掉其它干扰项。修改后下一轮对话生效，机器身份（定时任务/告警）不受影响。"
       />
       <Spin spinning={loading}>

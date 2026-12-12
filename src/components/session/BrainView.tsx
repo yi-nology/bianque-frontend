@@ -19,8 +19,8 @@
 // 平移+双击复位——裸滚仍归页面滚动（原禁令的真实关切保持不放行）。
 // 数据源=useSessionStore 事件窗（回放自水合，打开历史会话同样可看）。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Empty, Input, message, Segmented, Slider, Switch, Tooltip } from 'antd';
-import { AimOutlined, CaretRightFilled, CopyOutlined, DownloadOutlined, ExportOutlined, PauseOutlined, ReloadOutlined, RollbackOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Button, Empty, message, Segmented, Slider, Switch, Tooltip } from 'antd';
+import { AimOutlined, CaretRightFilled, CopyOutlined, DownloadOutlined, PauseOutlined, ReloadOutlined, RollbackOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useSessionStore } from '../../store/sessionStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import { useHotkeys } from '../../hooks/useHotkeys';
@@ -31,12 +31,10 @@ import { copyText } from '../../utils/clipboard';
 import {
   approvalWaits,
   BASELINE_MIN,
-  baselineDelta,
   type BaselineSample,
   distributionFromHistogram,
   eventCardText,
   eventIsAnomaly,
-  expandableText,
   failureChain,
   firstAnomalyIndex,
   GROUP_COLORS,
@@ -52,14 +50,12 @@ import {
   regionOf,
   regionStates,
   regionStats,
-  REGION_DEFS,
   recordSample,
   regionTokenBurn,
   STATUS_COLORS,
   stepSegments,
   toolLatencyTop,
   topRegionShare,
-  TYPE_NOUN,
   unmappedEvents,
 } from '../../runtime/projections/brain';
 import { buildWaterfall, cutoffForTimeMs, fmtDur } from '../../runtime/projections/waterfall';
@@ -67,19 +63,9 @@ import { formatTokens } from '../../utils/usage';
 import type { WireEvent } from '../../types/domain';
 
 // 渲染层拆分件（M2b，行为逐字；常量/连线/瀑布/指标条各归其位，主组件只管状态与编排）
-import {
-  BRAIN_CEREBELLUM,
-  BRAIN_CEREB_GROOVES,
-  BRAIN_GROOVES,
-  BRAIN_MAIN,
-  BRAIN_STEM,
-  GROUP_PAGE,
-  PLAY_SPEEDS,
-  statusColor,
-} from './brain/anatomy';
+import { PLAY_SPEEDS, statusColor } from './brain/anatomy';
 import { BrainMap } from './brain/BrainMap';
 import { BrainRegionPanel } from './brain/BrainRegionPanel';
-import { StatsLine } from './brain/StatsLine';
 import { TimelineWaterfall } from './brain/TimelineWaterfall';
 
 
@@ -115,7 +101,7 @@ export function BrainView({ onJump }: { onJump?: (ev: WireEvent) => void }) {
   const [view, setView] = useState({ x: 0, y: 0, w: 720, h: 400 });
   const viewIdentity = view.x === 0 && view.y === 0 && view.w === 720 && view.h === 400;
   const panRef = useRef<{ px: number; py: number; vx: number; vy: number } | null>(null);
-  // AI 解读（二百二十四）：链在才显按钮；组件态缓存（换会话由 destroyOnClose 重建）
+  // AI 解读（二百二十四）：链在才显按钮；组件态缓存（换会话由 destroyOnHidden 重建）
   const [narrText, setNarrText] = useState('');
   const [narrLoading, setNarrLoading] = useState(false);
   const [narrErr, setNarrErr] = useState('');

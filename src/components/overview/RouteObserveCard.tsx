@@ -30,7 +30,7 @@ export function RouteObserveCard(props: { route: OverviewRouteStatsView }) {
         {r.total === 0 ? (
           <Typography.Text type="secondary">窗口内无路由记录</Typography.Text>
         ) : (
-          <Space direction="vertical" size={6} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={6} style={{ width: '100%' }}>
             <Space wrap size={6}>
               <Tag color="geekblue" style={{ marginRight: 0 }}>
                 确定性轨 {r.deterministic}

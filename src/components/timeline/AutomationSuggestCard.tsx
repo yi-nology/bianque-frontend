@@ -45,7 +45,7 @@ export function AutomationSuggestCard({
         </Space>
       }
     >
-      <Space direction="vertical" size={4} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={4} style={{ width: '100%' }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           已按本次巡检预填好规则（每天 09:00，可改）：
         </Typography.Text>

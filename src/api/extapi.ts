@@ -87,7 +87,7 @@ export async function probeExtApi(): Promise<ExtApiProbe> {
   } catch (e) {
     // 超时中止=「判不了」→ reject（错误态面）；其余网络失败=「确证未开」→ offline。
     if (controller.signal.aborted) {
-      throw new Error(`探活超时（${PROBE_TIMEOUT_MS / 1000}s 无响应）`);
+      throw new Error(`探活超时（${PROBE_TIMEOUT_MS / 1000}s 无响应）`, { cause: e });
     }
     return { state: 'offline', reason: e instanceof Error ? e.message : '网络不可达' };
   } finally {

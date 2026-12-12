@@ -8,7 +8,7 @@
 // 的状态无关 ⇒ 同簇自洽、且单独可测（不必渲染整个时间线）。
 import { Button, Skeleton, Typography } from 'antd';
 import { SyncOutlined } from '@ant-design/icons';
-import type { TimelineItemProps } from 'antd';
+import type { TimelineEntryProps } from './timelineItems';
 import { useEffect, useState } from 'react';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
 import { BianqueMark, BianquePulse } from '../shared/BianqueMark';
@@ -47,8 +47,8 @@ function DiagnosingPane({ since }: { since: number }) {
 
 // 等待屏节点（纯函数，不持状态——since 由调用方传入稳定基准，
 // 计时/轮换状态在 DiagnosingPane 内部以真实组件身份渲染）。
-export function diagnosingItem(since: number): TimelineItemProps {
-  return { color: 'blue', children: <DiagnosingPane since={since} /> };
+export function diagnosingItem(since: number): TimelineEntryProps {
+  return { color: 'blue', content: <DiagnosingPane since={since} /> };
 }
 
 // ── 会话活动条（原 octop .generatingSlot，本次重做）──

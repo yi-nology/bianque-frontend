@@ -43,7 +43,7 @@ export function ShareView({ token }: { token: string }) {
       <Alert
         type="info"
         showIcon
-        message="只读分享：可查看该会话的时间线与报告，无法输入或操作；链接由创建者撤销后失效。"
+        title="只读分享：可查看该会话的时间线与报告，无法输入或操作；链接由创建者撤销后失效。"
         style={{ flex: 'none', borderRadius: 0 }}
  />
       {resolveError ? (

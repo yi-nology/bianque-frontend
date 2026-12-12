@@ -22,7 +22,7 @@ export function parseChainSpec(yaml: string): ChainSpecVM {
   try {
     doc = load(yaml);
   } catch (e) {
-    throw new Error(`YAML 解析失败：${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`YAML 解析失败：${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
   const o = asRecord(doc);
   if (!o) throw new Error('链定义须是 YAML 映射（slug/steps 等字段）');

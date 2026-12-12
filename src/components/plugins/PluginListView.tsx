@@ -67,7 +67,7 @@ export function PluginListView({ onUpgrade }: { onUpgrade: (name: string) => voi
     <div style={{ flex: 1, overflowY: 'auto', padding: '4px 44px 28px' }}>
       {/* 拉取失败如实显形（store 不弹 UI、由组件层显形——静默吞会把故障伪装成空清单） */}
       {fetchError && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={fetchError} />
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} title={fetchError} />
       )}
 
       {/* 页级对账诊断横幅（有 warning 诊断才出现；数据来自 store 摘要 selector） */}

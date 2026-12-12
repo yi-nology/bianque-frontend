@@ -211,7 +211,7 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
 
   return (
     <Card size="small" style={{ borderColor: pending ? 'var(--fn-color-warning)' : undefined }}>
-      <Space direction="vertical" style={{ width: '100%' }} size={6}>
+      <Space orientation="vertical" style={{ width: '100%' }} size={6}>
         <Space wrap size={6}>
           <Badge status={st.color as 'warning'} text={<b>{st.long}</b>} />
           <RiskTag level={a.risk_level} />
@@ -371,7 +371,7 @@ const OperationApprovalCard = memo(function OperationApprovalCard({ approval: a,
           onCancel={() => setReworkOpen(false)}
           destroyOnHidden
         >
-          <Space direction="vertical" size={10} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={10} style={{ width: '100%' }}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               当前闸门会被驳回，链终止后以选中节点为起点续跑；该节点之前的已完成节点产物直接复用。
             </Typography.Text>

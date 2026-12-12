@@ -780,9 +780,9 @@ export function RequirementsView() {
           </Form.Item>
         </Form>
       </Modal>
-      <Drawer width={520} open={!!detail} onClose={closeDetail} title={detail ? `需求 #${detail.requirement_id}` : ''}>
+      <Drawer size={520} open={!!detail} onClose={closeDetail} title={detail ? `需求 #${detail.requirement_id}` : ''}>
         {detail ? (
-          <Space direction="vertical" style={{ width: '100%' }} size={14}>
+          <Space orientation="vertical" style={{ width: '100%' }} size={14}>
             <div>
               <b>{detail.title}</b>
               <div style={{ marginTop: 6 }}>

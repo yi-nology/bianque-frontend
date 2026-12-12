@@ -5,13 +5,26 @@
 // 批次623：入口收进会话头「更多」菜单；抽屉本体抽成受控组件（HistoryReportsDrawer），
 // 头部自己持开合态。文案从「第 N 轮」改为「报告 N」——原写法把「有报告的顶层环节」
 // 说成「轮」，多环节轮次会让计数与用户心智对不上（6 轮出现 7 份的实弹）。
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Button, Drawer, Empty, Space, Typography } from 'antd';
 import { HistoryOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { useSessionStore } from '../../store/sessionStore';
-import Markdown from '../timeline/Markdown';
 import { parsePlanReport } from '../../utils/planReport';
 import type { StepView } from '../../types/api';
+
+// react-markdown 生态经懒加载边界隔离（见 Markdown.tsx）：本组件挂在会话头——首屏、不参与
+// 路由分包。它若静态 import Markdown，markdown-vendor 整块（300kB+）就被拉上首屏，ReportCard
+// 那边的按需加载白做（vite8 升级实弹；产物上由构建闸的 first-screen-lazy 判据拦）。
+const Markdown = lazy(() => import('../timeline/Markdown'));
+
+// 正文：Suspense 兜底=纯文本（与 ReportCard 同口径）——渲染器到达前先出原文，不空白。
+function ReportBody({ text }: { text: string }) {
+  return (
+    <Suspense fallback={<div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>}>
+      <Markdown text={text} />
+    </Suspense>
+  );
+}
 
 export function historyReportSteps(steps: StepView[]): StepView[] {
   // 有报告的顶层环节（子环节报告随父轮上下文，不单列）；seq 升序=时间序。
@@ -100,7 +113,7 @@ export function HistoryReportsDrawer({ steps, open, onClose }: { steps: StepView
           <Typography.Text type="secondary" style={{ fontSize: 11, display: 'block', marginBottom: 8 }}>
             {step.agent_slug} · {step.finished_at?.slice(0, 19).replace('T', ' ')}
           </Typography.Text>
-          <Markdown text={reportTextOf(step)} />
+          <ReportBody text={reportTextOf(step)} />
         </div>
       )}
     </Drawer>

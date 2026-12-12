@@ -106,7 +106,7 @@ export const StepNode = memo(function StepNode({ node }: { node: StepNodeVM }) {
 
   return (
     <Card size="small" className={cardCls || undefined}>
-      <Space direction="vertical" size={4} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={4} style={{ width: '100%' }}>
         <Space wrap size={6}>
           <StatusIcon node={node} />
           <b style={{ fontSize: 13 }} title={s.agent_slug || undefined}>

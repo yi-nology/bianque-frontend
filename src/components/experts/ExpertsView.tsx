@@ -174,7 +174,7 @@ export function ExpertsView() {
   if (loading && !loaded) {
     return (
       <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-        <Spin tip="加载专家名册…" />
+        <Spin description="加载专家名册…" />
       </div>
     );
   }
@@ -226,7 +226,7 @@ export function ExpertsView() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             专家定义外置于 experts/ 领域包（文件管定义、页面管启停）；新增专家无需改动前端。
@@ -236,13 +236,13 @@ export function ExpertsView() {
           </Button>
         </Space>
         {reloadWarnings.map((w, i) => (
-          <Alert key={i} type="warning" showIcon message={w} />
+          <Alert key={i} type="warning" showIcon title={w} />
         ))}
         {loadError && (
           <Alert
             type="error"
             showIcon
-            message="专家名册加载失败"
+            title="专家名册加载失败"
             description={loadError}
             action={<Button size="small" onClick={() => void loadExperts()}>重试</Button>}
           />
@@ -306,7 +306,7 @@ export function ExpertsView() {
           onChange={(e) => setSkillFilter(e.target.value)}
           style={{ marginBottom: 8 }}
         />
-        <Space direction="vertical" size={10} style={{ width: '100%', maxHeight: 420, overflowY: 'auto' }}>
+        <Space orientation="vertical" size={10} style={{ width: '100%', maxHeight: 420, overflowY: 'auto' }}>
           {filteredSkillSections.length === 0 && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>无匹配技能（已勾选的不受过滤影响，保存时仍保留）</Typography.Text>
           )}

@@ -11,7 +11,7 @@
 // 受理后短语保留供二击。403 委派通道走 isErrorCode 机器码分派（批A4/批C6 同口径，
 // L4 永不展开）；决策成功回读 getApproval 回写 store（刷新失败不误报，批C6 P2 纪律）。
 import { App as AntApp, Badge, Button, Card, Collapse, Input, Select, Space, Tag, Tooltip, Typography } from 'antd';
-import { CheckCircleFilled, CaretRightFilled, DesktopOutlined } from '@ant-design/icons';
+import { DesktopOutlined } from '@ant-design/icons';
 import { memo, useMemo, useState } from 'react';
 import * as approvalsApi from '../../api/approvals';
 import { errMsg, isErrorCode } from '../../api/client';
@@ -162,7 +162,7 @@ export const PlanApprovalCard = memo(function PlanApprovalCard({ approval: a, on
 
   return (
     <Card size="small" style={{ borderColor: pending ? 'var(--fn-color-warning)' : undefined }}>
-      <Space direction="vertical" style={{ width: '100%' }} size={6}>
+      <Space orientation="vertical" style={{ width: '100%' }} size={6}>
         <Space wrap size={6}>
           <Badge status={st.color as 'warning'} text={<b>{st.long}</b>} />
           <RiskTag level={a.risk_level} />

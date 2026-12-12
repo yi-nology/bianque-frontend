@@ -166,7 +166,7 @@ export function KnowledgeGroupsView({ canWrite }: { canWrite: boolean }) {
                 ellipsis: true,
                 width: 300,
                 render: (v: string, g) => (
-                  <Space direction="vertical" size={0}>
+                  <Space orientation="vertical" size={0}>
                     <Typography.Text strong style={{ fontSize: 13 }} ellipsis>
                       {v || g.key}
                     </Typography.Text>

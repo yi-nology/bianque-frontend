@@ -35,10 +35,10 @@ export function PluginDetailDrawer({
       }
       open={detail !== null}
       onClose={onClose}
-      width={480}
+      size={480}
     >
       {detail && (
-        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           {detail.description && <Typography.Paragraph type="secondary">{detail.description}</Typography.Paragraph>}
           <Section title="装配图">
             <AssemblyGraph p={detail} />
