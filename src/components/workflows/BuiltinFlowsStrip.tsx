@@ -83,7 +83,10 @@ export function BuiltinFlowsStrip({
         {BUILT_IN_FLOWS.map((f) => {
           const schedules = automations.filter((a) => a.entry === f.entry && a.enabled).length;
           return (
-            <div className="bq-flow-cell" key={f.entry}>
+            // key 用 entry:name 复合而非 entry——5 张场景卡共用 incident 入口
+            //（entry 不锁死目标，input 意图路由决定），裸 entry 撞 key ⇒ React
+            //「duplicate key」连环报（走查实弹 32 条）+ 行身份不稳。
+            <div className="bq-flow-cell" key={`${f.entry}:${f.name}`}>
               {/* 等高 + 底部按钮行对齐（批次四百四五十）：各内置流程的描述长短不一
                   （有的两行、有的三行）⇒ 卡体等高后底部按钮行错位 ⇒ body 撑满 +
                   按钮行 `marginTop:'auto'` 贴底。 */}

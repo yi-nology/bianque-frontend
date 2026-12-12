@@ -5,7 +5,7 @@
 // ②召回测试（检索 playground，topK 可调+heading 出处+分值口径提示）；
 // ③文档管理（清单/详情+切块只读预览/新建/删除；切块与索引侧同源状态机 agentkit
 //   ChunkPreview，预览与实际索引不分叉）。写面 admin 限定（后端 requireAdmin 同源）。
-import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, List, Modal, Segmented, Select, Space, Spin, Table, Tag, Typography, Upload } from 'antd';
+import { App as AntApp, Alert, Button, Card, Checkbox, Collapse, Drawer, Empty, Input, Listy, Modal, Segmented, Select, Space, Spin, Table, Tag, Typography, Upload } from 'antd';
 import { CloudUploadOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import {
@@ -462,13 +462,14 @@ export function KnowledgeView() {
             ) : (data?.hits.length ?? 0) === 0 ? (
               <Typography.Text type="secondary">{searching ? '检索中…' : '无命中——换个说法或检查知识库内容。'}</Typography.Text>
             ) : (
-              <List
-                dataSource={data?.hits ?? []}
-                renderItem={(h) => (
-                  <List.Item
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => openDetail(h.doc)}
-                  >
+              // List→Listy（antd v6 List 弃用）：命中行无稳定 id（同 doc 可多 heading），
+              // rowKey 用索引（旧 List 同键语义）；item padding=旧 List 缺省 12px 0。
+              <Listy
+                items={data?.hits ?? []}
+                rowKey={(_, i) => i}
+                styles={{ item: { padding: '12px 0' } }}
+                itemRender={(h) => (
+                  <div style={{ cursor: 'pointer' }} onClick={() => openDetail(h.doc)}>
                     <div style={{ width: '100%' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <Typography.Text strong className="mono" style={{ fontSize: 13 }}>
@@ -482,7 +483,7 @@ export function KnowledgeView() {
                         {h.snippet}
                       </Typography.Paragraph>
                     </div>
-                  </List.Item>
+                  </div>
                 )}
               />
             )}

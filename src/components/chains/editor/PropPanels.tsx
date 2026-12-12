@@ -590,15 +590,19 @@ function ArtifactKeysField(props: {
   const { label, hint, value, onChange } = props;
   return (
     <>
-      <Input
-        addonBefore={label}
-        placeholder="key1 key2（空格/逗号分隔）"
-        value={(value ?? []).join(' ')}
-        onChange={(e) => {
-          const keys = e.target.value.split(/[\s,，]+/).map((k) => k.trim()).filter(Boolean);
-          onChange(keys.length > 0 ? keys : undefined);
-        }}
-      />
+      {/* addonBefore 已弃用（antd v6 → Space.Compact + Space.Addon，InputNumber 内部 legacy 路径同款） */}
+      <Space.Compact block>
+        <Space.Addon>{label}</Space.Addon>
+        <Input
+          placeholder="key1 key2（空格/逗号分隔）"
+          style={{ flex: 1, minWidth: 0 }}
+          value={(value ?? []).join(' ')}
+          onChange={(e) => {
+            const keys = e.target.value.split(/[\s,，]+/).map((k) => k.trim()).filter(Boolean);
+            onChange(keys.length > 0 ? keys : undefined);
+          }}
+        />
+      </Space.Compact>
       <Typography.Text type="secondary" style={{ fontSize: 11 }}>
         {hint}
       </Typography.Text>
@@ -654,15 +658,21 @@ function GraphIdField({ node, onRename }: { node: GraphNodeVM; onRename: (id: st
     }
     if (v !== node.id) onRename(v);
   };
+  // addonBefore 已弃用（antd v6 → Space.Compact + Space.Addon）：status 同步给 addon，
+  // 与 InputNumber legacy 路径把 mergedStatus 传给 SpaceAddon 的口径一致（错态整组显红）。
+  const status = GRAPH_NODE_ID_RE.test(draft.trim()) ? undefined : 'error';
   return (
-    <Input
-      addonBefore="id"
-      value={draft}
-      status={GRAPH_NODE_ID_RE.test(draft.trim()) ? undefined : 'error'}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onPressEnter={commit}
-    />
+    <Space.Compact block>
+      <Space.Addon status={status}>id</Space.Addon>
+      <Input
+        value={draft}
+        status={status}
+        style={{ flex: 1, minWidth: 0 }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onPressEnter={commit}
+      />
+    </Space.Compact>
   );
 }
 
@@ -752,12 +762,16 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <GraphIdField node={node} onRename={onRename} />
-      <Input
-        addonBefore="标题"
-        placeholder="人读名（画布/事件标题）"
-        value={node.title ?? ''}
-        onChange={(e) => onChange({ title: e.target.value })}
-      />
+      {/* addonBefore 已弃用（antd v6 → Space.Compact + Space.Addon） */}
+      <Space.Compact block>
+        <Space.Addon>标题</Space.Addon>
+        <Input
+          placeholder="人读名（画布/事件标题）"
+          style={{ flex: 1, minWidth: 0 }}
+          value={node.title ?? ''}
+          onChange={(e) => onChange({ title: e.target.value })}
+        />
+      </Space.Compact>
       <Select
         style={{ width: '100%' }}
         value={t}
@@ -804,30 +818,34 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
           <DefaultValueField nodeId={node.id} value={node.default_value} onChange={(v) => onChange({ default_value: v })} />
         </>
       )}
+      {/* addonBefore 已弃用（antd v6 → Space.Addon 作 Compact 兄弟子元，InputNumber 内部
+          legacy 路径同款）；标签出输入框宽度后，数字框改 flex 均分剩余空间。 */}
       <Space.Compact block>
+        <Space.Addon>重试次数</Space.Addon>
         <InputNumber
-          style={{ width: '55%' }}
-          addonBefore="重试次数"
+          style={{ flex: 1, minWidth: 0 }}
           min={1}
           max={5}
           value={node.retry?.max_attempts ?? 1}
           onChange={(v) => onChange({ retry: { max_attempts: Number(v ?? 1), backoff_ms: node.retry?.backoff_ms ?? 0 } })}
         />
+        <Space.Addon>退避ms</Space.Addon>
         <InputNumber
-          style={{ width: '45%' }}
-          addonBefore="退避ms"
+          style={{ flex: 1, minWidth: 0 }}
           min={0}
           value={node.retry?.backoff_ms ?? 0}
           onChange={(v) => onChange({ retry: { max_attempts: node.retry?.max_attempts ?? 1, backoff_ms: Number(v ?? 0) } })}
         />
       </Space.Compact>
-      <InputNumber
-        style={{ width: '100%' }}
-        addonBefore="超时秒"
-        min={0}
-        value={node.timeout_sec ?? 0}
-        onChange={(v) => onChange({ timeout_sec: Number(v ?? 0) })}
-      />
+      <Space.Compact block>
+        <Space.Addon>超时秒</Space.Addon>
+        <InputNumber
+          style={{ flex: 1, minWidth: 0 }}
+          min={0}
+          value={node.timeout_sec ?? 0}
+          onChange={(v) => onChange({ timeout_sec: Number(v ?? 0) })}
+        />
+      </Space.Compact>
       <Typography.Text type="secondary" style={{ fontSize: 11 }}>
         汇聚规则（多入边）：all=全部入边激活才运行；any=任一入边激活即运行（条件分支汇合）。
       </Typography.Text>

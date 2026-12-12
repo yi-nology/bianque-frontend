@@ -234,16 +234,16 @@ export function AccessKeysView() {
       >
         <Alert type="warning" showIcon title="这是明文唯一一次展示，请存入密码管理器；关闭后只能看到前缀。" style={{ marginBottom: 12 }} />
         <Typography.Text strong>密钥</Typography.Text>
-        <Input
-          readOnly
-          value={created?.secret ?? ''}
-          addonAfter={
+        {/* addonAfter 已弃用（antd v6 → Space.Compact 范式，与 InputNumber 内部 legacy 路径同款）：
+            block 保整行宽（原 Input width:100% 语义），addon 进 Space.Addon 承接边框/状态样式。 */}
+        <Space.Compact block style={{ marginBottom: 12 }}>
+          <Input readOnly value={created?.secret ?? ''} style={{ flex: 1, minWidth: 0 }} />
+          <Space.Addon>
             <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => void copy(created?.secret ?? '')}>
               复制
             </Button>
-          }
-          style={{ marginBottom: 12 }}
-        />
+          </Space.Addon>
+        </Space.Compact>
         <Typography.Text strong>调用示例</Typography.Text>
         <pre style={{ background: 'var(--fn-bg-secondary)', padding: 12, borderRadius: 6, whiteSpace: 'pre-wrap' }}>{example}</pre>
       </Modal>

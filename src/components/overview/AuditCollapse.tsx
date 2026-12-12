@@ -1,5 +1,5 @@
 // 总览审计折叠面板（admin）：系统活动事件列表，展开态受控、持久化在父层。
-import { Collapse, List, Typography } from 'antd';
+import { Collapse, Listy, Typography } from 'antd';
 import { fmtDateTime } from '../../utils/datetime';
 import type { AuditItemView } from '../../types/api';
 
@@ -21,26 +21,26 @@ export function AuditCollapse(props: { items: AuditItemView[]; activeKey: string
             items.length === 0 ? (
               <Typography.Text type="secondary">暂无审计事件</Typography.Text>
             ) : (
-              <List
-                size="small"
-                dataSource={items}
-                renderItem={(e) => (
-                  <List.Item style={{ padding: '4px 0' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                      <span
-                        style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: '50%',
-                          background: e.level === 'error' ? 'var(--fn-color-danger)' : e.level === 'warn' ? 'var(--fn-color-warning-text)' : 'var(--fn-color-success)',
-                        }}
-                      />
-                      <span className="mono" style={{ color: 'var(--text-secondary)' }}>
-                        {fmtDateTime(e.created_at)}
-                      </span>
-                      <span className="mono">{e.type}</span>
+              // List→Listy（antd v6 List 弃用）：padding 走 styles.item（原 List.Item inline 值）。
+              <Listy
+                items={items}
+                rowKey="id"
+                styles={{ item: { padding: '4px 0' } }}
+                itemRender={(e) => (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: e.level === 'error' ? 'var(--fn-color-danger)' : e.level === 'warn' ? 'var(--fn-color-warning-text)' : 'var(--fn-color-success)',
+                      }}
+                    />
+                    <span className="mono" style={{ color: 'var(--text-secondary)' }}>
+                      {fmtDateTime(e.created_at)}
                     </span>
-                  </List.Item>
+                    <span className="mono">{e.type}</span>
+                  </span>
                 )}
               />
             ),

@@ -1,7 +1,7 @@
 // 会话控制面（spec 2026-09-21-conversation-uplift 前端面）：排队队列抽屉（P2-3）/
 // 会话级思考档位（P2-4）/ 目标驻留标签与取消（P3-1）。
 // 排队气泡的时间线状态机在 utils/timeline.ts（已移除/已取消），这里管队列的管理操作。
-import { App as AntApp, Badge, Button, Dropdown, Drawer, Input, List, Modal, Popconfirm, Tag, Tooltip, Typography } from 'antd';
+import { App as AntApp, Badge, Button, Dropdown, Drawer, Input, Listy, Modal, Popconfirm, Tag, Tooltip, Typography } from 'antd';
 import { AimOutlined, ApartmentOutlined, DeleteOutlined, FieldTimeOutlined, PlayCircleOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useState } from 'react';
 import type { ModelOptionView, QueueItemView, SessionView } from '../../types/api';
@@ -99,13 +99,26 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
       {!loaded ? null : items.length === 0 ? (
         <Typography.Text type="secondary">队列为空：编排运行中发送的补充输入会在这里排队，本轮结束后自动续跑。</Typography.Text>
       ) : (
-        <List
-          dataSource={items}
-          renderItem={(it, i) => (
-            <List.Item
-              actions={[
+        // List→Listy（antd v6 List 弃用）：List.Item.Meta/actions 下沉为 itemRender 内的
+        // 普通 flex 结构（meta 左列 + 动作右列，space-between/center 对齐旧 .ant-list-item）；
+        // rowKey=input_id（队列条目稳定身份）。
+        <Listy
+          items={items}
+          rowKey="input_id"
+          itemRender={(it, i) => (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ marginBottom: 4 }}>
+                  <Typography.Text style={{ fontSize: 13 }} ellipsis>
+                    {i + 1}. {it.text}
+                  </Typography.Text>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {`${it.takeover ? '接管输入（下一轮主语）' : '排队待续跑'}${it.created_at ? ` · ${fmtClock(it.created_at)}` : ''}`}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 16, flexShrink: 0 }}>
                 <Button
-                  key="edit"
                   size="small"
                   onClick={() => {
                     setEditing(it);
@@ -113,26 +126,15 @@ function QueueDrawer({ sessionID, open, onClose }: { sessionID: string; open: bo
                   }}
                 >
                   编辑
-                </Button>,
-                <Button key="run" size="small" icon={<PlayCircleOutlined />} onClick={() => void doPromote(it.input_id)}>
+                </Button>
+                <Button size="small" icon={<PlayCircleOutlined />} onClick={() => void doPromote(it.input_id)}>
                   立即执行
-                </Button>,
-                <Popconfirm key="del" title="移除这条排队输入？" onConfirm={() => void doDelete(it.input_id)}>
+                </Button>
+                <Popconfirm title="移除这条排队输入？" onConfirm={() => void doDelete(it.input_id)}>
                   <Button size="small" danger icon={<DeleteOutlined />} />
-                </Popconfirm>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Typography.Text style={{ fontSize: 13 }} ellipsis>
-                    {i + 1}. {it.text}
-                  </Typography.Text>
-                }
-                description={
-                  `${it.takeover ? '接管输入（下一轮主语）' : '排队待续跑'}${it.created_at ? ` · ${fmtClock(it.created_at)}` : ''}`
-                }
-              />
-            </List.Item>
+                </Popconfirm>
+              </div>
+            </div>
           )}
         />
       )}
