@@ -342,7 +342,7 @@ export function TeamsView() {
         open={createOpen}
         onOk={() => void onCreate()}
         onCancel={() => setCreateOpen(false)}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={createForm} layout="vertical">
           <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: -4 }}>
@@ -367,7 +367,7 @@ export function TeamsView() {
         open={transferTarget != null}
         onOk={() => void submitTransfer()}
         onCancel={() => setTransferTarget(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={transferForm} layout="vertical">
           <Form.Item
@@ -393,7 +393,7 @@ export function TeamsView() {
         open={renameTarget != null}
         onOk={() => void submitRename()}
         onCancel={() => setRenameTarget(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={renameForm} layout="vertical">
           <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
@@ -418,7 +418,7 @@ export function TeamsView() {
         open={memberTarget != null}
         onOk={() => void submitMember()}
         onCancel={() => setMemberTarget(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={memberForm} layout="vertical">
           <Form.Item

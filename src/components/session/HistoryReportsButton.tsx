@@ -72,8 +72,8 @@ export function HistoryReportsDrawer({ steps, open, onClose }: { steps: StepView
       title="历史轮报告"
       open={open}
       onClose={onClose}
-      width="min(760px, 94vw)"
-      destroyOnClose
+      size="min(760px, 94vw)"
+      destroyOnHidden
     >
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
         {rounds.map((r, i) => (

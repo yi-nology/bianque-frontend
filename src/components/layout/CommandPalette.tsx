@@ -317,7 +317,7 @@ export function CommandPalette() {
       width={560}
       styles={{ body: { padding: 12 } }}
       title={<span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>命令面板</span>}
-      destroyOnClose
+      destroyOnHidden
     >
       <input
         autoFocus

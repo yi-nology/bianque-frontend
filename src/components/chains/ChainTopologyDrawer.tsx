@@ -219,9 +219,9 @@ export function ChainTopologyDrawer({ open, slug, sessionId, onClose, events: ev
   return (
     <Drawer
       title={`链运行拓扑：${slug}`}
-      width={Math.min(1080, window.innerWidth - 48)}
+      size={Math.min(1080, window.innerWidth - 48)}
       open={open}
-      destroyOnClose
+      destroyOnHidden
       onClose={onClose}
     >
       {missing ? (
