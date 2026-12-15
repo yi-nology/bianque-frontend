@@ -158,3 +158,40 @@ export interface CreateExpertView {
   path: string;
 }
 
+// ── 角色定义编辑（LoopForge「角色定义」对齐：新建之后可继续改定义与提示词）──
+// 读写对象 = 角色目录内 agent.yaml + 原提示词文件（prompt_file 不可改指向）。
+// 平台治理平铺定义（_shared/*.yaml）、基座锁定与非 LLM 角色不可编辑（editable=false +
+// editable_reason 说明原因）。
+export interface GetExpertContentReq {
+  // 两段式 slug（query 传递，避免路径参数段数冲突）
+  slug: string;
+}
+
+export interface ExpertContentView {
+  slug: string;
+  name: string;
+  pack: string;
+  dir: string;
+  // agent.yaml 全文
+  content: string;
+  // 角色提示词全文
+  prompt: string;
+  editable: boolean;
+  // 不可编辑原因（空=可编辑）
+  editable_reason: string;
+}
+
+export interface SetExpertContentReq {
+  slug: string;
+  // agent.yaml 全文
+  content: string;
+  // 角色提示词全文
+  prompt: string;
+}
+
+export interface SetExpertContentView {
+  slug: string;
+  // 相对 experts 根的落盘路径
+  path: string;
+}
+

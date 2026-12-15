@@ -67,6 +67,8 @@ export function ExpertsView() {
   const [lineageFocus, setLineageFocus] = useState<string | null>(null);
   // 新建专业角色（LoopForge 角色定义对齐：场景预置 → 表单 → 落盘热生效）。
   const [createOpen, setCreateOpen] = useState(false);
+  // 编辑专业角色（角色定义对齐：agent.yaml + 提示词写回原文件并热生效）。
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const selectSession = useSessionStore((s) => s.selectSession);
   const navigate = useAssetNav((s) => s.navigate);
 
@@ -211,7 +213,7 @@ export function ExpertsView() {
       children: (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 8 }}>
           {members.map((e) => (
-            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
+            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onEdit={(x) => setEditingSlug(x.slug)} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
           ))}
         </div>
       ),
@@ -233,7 +235,7 @@ export function ExpertsView() {
       children: (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 8 }}>
           {ungrouped.map((e) => (
-            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
+            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onEdit={(x) => setEditingSlug(x.slug)} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
           ))}
         </div>
       ),
@@ -374,7 +376,14 @@ export function ExpertsView() {
         }}
       />
       <LineageDrawer focus={lineageFocus} onClose={() => setLineageFocus(null)} />
-      <CreateRoleModal open={createOpen} onCancel={() => setCreateOpen(false)} />
+      <CreateRoleModal
+        open={createOpen || !!editingSlug}
+        editingSlug={editingSlug}
+        onCancel={() => {
+          setCreateOpen(false);
+          setEditingSlug(null);
+        }}
+      />
     </div>
   );
 }

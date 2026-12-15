@@ -1,11 +1,14 @@
 // 专业角色预置库契约：场景覆盖、标识/关键词唯一、agent.yaml 生成字段与解析器行为。
 import { describe, expect, it } from 'vitest';
+import { load } from 'js-yaml';
 import {
   ROLE_PRESETS,
   ROLE_SCENARIOS,
+  applyRoleFormToYAML,
   buildRoleAgentYAML,
   buildRoleCreateReq,
   parseRoleKeywords,
+  parseRoleYAMLForm,
   pickRouteGroup,
 } from './rolePresets';
 
@@ -91,5 +94,98 @@ describe('角色预置库', () => {
     expect(pickRouteGroup('kubernetes', ['system', 'kubernetes'])).toBe('kubernetes');
     expect(pickRouteGroup('monitoring', ['system', 'consulting'])).toBe('consulting');
     expect(pickRouteGroup('monitoring', ['system', 'storage'])).toBe('system');
+  });
+
+  it('parseRoleYAMLForm 解析编辑字段（skills 对象形态归一）', () => {
+    const form = parseRoleYAMLForm(`name: 示例
+route_group: consulting
+route_desc: 职责
+route_keywords: [a, "b c"]
+symptoms:
+  - s1
+skills:
+  - name: skill-a
+    version: ">=1.0.0"
+  - skill-b
+temperature: 0.4
+max_iterations: 30
+target_scope: none
+`);
+    expect(form).toEqual({
+      name: '示例',
+      routeGroup: 'consulting',
+      routeDesc: '职责',
+      keywords: ['a', 'b c'],
+      symptoms: ['s1'],
+      skills: ['skill-a', 'skill-b'],
+      targetScopeNone: true,
+      temperature: 0.4,
+      maxIterations: 30,
+    });
+    expect(parseRoleYAMLForm('[]')).toBeNull();
+    expect(parseRoleYAMLForm('not: [valid')).toBeNull();
+  });
+
+  it('applyRoleFormToYAML 原位更新并保留未编辑字段', () => {
+    const src = `slug: specialists/x
+name: 旧名
+layer: expert
+kind: llm
+temperature: 0.35
+max_iterations: 24
+prompt_file: prompt.md
+tools:
+  - server: platform
+    allow: [dispatch_agent]
+pluggable: true
+route_priority: P6
+route_group: system
+route_keywords: [旧词]
+route_desc: 旧职责
+`;
+    const out = applyRoleFormToYAML(src, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1', 'k2'],
+      symptoms: [],
+      skills: ['skill-a'],
+      targetScopeNone: true,
+      temperature: 0.5,
+      maxIterations: 30,
+    });
+    const doc = load(out) as Record<string, unknown>;
+    expect(doc.slug).toBe('specialists/x');
+    expect(doc.name).toBe('新名');
+    expect(doc.route_group).toBe('consulting');
+    expect(doc.route_desc).toBe('新职责');
+    expect(doc.route_keywords).toEqual(['k1', 'k2']);
+    expect(doc.symptoms).toBeUndefined();
+    expect(doc.skills).toEqual(['skill-a']);
+    expect(doc.target_scope).toBe('none');
+    expect(doc.temperature).toBe(0.5);
+    expect(doc.max_iterations).toBe(30);
+    expect(doc.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
+
+    const cleared = applyRoleFormToYAML(out, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      symptoms: [],
+      skills: [],
+      targetScopeNone: false,
+    });
+    const doc2 = load(cleared) as Record<string, unknown>;
+    expect(doc2.skills).toBeUndefined();
+    expect(doc2.target_scope).toBeUndefined();
+    expect(() =>
+      applyRoleFormToYAML('[]', {
+        name: 'x',
+        routeGroup: 'consulting',
+        routeDesc: 'x',
+        keywords: ['x'],
+      }),
+    ).toThrow('顶层必须是对象');
   });
 });

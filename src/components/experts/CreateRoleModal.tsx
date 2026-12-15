@@ -1,18 +1,23 @@
-// 新建专业角色弹窗（LoopForge 角色定义对齐）：
-// 左/上「场景预置库」挑选起点（运维现场 / 研发交付 / 产品与数据，或空白角色）→
-// 表单可改名称、标识、职责、路由分组、关键词、技能与提示词 → 创建走既有 POST /experts
-// （落 agent.yaml + prompt.md 并热重载）。预置只提供起点，落盘前全部可编辑。
-import { App as AntApp, Button, Checkbox, Input, Modal, Segmented, Select, Tag, Typography } from 'antd';
+// 专业角色弹窗（LoopForge「角色定义」对齐）：
+// - 新建模式：场景预置库（运维现场 / 研发交付 / 产品与数据，或空白角色）→ 表单可改
+//   名称、标识、职责、路由分组、关键词、技能与提示词 → POST /experts 落盘热生效。
+// - 编辑模式（editingSlug）：读取既有 agent.yaml + 提示词 → 表单原位编辑 → 在
+//   原 YAML 上更新可见字段（保留模型参数/工具授权等未展示字段）→ POST /experts/content
+//   写回原文件并热生效（后端失败自动回滚）。
+import { Alert, App as AntApp, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createExpert } from '../../api/assets';
 import { errMsg } from '../../api/client';
+import { getExpertContent, setExpertContent } from '../../api/experts';
 import { listPlugins } from '../../api/plugins';
 import { useExpertsStore } from '../../store/expertsStore';
 import {
   ROLE_PRESETS,
   ROLE_SCENARIOS,
+  applyRoleFormToYAML,
   buildRoleCreateReq,
   parseRoleKeywords,
+  parseRoleYAMLForm,
   pickRouteGroup,
   type RolePreset,
   type RoleScenario,
@@ -28,13 +33,16 @@ export interface CreateRoleModalProps {
   open: boolean;
   onCancel: () => void;
   onCreated?: (slug: string) => void;
+  /** 非空=编辑模式（角色 slug）；空/null=新建模式。 */
+  editingSlug?: string | null;
 }
 
-export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalProps) {
+export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null }: CreateRoleModalProps) {
   const { message } = AntApp.useApp();
   const groups = useExpertsStore((s) => s.groups);
   const allSkills = useExpertsStore((s) => s.allSkills);
   const loadExperts = useExpertsStore((s) => s.loadExperts);
+  const editing = !!editingSlug;
 
   const [scenario, setScenario] = useState<ScenarioFilter>('all');
   const [presetId, setPresetId] = useState<string>('');
@@ -47,9 +55,17 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
   const [skills, setSkills] = useState<string[]>([]);
   const [prompt, setPrompt] = useState('');
   const [targetScopeNone, setTargetScopeNone] = useState(false);
+  const [temperature, setTemperature] = useState(0.2);
+  const [maxIterations, setMaxIterations] = useState(24);
   const [pack, setPack] = useState(PACK_SHARED);
   const [packs, setPacks] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  // 编辑模式状态：原始 agent.yaml（原位更新用）、可编辑性、加载/错误态。
+  const [rawContent, setRawContent] = useState('');
+  const [editable, setEditable] = useState(true);
+  const [editableReason, setEditableReason] = useState('');
+  const [loadingContent, setLoadingContent] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const applyPreset = useCallback((p: RolePreset) => {
     setPresetId(p.id);
@@ -62,6 +78,8 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
     setSkills(p.skills ?? []);
     setPrompt(p.prompt);
     setTargetScopeNone(!!p.targetScopeNone);
+    setTemperature(0.2);
+    setMaxIterations(24);
   }, []);
 
   const applyBlank = useCallback(() => {
@@ -75,22 +93,81 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
     setSkills([]);
     setPrompt('');
     setTargetScopeNone(true);
+    setTemperature(0.2);
+    setMaxIterations(24);
   }, []);
 
-  // 每次打开回到第一张预置（与上一次输入无关），并拉发包清单。
+  // 打开：新建=回到第一张预置；编辑=拉取角色定义并回填表单；同时拉发包清单。
   useEffect(() => {
     if (!open) return;
     setScenario('all');
     setPack(PACK_SHARED);
     setSubmitting(false);
-    if (ROLE_PRESETS.length > 0) applyPreset(ROLE_PRESETS[0]);
-    else applyBlank();
+    setLoadError('');
     listPlugins()
       .then((r) => setPacks((r.plugins ?? []).map((p) => p.name).filter((n) => n && n !== PACK_SHARED)))
       .catch(() => setPacks([]));
-  }, [open, applyPreset, applyBlank]);
 
-  // 名册分组异步到达后，把预置首选分组校正到合法清单内（后端 route_group 校验是整包级）。
+    if (!editingSlug) {
+      setLoadingContent(false);
+      setEditable(true);
+      setEditableReason('');
+      setRawContent('');
+      if (ROLE_PRESETS.length > 0) applyPreset(ROLE_PRESETS[0]);
+      else applyBlank();
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingContent(true);
+    setEditable(true);
+    setEditableReason('');
+    setRawContent('');
+    setPresetId('');
+    getExpertContent(editingSlug)
+      .then((r) => {
+        if (cancelled) return;
+        setPack(r.pack);
+        setDir(r.dir);
+        setRawContent(r.content);
+        setEditable(r.editable);
+        setEditableReason(r.editable_reason);
+        const form = parseRoleYAMLForm(r.content);
+        if (form) {
+          setName(form.name || r.name);
+          setRouteDesc(form.routeDesc);
+          setRouteGroup(pickRouteGroup(form.routeGroup || 'consulting', useExpertsStore.getState().groups));
+          setKeywordsText(form.keywords.join('、'));
+          setSymptomsText(form.symptoms.join('、'));
+          setSkills(form.skills);
+          setTargetScopeNone(form.targetScopeNone);
+          setTemperature(form.temperature ?? 0.2);
+          setMaxIterations(form.maxIterations ?? 24);
+        } else {
+          setName(r.name);
+          setRouteDesc('');
+          setRouteGroup(pickRouteGroup('consulting', useExpertsStore.getState().groups));
+          setKeywordsText('');
+          setSymptomsText('');
+          setSkills([]);
+          setTargetScopeNone(false);
+          setTemperature(0.2);
+          setMaxIterations(24);
+        }
+        setPrompt(r.prompt);
+      })
+      .catch((e) => {
+        if (!cancelled) setLoadError(errMsg(e, '加载角色定义失败'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingContent(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingSlug, applyPreset, applyBlank]);
+
+  // 名册分组异步到达后，把预置/既有分组校正到合法清单内（后端 route_group 校验是整包级）。
   useEffect(() => {
     if (!open || groups.length === 0) return;
     if (!groups.includes(routeGroup)) setRouteGroup(pickRouteGroup(routeGroup, groups));
@@ -110,8 +187,16 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
   const promptMissing = prompt.trim().length === 0;
   const descMissing = routeDesc.trim().length === 0;
   const keywordsMissing = keywords.length === 0 && symptoms.length === 0;
+  const dirOk = editing ? true : !dirMissing && !dirInvalid;
   const canSubmit =
-    !nameMissing && !dirMissing && !dirInvalid && !promptMissing && !descMissing && !keywordsMissing && !submitting;
+    !loadingContent &&
+    editable &&
+    !nameMissing &&
+    dirOk &&
+    !promptMissing &&
+    !descMissing &&
+    !keywordsMissing &&
+    !submitting;
 
   const groupOptions = useMemo(() => {
     const list = groups.length > 0 ? groups : [routeGroup];
@@ -133,6 +218,36 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
 
   const submit = () => {
     if (!canSubmit) return;
+    if (editingSlug) {
+      let nextYAML: string;
+      try {
+        nextYAML = applyRoleFormToYAML(rawContent, {
+          name: name.trim(),
+          routeGroup,
+          routeDesc: routeDesc.trim(),
+          keywords,
+          symptoms,
+          skills,
+          targetScopeNone,
+          temperature,
+          maxIterations,
+        });
+      } catch (e) {
+        message.error(errMsg(e, '角色定义解析失败'));
+        return;
+      }
+      setSubmitting(true);
+      void setExpertContent({ slug: editingSlug, content: nextYAML, prompt: prompt.trim() })
+        .then((r) => {
+          message.success(`角色「${name.trim()}」已保存并热生效（${r.slug}）`);
+          void loadExperts();
+          onCreated?.(r.slug);
+          onCancel();
+        })
+        .catch((e) => message.error(errMsg(e, '保存角色失败')))
+        .finally(() => setSubmitting(false));
+      return;
+    }
     setSubmitting(true);
     const req = buildRoleCreateReq({
       pack,
@@ -144,6 +259,8 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
       symptoms,
       skills,
       targetScopeNone,
+      temperature,
+      maxIterations,
       prompt: prompt.trim(),
     });
     void createExpert(req)
@@ -161,7 +278,7 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
     <div className="role-create-foot">
       <Button onClick={onCancel}>取消</Button>
       <Button type="primary" loading={submitting} disabled={!canSubmit} onClick={submit}>
-        创建并热生效
+        {editing ? '保存并热生效' : '创建并热生效'}
       </Button>
     </div>
   );
@@ -173,180 +290,240 @@ export function CreateRoleModal({ open, onCancel, onCreated }: CreateRoleModalPr
       footer={footer}
       width={980}
       destroyOnHidden
-      title="新建专业角色"
+      title={editing ? '编辑专业角色' : '新建专业角色'}
       className="role-create-modal"
     >
-      <div className="role-create-body">
-        <section className="role-preset-section" aria-label="场景预置">
-          <div className="role-preset-head">
-            <div>
-              <Typography.Text strong>从场景预置开始</Typography.Text>
-              <Typography.Text type="secondary" className="role-preset-sub">
-                运维、研发、产品数据都有现成起点；选好后仍可改名称、路由与提示词。
-              </Typography.Text>
-            </div>
-            <Segmented
-              size="small"
-              value={scenario}
-              onChange={(v) => setScenario(v as ScenarioFilter)}
-              options={[
-                { value: 'all', label: '全部' },
-                ...ROLE_SCENARIOS.map((s) => ({ value: s.id, label: s.label })),
-              ]}
+      {loadError && (
+        <Alert type="error" showIcon title="角色定义加载失败" description={loadError} style={{ marginBottom: 12 }} />
+      )}
+      {loadingContent ? (
+        <div className="role-loading">
+          <Spin description="加载角色定义…" />
+        </div>
+      ) : (
+        <div className="role-create-body">
+          {editing && (
+            <Alert
+              type={editable ? 'info' : 'warning'}
+              showIcon
+              title={editable ? `正在编辑角色 ${editingSlug}` : '该角色不可在此编辑'}
+              description={
+                editable
+                  ? '保存将重写 agent.yaml 与原文提示词文件并热生效；未在表单展示的字段（模型参数、工具授权等）保持原样，YAML 注释不保留。'
+                  : editableReason || '该角色为平台治理定义或基座锁定角色。'
+              }
             />
-          </div>
-          <div className="role-preset-grid" role="radiogroup" aria-label="角色预置">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={presetId === ''}
-              className={`role-preset-card role-preset-card--blank${presetId === '' ? ' active' : ''}`}
-              onClick={applyBlank}
-            >
-              <span className="role-preset-name">空白角色</span>
-              <span className="role-preset-title">从零填写名称、路由与提示词</span>
-            </button>
-            {filtered.map((p) => {
-              const meta = ROLE_SCENARIOS.find((s) => s.id === p.scenario);
-              const active = presetId === p.id;
-              return (
+          )}
+          {!editing && (
+            <section className="role-preset-section" aria-label="场景预置">
+              <div className="role-preset-head">
+                <div>
+                  <Typography.Text strong>从场景预置开始</Typography.Text>
+                  <Typography.Text type="secondary" className="role-preset-sub">
+                    运维、研发、产品数据都有现成起点；选好后仍可改名称、路由与提示词。
+                  </Typography.Text>
+                </div>
+                <Segmented
+                  size="small"
+                  value={scenario}
+                  onChange={(v) => setScenario(v as ScenarioFilter)}
+                  options={[
+                    { value: 'all', label: '全部' },
+                    ...ROLE_SCENARIOS.map((s) => ({ value: s.id, label: s.label })),
+                  ]}
+                />
+              </div>
+              <div className="role-preset-grid" role="radiogroup" aria-label="角色预置">
                 <button
-                  key={p.id}
                   type="button"
                   role="radio"
-                  aria-checked={active}
-                  className={`role-preset-card${active ? ' active' : ''}`}
-                  onClick={() => applyPreset(p)}
+                  aria-checked={presetId === ''}
+                  className={`role-preset-card role-preset-card--blank${presetId === '' ? ' active' : ''}`}
+                  onClick={applyBlank}
                 >
-                  <span className="role-preset-top">
-                    <span className="role-preset-name">{p.name}</span>
-                    {meta ? <Tag className="role-preset-tag">{meta.label}</Tag> : null}
-                  </span>
-                  <span className="role-preset-title">{p.title}</span>
+                  <span className="role-preset-name">空白角色</span>
+                  <span className="role-preset-title">从零填写名称、路由与提示词</span>
                 </button>
-              );
-            })}
-          </div>
-        </section>
+                {filtered.map((p) => {
+                  const meta = ROLE_SCENARIOS.find((s) => s.id === p.scenario);
+                  const active = presetId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`role-preset-card${active ? ' active' : ''}`}
+                      onClick={() => applyPreset(p)}
+                    >
+                      <span className="role-preset-top">
+                        <span className="role-preset-name">{p.name}</span>
+                        {meta ? <Tag className="role-preset-tag">{meta.label}</Tag> : null}
+                      </span>
+                      <span className="role-preset-title">{p.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-        <section className="role-form-section" aria-label="角色定义">
-          <div className="role-form-grid">
-            <label className="role-field">
-              <span>角色名称 <em>*</em></span>
-              <Input
-                value={name}
-                maxLength={60}
-                placeholder="例如：SRE 运维工程师"
-                onChange={(e) => setName(e.target.value)}
-                status={nameMissing ? 'error' : undefined}
-              />
-            </label>
-            <label className="role-field">
-              <span>标识目录 <em>*</em></span>
-              <Input
-                value={dir}
-                maxLength={64}
-                placeholder="sre-engineer"
-                prefix={<span className="role-slug-prefix">specialists/</span>}
-                status={dirInvalid || dirMissing ? 'error' : undefined}
-                onChange={(e) => setDir(e.target.value)}
-              />
-              <small className={dirInvalid ? 'role-field-error' : 'role-field-hint'}>
-                {dirInvalid ? '须匹配 ^[a-z][a-z0-9-]{0,63}$' : '落盘目录名，默认与预置标识一致；创建后不可修改'}
-              </small>
-            </label>
-            <label className="role-field role-field--wide">
-              <span>职责（路由描述）<em>*</em></span>
-              <Input
-                value={routeDesc}
-                maxLength={160}
-                showCount
-                placeholder="一句话说明这个角色负责什么"
-                status={descMissing ? 'error' : undefined}
-                onChange={(e) => setRouteDesc(e.target.value)}
-              />
-            </label>
-            <label className="role-field">
-              <span>路由分组 <em>*</em></span>
-              <Select
-                value={routeGroup}
-                options={groupOptions}
-                onChange={(v) => setRouteGroup(String(v))}
-                showSearch
-                optionFilterProp="label"
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label className="role-field">
-              <span>归属领域包</span>
-              <Select
-                value={pack}
-                options={packOptions}
-                onChange={(v) => setPack(String(v))}
-                showSearch
-                optionFilterProp="label"
-                style={{ width: '100%' }}
-              />
-              <small className="role-field-hint">平台级专业角色推荐 _shared；也可归入既有领域包</small>
-            </label>
-            <label className="role-field role-field--wide">
-              <span>触发关键词 <em>*</em></span>
-              <Input
-                value={keywordsText}
-                placeholder="逗号或顿号分隔，例如：SRE 值班、故障根因排查"
-                status={keywordsMissing ? 'error' : undefined}
-                onChange={(e) => setKeywordsText(e.target.value)}
-              />
-              <small className={keywordsMissing ? 'role-field-error' : 'role-field-hint'}>
-                {keywordsMissing
-                  ? '至少填一个触发关键词或症状词（否则路由无法命中）'
-                  : `已解析 ${keywords.length} 个关键词；避免与既有专家同优先级重复`}
-              </small>
-            </label>
-            <label className="role-field role-field--wide">
-              <span>症状词（可选）</span>
-              <Input
-                value={symptomsText}
-                placeholder="逗号或顿号分隔，用于用户口语化描述命中"
-                onChange={(e) => setSymptomsText(e.target.value)}
-              />
-            </label>
-            <label className="role-field role-field--wide">
-              <span>关联技能（可选）</span>
-              <Select
-                mode="multiple"
-                value={skills}
-                options={skillOptions}
-                onChange={(v) => setSkills(v.map(String))}
-                showSearch
-                optionFilterProp="label"
-                maxTagCount="responsive"
-                placeholder="从既有技能库挂载，后续也可在专家页「技能挂摘」调整"
-                style={{ width: '100%' }}
-              />
-            </label>
-            <div className="role-field role-field--wide">
-              <Checkbox
-                checked={targetScopeNone}
-                onChange={(e) => setTargetScopeNone(e.target.checked)}
-              >
-                不需要主机 / 集群目标（免目标确认反问，适合产品、数据、研发等非主机角色）
-              </Checkbox>
+          <section className="role-form-section" aria-label="角色定义">
+            <div className="role-form-grid">
+              <label className="role-field">
+                <span>角色名称 <em>*</em></span>
+                <Input
+                  value={name}
+                  maxLength={60}
+                  placeholder="例如：SRE 运维工程师"
+                  onChange={(e) => setName(e.target.value)}
+                  status={nameMissing ? 'error' : undefined}
+                />
+              </label>
+              {editing ? (
+                <label className="role-field">
+                  <span>角色标识</span>
+                  <Input value={editingSlug ?? ''} disabled />
+                  <small className="role-field-hint">
+                    标识创建后不可修改；落盘目录：{pack}/{dir || '—'}
+                  </small>
+                </label>
+              ) : (
+                <label className="role-field">
+                  <span>标识目录 <em>*</em></span>
+                  <Input
+                    value={dir}
+                    maxLength={64}
+                    placeholder="sre-engineer"
+                    prefix={<span className="role-slug-prefix">specialists/</span>}
+                    status={dirInvalid || dirMissing ? 'error' : undefined}
+                    onChange={(e) => setDir(e.target.value)}
+                  />
+                  <small className={dirInvalid ? 'role-field-error' : 'role-field-hint'}>
+                    {dirInvalid ? '须匹配 ^[a-z][a-z0-9-]{0,63}$' : '落盘目录名，默认与预置标识一致；创建后不可修改'}
+                  </small>
+                </label>
+              )}
+              <label className="role-field role-field--wide">
+                <span>职责（路由描述）<em>*</em></span>
+                <Input
+                  value={routeDesc}
+                  maxLength={160}
+                  showCount
+                  placeholder="一句话说明这个角色负责什么"
+                  status={descMissing ? 'error' : undefined}
+                  onChange={(e) => setRouteDesc(e.target.value)}
+                />
+              </label>
+              <label className="role-field">
+                <span>路由分组 <em>*</em></span>
+                <Select
+                  value={routeGroup}
+                  options={groupOptions}
+                  onChange={(v) => setRouteGroup(String(v))}
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ width: '100%' }}
+                />
+              </label>
+              <label className="role-field">
+                <span>归属领域包</span>
+                <Select
+                  value={pack}
+                  options={packOptions}
+                  disabled={editing}
+                  onChange={(v) => setPack(String(v))}
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ width: '100%' }}
+                />
+                <small className="role-field-hint">
+                  {editing ? '归属包创建后不可修改' : '平台级专业角色推荐 _shared；也可归入既有领域包'}
+                </small>
+              </label>
+              <label className="role-field">
+                <span>温度（temperature）</span>
+                <InputNumber
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={temperature}
+                  onChange={(v) => setTemperature(typeof v === 'number' ? v : 0.2)}
+                  style={{ width: '100%' }}
+                />
+                <small className="role-field-hint">越低越稳定（运维 / 分析 / 评审建议 0.1–0.3）</small>
+              </label>
+              <label className="role-field">
+                <span>最大迭代次数（max_iterations）</span>
+                <InputNumber
+                  min={1}
+                  max={200}
+                  step={1}
+                  value={maxIterations}
+                  onChange={(v) => setMaxIterations(typeof v === 'number' ? Math.round(v) : 24)}
+                  style={{ width: '100%' }}
+                />
+                <small className="role-field-hint">计模型调用次数（含终稿轮）；挂工具时至少 2</small>
+              </label>
+              <label className="role-field role-field--wide">
+                <span>触发关键词 <em>*</em></span>
+                <Input
+                  value={keywordsText}
+                  placeholder="逗号或顿号分隔，例如：SRE 值班、故障根因排查"
+                  status={keywordsMissing ? 'error' : undefined}
+                  onChange={(e) => setKeywordsText(e.target.value)}
+                />
+                <small className={keywordsMissing ? 'role-field-error' : 'role-field-hint'}>
+                  {keywordsMissing
+                    ? '至少填一个触发关键词或症状词（否则路由无法命中）'
+                    : `已解析 ${keywords.length} 个关键词；避免与既有专家同优先级重复`}
+                </small>
+              </label>
+              <label className="role-field role-field--wide">
+                <span>症状词（可选）</span>
+                <Input
+                  value={symptomsText}
+                  placeholder="逗号或顿号分隔，用于用户口语化描述命中"
+                  onChange={(e) => setSymptomsText(e.target.value)}
+                />
+              </label>
+              <label className="role-field role-field--wide">
+                <span>关联技能（可选）</span>
+                <Select
+                  mode="multiple"
+                  value={skills}
+                  options={skillOptions}
+                  onChange={(v) => setSkills(v.map(String))}
+                  showSearch
+                  optionFilterProp="label"
+                  maxTagCount="responsive"
+                  placeholder="从既有技能库挂载，后续也可在专家页「技能挂摘」调整"
+                  style={{ width: '100%' }}
+                />
+              </label>
+              <div className="role-field role-field--wide">
+                <Checkbox
+                  checked={targetScopeNone}
+                  onChange={(e) => setTargetScopeNone(e.target.checked)}
+                >
+                  不需要主机 / 集群目标（免目标确认反问，适合产品、数据、研发等非主机角色）
+                </Checkbox>
+              </div>
+              <label className="role-field role-field--wide">
+                <span>角色提示词 <em>*</em></span>
+                <Input.TextArea
+                  value={prompt}
+                  rows={9}
+                  placeholder="写明角色定位、工作方式与输出要求"
+                  status={promptMissing ? 'error' : undefined}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  className="role-prompt-input"
+                />
+              </label>
             </div>
-            <label className="role-field role-field--wide">
-              <span>角色提示词 <em>*</em></span>
-              <Input.TextArea
-                value={prompt}
-                rows={9}
-                placeholder="写明角色定位、工作方式与输出要求"
-                status={promptMissing ? 'error' : undefined}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="role-prompt-input"
-              />
-            </label>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
     </Modal>
   );
 }

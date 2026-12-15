@@ -3,14 +3,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
+import { load } from 'js-yaml';
 
-const { createExpertMock, listPluginsMock, loadExpertsMock } = vi.hoisted(() => ({
+const { createExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, loadExpertsMock } = vi.hoisted(() => ({
   createExpertMock: vi.fn(),
+  getExpertContentMock: vi.fn(),
+  setExpertContentMock: vi.fn(),
   listPluginsMock: vi.fn(async () => ({ plugins: [{ name: 'os-basics' }, { name: 'redis-toolkit' }] })),
   loadExpertsMock: vi.fn(async () => undefined),
 }));
 vi.mock('../../api/assets', () => ({ createExpert: createExpertMock }));
 vi.mock('../../api/plugins', () => ({ listPlugins: listPluginsMock }));
+vi.mock('../../api/experts', async (orig) => {
+  const actual = await orig<typeof import('../../api/experts')>();
+  return { ...actual, getExpertContent: getExpertContentMock, setExpertContent: setExpertContentMock };
+});
 
 import { useExpertsStore } from '../../store/expertsStore';
 import { CreateRoleModal } from './CreateRoleModal';
@@ -29,6 +36,8 @@ function mount(onCancel = vi.fn()) {
 describe('CreateRoleModal', () => {
   beforeEach(() => {
     createExpertMock.mockReset();
+    getExpertContentMock.mockReset();
+    setExpertContentMock.mockReset();
     loadExpertsMock.mockClear();
     listPluginsMock.mockClear();
     useExpertsStore.setState({
@@ -80,6 +89,89 @@ describe('CreateRoleModal', () => {
     await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师')).toBeTruthy());
     fireEvent.click(screen.getByText('空白角色').closest('button')!);
     const submit = screen.getByRole('button', { name: '创建并热生效' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+  });
+
+  it('编辑模式：读取角色定义、原位更新字段并保留未编辑字段', async () => {
+    const editYAML = `slug: specialists/sre-engineer
+name: SRE 运维工程师
+layer: expert
+kind: llm
+temperature: 0.35
+max_iterations: 24
+prompt_file: prompt.md
+tools:
+  - server: platform
+    allow: [dispatch_agent]
+pluggable: true
+route_priority: P6
+route_group: system
+route_keywords: ["SRE 值班"]
+symptoms: ["线上抖动"]
+route_desc: "可靠性"
+`;
+    getExpertContentMock.mockResolvedValue({
+      slug: 'specialists/sre-engineer',
+      name: 'SRE 运维工程师',
+      pack: '_shared',
+      dir: 'sre-engineer',
+      content: editYAML,
+      prompt: '原始提示词。',
+      editable: true,
+      editable_reason: '',
+    });
+    setExpertContentMock.mockResolvedValue({ slug: 'specialists/sre-engineer', path: '_shared/sre-engineer/agent.yaml' });
+    const onCancel = vi.fn();
+    render(
+      <AntApp>
+        <CreateRoleModal open editingSlug="specialists/sre-engineer" onCancel={onCancel} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师')).toBeTruthy());
+    expect(screen.getByDisplayValue('原始提示词。')).toBeTruthy();
+    expect(screen.queryByText('从场景预置开始')).toBeNull();
+
+    fireEvent.change(screen.getByDisplayValue('SRE 运维工程师'), { target: { value: 'SRE 专家' } });
+    fireEvent.change(screen.getByDisplayValue('原始提示词。'), { target: { value: '新提示词。' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并热生效' }));
+
+    await waitFor(() => expect(setExpertContentMock).toHaveBeenCalledTimes(1));
+    const req = setExpertContentMock.mock.calls[0][0] as { slug: string; content: string; prompt: string };
+    expect(req.slug).toBe('specialists/sre-engineer');
+    expect(req.prompt).toBe('新提示词。');
+    const doc = load(req.content) as Record<string, unknown>;
+    expect(doc.slug).toBe('specialists/sre-engineer');
+    expect(doc.name).toBe('SRE 专家');
+    expect(doc.route_group).toBe('system');
+    expect(doc.route_desc).toBe('可靠性');
+    expect(doc.route_keywords).toEqual(['SRE 值班']);
+    expect(doc.symptoms).toEqual(['线上抖动']);
+    expect(doc.temperature).toBe(0.35);
+    expect(doc.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
+    expect(doc.target_scope).toBeUndefined();
+    await waitFor(() => expect(loadExpertsMock).toHaveBeenCalled());
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+  });
+
+  it('编辑模式：不可编辑角色显示原因并禁用保存', async () => {
+    getExpertContentMock.mockResolvedValue({
+      slug: 'workflow/x',
+      name: '治理角色',
+      pack: '_shared',
+      dir: 'x',
+      content: '',
+      prompt: '',
+      editable: false,
+      editable_reason: '平台治理定义不支持在此编辑',
+    });
+    render(
+      <AntApp>
+        <CreateRoleModal open editingSlug="workflow/x" onCancel={vi.fn()} />
+      </AntApp>,
+    );
+    expect(await screen.findByText('平台治理定义不支持在此编辑')).toBeTruthy();
+    expect(screen.getByText('该角色不可在此编辑')).toBeTruthy();
+    const submit = screen.getByRole('button', { name: '保存并热生效' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
   });
 });

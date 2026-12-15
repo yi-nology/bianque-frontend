@@ -4,6 +4,7 @@
 // agent.yaml + prompt.md 并热重载），用户可在表单里改名称、标识、路由关键词与提示词
 // 后再落盘。场景刻意覆盖运维/研发/产品数据三类——平台是通用多智能体工作台，运维
 // 是内置场景之一，不是唯一场景。
+import { dump, load } from 'js-yaml';
 import type { CreateExpertReq } from '../types/api';
 
 export type RoleScenario = 'ops' | 'dev' | 'product';
@@ -311,6 +312,104 @@ export function buildRoleAgentYAML(d: RoleAgentInput): string {
   return `${lines.join('\n')}\n`;
 }
 
+function yamlStringList(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const item of v) {
+    if (typeof item === 'string') {
+      const s = item.trim();
+      if (s) out.push(s);
+    } else if (item && typeof item === 'object' && 'name' in item) {
+      const s = String((item as { name: unknown }).name ?? '').trim();
+      if (s) out.push(s);
+    }
+  }
+  return out;
+}
+
+export interface RoleYamlForm {
+  name: string;
+  routeGroup: string;
+  routeDesc: string;
+  keywords: string[];
+  symptoms: string[];
+  skills: string[];
+  targetScopeNone: boolean;
+  temperature: number | null;
+  maxIterations: number | null;
+}
+
+/** 解析既有 agent.yaml 的编辑字段（未知字段由 applyRoleFormToYAML 原样保留）。 */
+export function parseRoleYAMLForm(yamlText: string): RoleYamlForm | null {
+  let doc: unknown;
+  try {
+    doc = load(yamlText);
+  } catch {
+    return null;
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
+  const obj = doc as Record<string, unknown>;
+  return {
+    name: typeof obj.name === 'string' ? obj.name : '',
+    routeGroup: typeof obj.route_group === 'string' ? obj.route_group : '',
+    routeDesc: typeof obj.route_desc === 'string' ? obj.route_desc : '',
+    keywords: yamlStringList(obj.route_keywords),
+    symptoms: yamlStringList(obj.symptoms),
+    skills: yamlStringList(obj.skills),
+    targetScopeNone: obj.target_scope === 'none',
+    temperature: typeof obj.temperature === 'number' ? obj.temperature : null,
+    maxIterations: typeof obj.max_iterations === 'number' ? obj.max_iterations : null,
+  };
+}
+
+export interface RoleEditInput {
+  name: string;
+  routeGroup: string;
+  routeDesc: string;
+  keywords: string[];
+  symptoms?: string[];
+  skills?: string[];
+  targetScopeNone?: boolean;
+  temperature?: number;
+  maxIterations?: number;
+}
+
+/**
+ * 在既有 agent.yaml 上原位更新表单可见字段（保留 temperature / max_iterations /
+ * tools / dispatch_allow / prompt_file 等未编辑字段）。注意：js-yaml 序列化不保留注释。
+ */
+export function applyRoleFormToYAML(originalYAML: string, input: RoleEditInput): string {
+  let loaded: unknown;
+  try {
+    loaded = load(originalYAML);
+  } catch (e) {
+    throw new Error(`agent.yaml 解析失败：${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
+  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
+    throw new Error('agent.yaml 顶层必须是对象');
+  }
+  const doc = { ...(loaded as Record<string, unknown>) };
+  doc.name = input.name.trim();
+  doc.route_group = input.routeGroup;
+  doc.route_desc = input.routeDesc.trim();
+  doc.route_keywords = input.keywords;
+  const symptoms = (input.symptoms ?? []).map((s) => s.trim()).filter(Boolean);
+  if (symptoms.length > 0) doc.symptoms = symptoms;
+  else delete doc.symptoms;
+  const skills = (input.skills ?? []).map((s) => s.trim()).filter(Boolean);
+  if (skills.length > 0) doc.skills = skills;
+  else delete doc.skills;
+  if (input.targetScopeNone) doc.target_scope = 'none';
+  else delete doc.target_scope;
+  if (input.temperature !== undefined && Number.isFinite(input.temperature)) {
+    doc.temperature = input.temperature;
+  }
+  if (input.maxIterations !== undefined && Number.isFinite(input.maxIterations)) {
+    doc.max_iterations = Math.round(input.maxIterations);
+  }
+  return dump(doc, { indent: 2, lineWidth: 120, noRefs: true });
+}
+
 /** 由预置 + 表单态组装 CreateExpertReq（pack 缺省 _shared=平台级）。 */
 export function buildRoleCreateReq(input: {
   pack: string;
@@ -322,6 +421,8 @@ export function buildRoleCreateReq(input: {
   symptoms?: string[];
   skills?: string[];
   targetScopeNone?: boolean;
+  temperature?: number;
+  maxIterations?: number;
   prompt: string;
 }): CreateExpertReq {
   return {
@@ -336,6 +437,8 @@ export function buildRoleCreateReq(input: {
       symptoms: input.symptoms,
       skills: input.skills,
       targetScopeNone: input.targetScopeNone,
+      temperature: input.temperature,
+      maxIterations: input.maxIterations,
     }),
     prompt: input.prompt.trim(),
   };

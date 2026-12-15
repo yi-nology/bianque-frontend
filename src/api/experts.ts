@@ -2,11 +2,15 @@
 // slug 是两段式（specialists/io-analysis），放 body——路径参数会与路由段数冲突。
 // 类型单源：IDL 生成件（types/api，idl/expert.thrift）——本模块只 re-export + 请求体锚 IDL Req。
 import type {
+  ExpertContentView,
   ExpertSkillsView,
   ExpertSoulView,
+  GetExpertContentReq,
   GetExpertSoulReq,
   ListExpertsView,
   ReloadExpertsView,
+  SetExpertContentReq,
+  SetExpertContentView,
   SetExpertEnabledReq,
   SetExpertSkillsReq,
   ExpertToggleView,
@@ -14,12 +18,15 @@ import type {
 import { BASE, get, post } from './client';
 
 export type {
+  ExpertContentView,
   ExpertSkillsView,
   ExpertSoulView,
   ExpertToggleView,
   ExpertView,
   ListExpertsView,
   ReloadExpertsView,
+  SetExpertContentReq,
+  SetExpertContentView,
   SetExpertEnabledReq,
   SetExpertSkillsReq,
 } from '../types/api';
@@ -53,4 +60,16 @@ export function setExpertSkills(
 ): Promise<ExpertSkillsView> {
   const body: SetExpertSkillsReq = { slug, skills, reset };
   return post(`${BASE}/experts/skills`, body);
+}
+
+// 角色定义读取（LoopForge 角色定义对齐）：agent.yaml + 提示词全文；slug 走 query。
+export function getExpertContent(slug: string): Promise<ExpertContentView> {
+  const req: GetExpertContentReq = { slug };
+  const qs = new URLSearchParams({ slug: req.slug });
+  return get(`${BASE}/experts/content?${qs.toString()}`);
+}
+
+// 角色定义保存：写回 agent.yaml + 原提示词文件并 reload 热生效（失败自动回滚）。
+export function setExpertContent(req: SetExpertContentReq): Promise<SetExpertContentView> {
+  return post(`${BASE}/experts/content`, req);
 }

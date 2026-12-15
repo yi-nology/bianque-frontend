@@ -1,7 +1,7 @@
 // ExpertCard 组件测试（jsdom，批次三百二十五）：工具级授权正查——grants 芯片带
 // 白名单计数、hover Popover 展开 allow 明细 / unlimited 显式语义。
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ExpertCard } from './ExpertCard';
 import type { ExpertView } from '../../types/api';
@@ -70,5 +70,15 @@ describe('ExpertCard 工具级授权正查（批次三百二十五）', () => {
     const chip = screen.getByRole('button', { name: /sysprobe/ });
     fireEvent.mouseEnter(chip);
     await waitFor(() => expect(screen.getByText(/明细未随名册下发/)).toBeTruthy());
+  });
+
+  it('角色编辑入口：LLM 未锁定可点；锁定角色禁用', () => {
+    const onEdit = vi.fn();
+    render(<ExpertCard expert={base} onToggle={() => {}} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    expect(onEdit).toHaveBeenCalledWith(base);
+    cleanup();
+    render(<ExpertCard expert={{ ...base, locked: true }} onToggle={() => {}} onEdit={onEdit} />);
+    expect((screen.getByRole('button', { name: '编辑' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
