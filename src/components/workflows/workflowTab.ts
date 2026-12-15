@@ -29,16 +29,18 @@ export function readWorkflowEditId(): string | null {
 }
 
 // 写 edit 进地址（同值不动防 hashchange 抖动）；editId=null 清除编辑态（回列表）。
+// 定时任务已独立成页：默认 tab=schedules 写 #/schedules?edit=…（旧工作流深链由
+// WorkflowsView 负责重定向，调用方统一走这里即可）。
 export function switchWorkflowEdit(editId: string | null, tab: WorkflowTab = 'schedules'): void {
-  const base = tab === 'flows' ? '#/workflows' : `#/workflows?tab=${tab}`;
+  const base = tab === 'schedules' ? '#/schedules' : tab === 'flows' ? '#/workflows' : '#/workflows?tab=runs';
   const target = editId ? `${base}${base.includes('?') ? '&' : '?'}edit=${encodeURIComponent(editId)}` : base;
   if (window.location.hash !== target) window.location.hash = target;
 }
 
 // 写 tab 进地址（同值不动防 hashchange 抖动）；hashchange 由页组件监听回读，
-// 前进/后退/命令面板深链同一事实源。
+// 前进/后退/命令面板深链同一事实源。schedules 已升独立页，这里直接写 #/schedules。
 export function switchWorkflowTab(tab: WorkflowTab): void {
-  const target = tab === 'flows' ? '#/workflows' : `#/workflows?tab=${tab}`;
+  const target = tab === 'flows' ? '#/workflows' : tab === 'schedules' ? '#/schedules' : `#/workflows?tab=${tab}`;
   if (window.location.hash !== target) window.location.hash = target;
 }
 

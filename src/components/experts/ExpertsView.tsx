@@ -3,7 +3,7 @@
 // 完整版规划 Phase E：重载影响面 Drawer（impact 分组+可跳转）、挂摘弹窗按 provides 分组、
 // 血缘跳转 focus 高亮。
 import { Alert, App as AntApp, Button, Checkbox, Collapse, Empty, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useExpertsStore } from '../../store/expertsStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
@@ -20,8 +20,22 @@ import { LineageDrawer } from '../lineage/LineageDrawer';
 import { useAssetFocus } from '../../hooks/useAssetFocus';
 import { GROUP_NAMES } from './registry';
 import { confirmOnDisable } from '../shared/confirmOnDisable';
+import { CreateRoleModal } from './CreateRoleModal';
 
-const GROUP_ORDER = ['security', 'system', 'storage', 'network', 'middleware', 'tooling', 'knowledge', 'status_query'];
+const GROUP_ORDER = [
+  'security',
+  'system',
+  'storage',
+  'network',
+  'middleware',
+  'kubernetes',
+  'infra',
+  'monitoring',
+  'tooling',
+  'knowledge',
+  'status_query',
+  'consulting',
+];
 
 function groupLabel(g: string): string {
   return GROUP_NAMES[g] ?? g;
@@ -51,6 +65,8 @@ export function ExpertsView() {
   const [chatExpert, setChatExpert] = useState<string | null>(null);
   // 血缘抽屉（批次三百二十三）：焦点 slug 非空 = 打开装配血缘子图。
   const [lineageFocus, setLineageFocus] = useState<string | null>(null);
+  // 新建专业角色（LoopForge 角色定义对齐：场景预置 → 表单 → 落盘热生效）。
+  const [createOpen, setCreateOpen] = useState(false);
   const selectSession = useSessionStore((s) => s.selectSession);
   const navigate = useAssetNav((s) => s.navigate);
 
@@ -229,11 +245,16 @@ export function ExpertsView() {
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            专家定义外置于 experts/ 领域包（文件管定义、页面管启停）；新增专家无需改动前端。
+            专业角色（专家）定义外置于 experts/ 领域包（文件管定义、页面管启停与技能）；可从场景预置创建，或从技能页用一句话生成。
           </Typography.Text>
-          <Button icon={<ReloadOutlined />} size="small" loading={loading} onClick={onReload}>
-            重载专家包
-          </Button>
+          <Space size={6}>
+            <Button type="primary" icon={<PlusOutlined />} size="small" onClick={() => setCreateOpen(true)}>
+              新建专业角色
+            </Button>
+            <Button icon={<ReloadOutlined />} size="small" loading={loading} onClick={onReload}>
+              重载专家包
+            </Button>
+          </Space>
         </Space>
         {reloadWarnings.map((w, i) => (
           <Alert key={i} type="warning" showIcon title={w} />
@@ -353,6 +374,7 @@ export function ExpertsView() {
         }}
       />
       <LineageDrawer focus={lineageFocus} onClose={() => setLineageFocus(null)} />
+      <CreateRoleModal open={createOpen} onCancel={() => setCreateOpen(false)} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// 扁鹊 · 智能运维 — Web 控制台入口
+// 扁鹊 智能 — Web 控制台入口
 // 主题（批三百一十八 octop 全面模仿）：明暗×调色板双维由 themeStore 驱动
 //（localStorage 持久化，明暗缺省跟随系统且监听变化）；data-theme/data-palette 需在
 // 首帧前落到 <html> 上（CSS 变量层 octop-tokens.css 按属性选择器生效），避免首屏闪烁

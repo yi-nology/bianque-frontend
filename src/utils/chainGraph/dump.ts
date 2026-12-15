@@ -57,6 +57,7 @@ function dumpGraphNode(n: GraphNodeVM): Record<string, unknown> {
   if (n.retry !== undefined) out.retry = { max_attempts: n.retry.max_attempts, backoff_ms: n.retry.backoff_ms };
   if (n.timeout_sec !== undefined) out.timeout_sec = n.timeout_sec;
   if (n.join !== undefined) out.join = n.join;
+  if (n.position !== undefined) out.position = { x: n.position.x, y: n.position.y };
   return out;
 }
 

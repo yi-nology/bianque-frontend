@@ -37,7 +37,7 @@ import {
   ReloadOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as chainsApi from '../../api/chains';
 import * as autoApi from '../../api/automations';
 import { useHostOptions } from '../../hooks/useHostOptions';
@@ -64,6 +64,7 @@ import { costLabel, formatTokens } from '../../utils/usage';
 import { useListResource } from '../../hooks/useListResource';
 import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import { ChainDagEditor } from './ChainDagEditor';
+import { ChainCreateWizard } from './ChainCreateWizard';
 import { ChainTopologyDrawer } from './ChainTopologyDrawer';
 import { RunDetailDrawer, type RunLike } from '../workflows/RunDetailDrawer';
 import { ChainTriggersDrawer } from './ChainTriggersDrawer';
@@ -119,6 +120,9 @@ function AlertRoutesOverview({ routes }: { routes: ChainAlertRouteView[] }) {
 export function ChainsView() {
   const { message, modal } = AntApp.useApp();
   const [formOpen, setFormOpen] = useState(false);
+  const [fullPage, setFullPage] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [autoFocusNl, setAutoFocusNl] = useState(false);
   const [editing, setEditing] = useState<ChainTemplateView | null>(null);
   const [runFor, setRunFor] = useState<ChainTemplateView | null>(null);
   // 版本抽屉（M4-B）：修订清单 + 发布/回滚/漂移。
@@ -141,10 +145,17 @@ export function ChainsView() {
   const openSession = useAssetNav((s) => s.openSession);
   const navigate = useAssetNav((s) => s.navigate);
   const isAdmin = useAuthStore((s) => s.role) === 'admin';
-
   const { rows, loading, refetch: fetchList } = useListResource<ChainTemplateView>(
     async () => (await chainsApi.listChains()).chains ?? [],
     '工作流清单加载失败',
+  );
+  // 子链节点候选：当前可见、非 v2、非自身的工作流（子链自环由前后端双查）。
+  const chainOptions = useMemo(
+    () =>
+      rows
+        .filter((r) => r.id !== editing?.id && !isLegacyChainYaml(r.spec_yaml))
+        .map((r) => ({ value: r.slug, label: `${r.name}（${r.slug}）` })),
+    [rows, editing?.id],
   );
   // v2 旧链集合（批622）：列表层显性标识「已退役」，并抑制运行/启停入口——
   // 否则用户点「运行」才在服务端吃错误（数据作废但操作面不该装得还能用）。
@@ -210,19 +221,94 @@ export function ChainsView() {
     if (d) {
       setEditing(null);
       setInitialSpec(d.spec);
+      setAutoFocusNl(false);
       setFormOpen(true);
     }
   }, []);
 
+  // 新建走 LoopForge 式三步向导（信息 → 起点 → 确认），向导产出草稿后进画布；
+  // 直接打开画布的新建入口仍保留在向导内（AI/空白起点）。
   const openCreate = () => {
     setEditing(null);
-    setInitialSpec(null);
+    setWizardOpen(true);
+  };
+  const createFromWizard = (draft: { spec: ChainSpecVM; autoFocusNl: boolean }) => {
+    setEditing(null);
+    setInitialSpec(draft.spec);
+    setAutoFocusNl(draft.autoFocusNl);
+    setWizardOpen(false);
     setFormOpen(true);
   };
 
   const openEdit = (t: ChainTemplateView) => {
     setEditing(t);
+    setInitialSpec(null);
+    setAutoFocusNl(false);
+    setFullPage(false);
     setFormOpen(true);
+  };
+
+  // ── 全页编辑深链（#/workflows/<chain_id>；LoopForge #/flow/<id> 对位）──
+  // 列表数据到齐后解析一次；未知 id 清回列表。UI「编辑」仍走普通抽屉，
+  // 抽屉内「全屏」再写 URL，避免每次编辑都改变地址。
+  const deepLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    const m = /^#\/workflows\/([A-Za-z0-9_-]+)$/.exec(window.location.hash);
+    if (!m) {
+      deepLinkRef.current = null;
+      return;
+    }
+    if (loading || rows.length === 0) return;
+    const token = m[1];
+    const target = rows.find((r) => r.id === token || r.slug === token);
+    if (!target) {
+      if (deepLinkRef.current !== token) {
+        deepLinkRef.current = token;
+        message.warning('工作流不存在或已删除');
+        history.replaceState(null, '', '#/workflows');
+      }
+      return;
+    }
+    if (deepLinkRef.current === token && formOpen) return;
+    deepLinkRef.current = token;
+    setEditing(target);
+    setInitialSpec(null);
+    setAutoFocusNl(false);
+    setFullPage(true);
+    setFormOpen(true);
+  }, [rows, loading, formOpen, message]);
+
+  // 浏览器后退/手改 URL 离开深链时关闭全页编辑器（replaceState 不触发，无回环）。
+  useEffect(() => {
+    const onHash = (): void => {
+      if (formOpen && deepLinkRef.current && !/^#\/workflows\//.test(window.location.hash)) {
+        deepLinkRef.current = null;
+        setFormOpen(false);
+        setFullPage(false);
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [formOpen]);
+
+  const closeEditor = () => {
+    setFormOpen(false);
+    setInitialSpec(null);
+    setAutoFocusNl(false);
+    setFullPage(false);
+    if (/^#\/workflows\//.test(window.location.hash)) {
+      deepLinkRef.current = null;
+      history.replaceState(null, '', '#/workflows');
+    }
+  };
+  const toggleFullPage = () => {
+    if (!editing) return;
+    setFullPage((f) => {
+      const next = !f;
+      history.replaceState(null, '', next ? `#/workflows/${editing.id}` : '#/workflows');
+      deepLinkRef.current = next ? editing.id : null;
+      return next;
+    });
   };
 
   // 运行记录（entry=chain 会话，slug=pinned_expert 查询键）。
@@ -540,15 +626,22 @@ export function ChainsView() {
         </Spin>
       </Space>
 
+      <ChainCreateWizard
+        open={wizardOpen}
+        onCancel={() => setWizardOpen(false)}
+        onCreate={createFromWizard}
+      />
+
       <ChainDagEditor
         open={formOpen}
         creating={!editing}
         chain={editing}
         initialSpec={initialSpec}
-        onClose={() => {
-          setFormOpen(false);
-          setInitialSpec(null);
-        }}
+        autoFocusNl={autoFocusNl}
+        fullPage={fullPage}
+        onToggleFullPage={editing ? toggleFullPage : undefined}
+        chainOptions={chainOptions}
+        onClose={closeEditor}
         onSaved={fetchList}
       />
 

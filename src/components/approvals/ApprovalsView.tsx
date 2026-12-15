@@ -83,8 +83,9 @@ export function ApprovalsView() {
   const [loadError, setLoadError] = useState('');
   // 多卡视图（M2d 视觉/多卡片）：表格/卡片双形态。卡片=待办扫描面（风险色条+方案摘要+
   // 会话/单号/时间一眼收），展开内嵌 ApprovalCard 处置；表格保留列对比与分页形态。
+  // LF 对齐：审批是逐单决策场景，默认卡片（每卡一个主操作）；批量/历史对比一键切表格。
   // 两视图共用同一 visibleRows/决策回调，状态收敛零分叉。
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('cards');
   const [cardPage, setCardPage] = useState(1);
   const [openCard, setOpenCard] = useState<string | null>(null);
   // 批量决策（LoopForge 审批面板对齐）：逐单调用同一 decide 端点（权限/L4/方案单

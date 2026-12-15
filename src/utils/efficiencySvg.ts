@@ -39,6 +39,6 @@ export function efficiencySVG(rep: EfficiencyReportView): string {
 <line x1="${pad}" y1="${chartTop + chartH + 2}" x2="${W - pad}" y2="${chartTop + chartH + 2}" stroke="#e8e8e8"/>
 ${bars}
 <text x="${pad}" y="${H - 44}" font-size="11" fill="#666">档位分布（三套正交）：对话 ${esc(modeSummary(rep.conv_modes) || '—')} · 放行 ${esc(modeSummary(rep.policy_modes) || '—')} · 推理 ${esc(modeSummary(rep.thinking_modes) || '—')}</text>
-<text x="${pad}" y="${H - 22}" font-size="11" fill="#8c8c8c">扁鹊 · 效能报表（自包含 SVG，无外链依赖）</text>
+<text x="${pad}" y="${H - 22}" font-size="11" fill="#8c8c8c">扁鹊 智能 · 效能报表（自包含 SVG，无外链依赖）</text>
 </svg>`;
 }

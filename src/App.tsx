@@ -8,6 +8,7 @@ import { handleUnauthorized } from './api/unauthorized';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { SideNav } from './components/layout/SideNav';
 import { HistoryColumn } from './components/layout/HistoryColumn';
+import { SettingsSidebar } from './components/layout/SettingsSidebar';
 import { SessionView } from './components/session/SessionView';
 import { TopBar } from './components/layout/TopBar';
 import { lsGetString, lsSetString } from './utils/localStorage';
@@ -165,6 +166,17 @@ export default function App() {
 
   const Pane = PANES[view as Exclude<AssetView, 'sessions'>];
 
+  // 管理面（设置 / 定时任务）：LF 双列壳——304px 设置导航卡取代会话历史列。
+  // body 类供 CSS 在桌面端隐藏 SettingsView 的内嵌菜单（窄屏仍用它）。
+  const isManagement = view === 'settings' || view === 'schedules';
+  // LF 全宽页（需求/审批/统计）不挂会话历史列：表格/看板需要整幅宽度；
+  // 会话/工作流/知识等仍保留第二列。定时任务走管理面（设置侧栏）。
+  const isFullWidth = view === 'requirements' || view === 'approvals' || view === 'overview';
+  useEffect(() => {
+    document.body.classList.toggle('bq-management-mode', isManagement);
+    return () => document.body.classList.remove('bq-management-mode');
+  }, [isManagement]);
+
   if (shareToken) {
     return <ShareView token={shareToken} />;
   }
@@ -178,10 +190,16 @@ export default function App() {
         onCreate={() => openWelcome()}
         railOpen={railOpen}
         onToggleRail={toggleRail}
+        allowHistoryToggle={!isManagement && !isFullWidth}
       />
       {/* 会话历史第二列（LoopForge 两级壳 P0）：56px 图标 rail + 本列 + 主区三段式；
-          railOpen/断点/localStorage 逻辑原样保留，只换消费方（列头⇄收起、rail 会话项⇄ 展开）。 */}
-      <HistoryColumn open={railOpen} onToggle={toggleRail} refresh={refresh} />
+          railOpen/断点/localStorage 逻辑原样保留，只换消费方（列头⇄收起、rail 会话项⇄ 展开）。
+          管理面（设置/定时任务）切到 LF 设置导航卡；全宽页（需求/审批/统计）不挂本列。 */}
+      {isManagement ? (
+        <SettingsSidebar view={view} />
+      ) : !isFullWidth ? (
+        <HistoryColumn open={railOpen} onToggle={toggleRail} refresh={refresh} />
+      ) : null}
       <Layout>
         <Content style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           {/* 横向滚动提示（批次四百七十二）：统一包在**内容区根**⇒ 覆盖所有页面的表格

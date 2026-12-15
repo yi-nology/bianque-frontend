@@ -18,4 +18,7 @@ export const GROUP_NAMES: Record<string, string> = {
   tooling: '工具',
   knowledge: '知识',
   status_query: '状态问答',
+  monitoring: '可观测',
+  kubernetes: 'Kubernetes',
+  consulting: '通用咨询',
 };

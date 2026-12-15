@@ -235,6 +235,8 @@ export interface GraphNodePanelProps {
   edges: GraphEdgeVM[];
   experts: ExpertView[];
   mcps: McpServerView[];
+  /** 可引用子链（name+slug）；缺省=只能手填。 */
+  chainOptions?: { value: string; label: string }[];
   onChange: (patch: Partial<GraphNodeVM>) => void;
   onRename: (newId: string) => void;
   // ⭐ 改/删 case id 走这两个回调（批次四百三十六）：case id 即**出边端口名** ⇒
@@ -610,13 +612,16 @@ function ArtifactKeysField(props: {
   );
 }
 
-function GraphChainPanel({ node, onChange }: GraphPanelProps): JSX.Element {
+function GraphChainPanel({ node, chainOptions, onChange }: GraphPanelProps): JSX.Element {
   return (
     <>
-      <Input
-        placeholder="子链 slug（workflow/...）"
+      <AutoComplete
+        style={{ width: '100%' }}
+        options={chainOptions ?? []}
         value={node.chain ?? ''}
-        onChange={(e) => onChange({ chain: e.target.value })}
+        placeholder="子链 slug（workflow/...）"
+        filterOption={(input, opt) => String(opt?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+        onChange={(v) => onChange({ chain: v })}
       />
       <Typography.Text type="secondary" style={{ fontSize: 11 }}>
         只能引用已启用/已发布的图模型链；保存期由后端递归校验环与嵌套深度（上限 8 层）。
@@ -749,6 +754,11 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
     const anc = new Set(upstreamNodeIds(nodes, edges, node.id));
     return nodes.filter((n) => anc.has(n.id));
   }, [nodes, edges, node.id]);
+  // 上游已声明的产物键（needs 依赖门候选提示；不自动改写，避免把「外部产物」误填成图内键）。
+  const upstreamArtifacts = useMemo(
+    () => Array.from(new Set(upstream.flatMap((n) => n.produces ?? []).filter(Boolean))),
+    [upstream],
+  );
   const t = graphNodeType(node);
   const eff = graphEffectiveOnError(node);
 
@@ -795,7 +805,11 @@ export function GraphNodePropPanel(props: GraphNodePanelProps): JSX.Element {
       />
       <ArtifactKeysField
         label="依赖 needs"
-        hint="启动前必须已存在的产物键（同会话声明 ∪ 会话产物标题）；缺失则不启动，按错误策略处置"
+        hint={
+          upstreamArtifacts.length
+            ? `启动前必须已存在的产物键（同会话声明 ∪ 会话产物标题）；上游已声明：${upstreamArtifacts.join('、')}`
+            : '启动前必须已存在的产物键（同会话声明 ∪ 会话产物标题）；缺失则不启动，按错误策略处置'
+        }
         value={node.needs}
         onChange={(v) => onChange({ needs: v })}
       />

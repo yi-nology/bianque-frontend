@@ -50,7 +50,7 @@ const AT_GROUP_ORDER: { type: AtRefType; label: string }[] = [
   { type: 'chain', label: '故障链' },
   { type: 'knowledge', label: '知识文档' },
   { type: 'skill', label: '技能' },
-  { type: 'automation', label: '自动化任务' },
+  { type: 'automation', label: '定时任务' },
 ];
 
 // 每组候选封顶（沿用现名册 ≤8 纪律）。

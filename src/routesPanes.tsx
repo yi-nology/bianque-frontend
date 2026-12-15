@@ -19,6 +19,7 @@ const CredentialsView = lazy(() => import('./components/credentials/CredentialsV
 const PluginsView = lazy(() => import('./components/plugins/PluginsView').then((m) => ({ default: m.PluginsView })));
 const MyAssetScopeView = lazy(() => import('./components/assetscope/MyAssetScopeView').then((m) => ({ default: m.MyAssetScopeView })));
 const WorkflowsView = lazy(() => import('./components/workflows/WorkflowsView').then((m) => ({ default: m.WorkflowsView })));
+const SchedulesView = lazy(() => import('./components/automation/SchedulesView').then((m) => ({ default: m.SchedulesView })));
 const MemoryView = lazy(() => import('./components/memory/MemoryView').then((m) => ({ default: m.MemoryView })));
 const ExtApiView = lazy(() => import('./components/admin/ExtApiView').then((m) => ({ default: m.ExtApiView })));
 const ImView = lazy(() => import('./components/im/ImView').then((m) => ({ default: m.ImView })));
@@ -69,6 +70,7 @@ export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
   feedback: FeedbackView,
   diagnostics: DiagnosticsView,
   workflows: WorkflowsView,
+  schedules: SchedulesView,
   knowledge: KnowledgeView,
   settings: SettingsView,
 };

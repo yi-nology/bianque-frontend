@@ -9,22 +9,21 @@
 //   - 治理/通知的两处「保存并生效」收成一条粘性保存条：脏态=表单值与加载/上次保存
 //     快照不一致；「放弃修改」还原快照。治理页的「全部回落文件基座」批量操作经
 //     onDirty 显式标脏（setFieldsValue 不触发 onValuesChange）。
-import { App as AntApp, Form, Menu } from 'antd';
+import { App as AntApp, Form, Menu, Select } from 'antd';
 import type { MenuProps } from 'antd';
-import { ApiOutlined, NotificationOutlined, RobotOutlined, SafetyCertificateOutlined, SkinOutlined, UserOutlined } from '@ant-design/icons';
 import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { getGovernanceSettings, updateGovernanceSettings, type UpdateGovernanceSettingsReq } from '../../api/settings';
 import type { GovernanceSettingsView } from '../../types/api';
 import { errMsg } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
-import { routeLabel, ROUTES, SETTINGS_BASE_META, subOf, visibleSettingsTabs } from '../../routes';
+import { useAssetNav } from '../../store/assetNavStore';
 import type { AssetView } from '../../routes';
-import { NAV_ICONS } from '../layout/navIcons';
 import { PANES } from '../../routesPanes';
 import { PaneSuspense } from '../shared/PaneSuspense';
 import { useSettingsTab } from './useSettingsTab';
 import type { SettingsTab } from './useSettingsTab';
+import { buildSettingsNavGroups } from './settingsNav';
 import { AppearancePane } from './panes/AppearancePane';
 import { AccountPane } from './panes/AccountPane';
 import { AssistantPane } from './panes/AssistantPane';
@@ -58,6 +57,7 @@ export function SettingsView() {
   const { message } = AntApp.useApp();
   const role = useAuthStore((s) => s.role);
   const isAdmin = role === 'admin';
+  const navigate = useAssetNav((s) => s.navigate);
   const { activeTab, switchTab } = useSettingsTab(role);
   // 资产段当前 Tab 对应的视图组件（基础五键为 undefined → 走 SettingsPane 表单列）。
   const AssetPane: ComponentType | undefined = PANES[String(activeTab) as Exclude<AssetView, 'sessions'>];
@@ -105,39 +105,27 @@ export function SettingsView() {
     setGovDirty(false);
   };
 
-  // 资产段菜单（批次一百二十五）：小标题=routes 的 sub（能力/集成/管理），条目=
-  // visibleSettingsTabs(role)——与旧侧栏可见性规则同源（匿名整段不可见/非 admin 隐
-  // adminOnly 项）；skills/mcp 仍在 HIDDEN_NAV（插件市场页内嵌 Tab）。
-  const assetGroupItems: MenuProps['items'] = (['能力', '集成', '管理'] as const)
-    .map((sub) => ({
-      sub,
-      keys: visibleSettingsTabs(role).filter((k) => subOf(ROUTES.find((r) => r.key === k)!) === sub),
-    }))
-    .filter((g) => g.keys.length > 0)
-    .map((g) => ({
-      key: `g-asset-${g.sub}`,
-      type: 'group' as const,
-      label: g.sub,
-      children: g.keys.map((k) => ({ key: k, icon: NAV_ICONS[k], label: routeLabel(k) })),
-    }));
-
-  const personalItems = (['appearance', 'account', 'assistant'] as const).map((k) => ({
-    key: k,
-    icon: k === 'appearance' ? <SkinOutlined /> : k === 'assistant' ? <RobotOutlined /> : <UserOutlined />,
-    label: SETTINGS_BASE_META[k].label,
+  // 设置菜单（桌面端由 SettingsSidebar 承担；窄屏回落到这里）：分组/文案/可见性
+  // 与侧栏同源（settingsNav.buildSettingsNavGroups），避免两套导航语义打架。
+  const navGroups = buildSettingsNavGroups(role);
+  const menuItems: MenuProps['items'] = navGroups.map((g) => ({
+    key: `g-${g.key}`,
+    type: 'group' as const,
+    label: g.label,
+    children: g.items.map((item) => ({ key: item.key, icon: item.icon, label: item.label })),
   }));
-  const platformIcons = { model: <ApiOutlined />, governance: <SafetyCertificateOutlined />, notify: <NotificationOutlined /> };
-  const platformItems = (['model', 'governance', 'notify'] as const).map((k) => ({
-    key: k,
-    icon: platformIcons[k],
-    label: SETTINGS_BASE_META[k].label,
+  // ≤700px 手机：左菜单改为顶部 Select（188px 竖菜单会把内容压到不可读）。
+  const mobileOptions = navGroups.map((g) => ({
+    label: g.label,
+    options: g.items.map((item) => ({ label: item.label, value: item.key })),
   }));
-
-  const menuItems: MenuProps['items'] = [
-    { key: 'g-personal', type: 'group', label: '个人', children: personalItems },
-    ...(isAdmin ? [{ key: 'g-platform', type: 'group' as const, label: '平台', children: platformItems }] : []),
-    ...assetGroupItems,
-  ];
+  const goMobile = (key: string) => {
+    if (key === 'schedules') {
+      navigate('schedules');
+      return;
+    }
+    switchTab(key as SettingsTab);
+  };
 
   // 治理/通知共用一份载荷 ⇒ 共用一条保存条（哪个 Tab 改的都从这条存）。
   const showGovBar = isAdmin && (activeTab === 'governance' || activeTab === 'notify');
@@ -155,12 +143,29 @@ export function SettingsView() {
           <Menu
             mode="inline"
             selectedKeys={[activeTab]}
-            onClick={(e) => switchTab(e.key as SettingsTab)}
+            onClick={(e) => {
+              if (e.key === 'schedules') {
+                navigate('schedules');
+                return;
+              }
+              switchTab(e.key as SettingsTab);
+            }}
             items={menuItems}
             style={{ borderInlineEnd: 'none', background: 'transparent' }}
           />
         </div>
         <div className="settings-content">
+          <div className="settings-mobile-nav">
+            <Select
+              showSearch
+              optionFilterProp="label"
+              value={activeTab}
+              options={mobileOptions}
+              onChange={goMobile}
+              style={{ width: '100%' }}
+              aria-label="设置导航"
+            />
+          </div>
           {AssetPane ? (
             /* 资产段（批次一百二十五）：全宽嵌入原视图——.page/flex 根在本壳内自适应，
                留白与内部滚动由各视图自带样式承担。标题/副标题由 TopBar 按 tab 渲染

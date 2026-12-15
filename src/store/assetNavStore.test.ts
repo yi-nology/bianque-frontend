@@ -41,6 +41,13 @@ describe('初始解析', () => {
     expect(useAssetNav.getState().view).toBe('sessions');
   });
 
+  it('工作流全页深链 #/workflows/<id> 归工作流页且 hash 原样保留', async () => {
+    window.location.hash = '#/workflows/c1';
+    const { useAssetNav } = await load();
+    expect(useAssetNav.getState().view).toBe('workflows');
+    expect(window.location.hash).toBe('#/workflows/c1');
+  });
+
   it('空 hash 回落会话页', async () => {
     const { useAssetNav } = await load();
     expect(useAssetNav.getState().view).toBe('sessions');

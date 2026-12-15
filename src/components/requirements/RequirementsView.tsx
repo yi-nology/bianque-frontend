@@ -580,86 +580,98 @@ export function RequirementsView() {
 
   return (
     <div className="page">
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Button type="primary" onClick={() => setCreateOpen(true)}>新建需求</Button>
-        <Segmented
-          value={viewMode}
-          onChange={(v) => setViewMode(v as 'list' | 'kanban')}
-          options={[
-            { value: 'list', label: '列表' },
-            { value: 'kanban', label: '看板' },
-          ]}
-        />
-      </Space>
-      <Space style={{ marginBottom: 12 }} wrap>
-        {BOARD_STATUSES.map((st) => {
-          const m = STATUS_META[st];
-          const count = board?.counts?.[st] ?? 0;
-          return (
-            <Tag.CheckableTag
-              key={st}
-              checked={filters.status === st}
-              onChange={(checked) => {
-                const f = { ...filters, status: checked ? st : undefined };
-                setFilters(f);
-                void loadFirst(f);
-              }}
-            >
-              {m.label} {count}
-            </Tag.CheckableTag>
-          );
-        })}
-      </Space>
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Input.Search
-          allowClear
-          placeholder="搜索标题"
-          style={{ width: 220 }}
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          onSearch={(v) => {
-            const nf = { ...filters, q: v.trim() || undefined };
-            setFilters(nf);
-            void loadFirst(nf);
-          }}
-        />
-        <Select
-          allowClear showSearch optionFilterProp="label"
-          placeholder="责任人" style={{ width: 130 }} value={filters.assignee}
-          onChange={(v) => {
-            const nf = { ...filters, assignee: v };
-            setFilters(nf);
-            void loadFirst(nf);
-          }}
-          options={assigneeOptions}
-        />
-        <Select
-          allowClear placeholder="运行态" style={{ width: 110 }} value={filters.runState}
-          onChange={(v) => setFilters((f) => ({ ...f, runState: v }))}
-          options={RUN_STATE_FILTERS}
-        />
-        <Select
-          allowClear placeholder="优先级" style={{ width: 110 }} value={filters.priority}
-          onChange={(v) => {
-            const f = { ...filters, priority: v };
-            setFilters(f);
-            void loadFirst(f);
-          }}
-          options={Object.entries(PRIORITY_META).map(([k, m]) => ({ value: k, label: m.label }))}
-        />
-        <Input
-          allowClear placeholder="团队 slug" style={{ width: 140 }}
-          defaultValue={filters.team}
-          onPressEnter={(e) => {
-            const f = { ...filters, team: (e.target as HTMLInputElement).value.trim() || undefined };
-            setFilters(f);
-            void loadFirst(f);
-          }}
-        />
-        <span style={{ color: 'var(--fn-text-tertiary)', fontSize: 12 }}>
-          来源三通道（事件源/工单/IM）自动建档；此处为手动通道与全局视图
-        </span>
-      </Space>
+      {/* 需求列表一体化面板（LF 需求列表对位）：面板头（标题/计数/主操作）→
+          筛选条（搜索/责任人/运行态/优先级/团队）→ 状态计数条 → 列表/看板。 */}
+      <div className="bq-list-panel">
+        <div className="bq-list-panel-head">
+          <div className="bq-list-panel-title">
+            <b>需求列表</b>
+            <span>
+              {Object.values(board?.counts ?? {}).reduce((n, v) => n + v, 0)} 条 · 来源三通道自动建档
+            </span>
+          </div>
+          <Space wrap>
+            <Segmented
+              value={viewMode}
+              onChange={(v) => setViewMode(v as 'list' | 'kanban')}
+              options={[
+                { value: 'list', label: '列表' },
+                { value: 'kanban', label: '看板' },
+              ]}
+            />
+            <Button type="primary" onClick={() => setCreateOpen(true)}>新建需求</Button>
+          </Space>
+        </div>
+        <div className="bq-list-panel-toolbar">
+          <Input.Search
+            allowClear
+            placeholder="搜索标题"
+            style={{ width: 220 }}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            onSearch={(v) => {
+              const nf = { ...filters, q: v.trim() || undefined };
+              setFilters(nf);
+              void loadFirst(nf);
+            }}
+          />
+          <Select
+            allowClear showSearch optionFilterProp="label"
+            placeholder="责任人" style={{ width: 130 }} value={filters.assignee}
+            onChange={(v) => {
+              const nf = { ...filters, assignee: v };
+              setFilters(nf);
+              void loadFirst(nf);
+            }}
+            options={assigneeOptions}
+          />
+          <Select
+            allowClear placeholder="运行态" style={{ width: 110 }} value={filters.runState}
+            onChange={(v) => setFilters((f) => ({ ...f, runState: v }))}
+            options={RUN_STATE_FILTERS}
+          />
+          <Select
+            allowClear placeholder="优先级" style={{ width: 110 }} value={filters.priority}
+            onChange={(v) => {
+              const f = { ...filters, priority: v };
+              setFilters(f);
+              void loadFirst(f);
+            }}
+            options={Object.entries(PRIORITY_META).map(([k, m]) => ({ value: k, label: m.label }))}
+          />
+          <Input
+            allowClear placeholder="团队 slug" style={{ width: 140 }}
+            defaultValue={filters.team}
+            onPressEnter={(e) => {
+              const f = { ...filters, team: (e.target as HTMLInputElement).value.trim() || undefined };
+              setFilters(f);
+              void loadFirst(f);
+            }}
+          />
+          <span className="bq-list-hint">来源三通道（事件源/工单/IM）自动建档；此处为手动通道与全局视图</span>
+        </div>
+        <div className="bq-list-panel-subhead">
+          <Space wrap>
+            {BOARD_STATUSES.map((st) => {
+              const m = STATUS_META[st];
+              const count = board?.counts?.[st] ?? 0;
+              return (
+                <Tag.CheckableTag
+                  key={st}
+                  checked={filters.status === st}
+                  onChange={(checked) => {
+                    const f = { ...filters, status: checked ? st : undefined };
+                    setFilters(f);
+                    void loadFirst(f);
+                  }}
+                >
+                  {m.label} {count}
+                </Tag.CheckableTag>
+              );
+            })}
+          </Space>
+        </div>
+        <div className="bq-list-panel-body">
       {viewMode === 'list' ? (
         loadError && rows.length === 0 ? (
           <ErrorState title="需求列表加载失败" error={loadError} onRetry={() => void loadFirst(filters)} />
@@ -756,6 +768,8 @@ export function RequirementsView() {
           })}
         </div>
       )}
+        </div>
+      </div>
       <Modal
         title="新建需求"
         open={createOpen}

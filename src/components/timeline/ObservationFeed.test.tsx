@@ -149,7 +149,7 @@ describe('cron 工具结果卡（批610）', () => {
     expect(screen.getByText('「每天巡检」')).toBeTruthy();
     expect(screen.getByText('auto-xyz')).toBeTruthy();
     fireEvent.click(screen.getByText('去到定时任务'));
-    expect(window.location.hash).toBe('#/workflows?tab=schedules&edit=auto-xyz');
+    expect(window.location.hash).toBe('#/schedules?edit=auto-xyz');
   });
 
   it('cron_delete 出参同样成卡；失败形态（无 automation_id）回落原文视口', () => {

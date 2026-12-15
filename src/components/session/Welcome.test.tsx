@@ -87,7 +87,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     const { container, getByText } = mount();
     expect(container.querySelectorAll('.home-starter').length).toBe(4);
     expect(container.querySelector('[aria-label="可以这样开始"]')).toBeTruthy();
-    expect(getByText('排查线上故障')).toBeTruthy();
+    expect(getByText('调研分析')).toBeTruthy();
   });
 
   it('点击 starter 卡即以样例描述直发建会话（默认策略 confirm）', async () => {
@@ -101,7 +101,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[0]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('web-01 负载飙到 8，接口大量超时，帮忙排查', '', '', undefined, 'confirm', undefined, [], undefined, undefined, undefined),
+      expect(createSessionMock).toHaveBeenCalledWith('帮我调研这个方向的竞品与方案，输出一份对比结论', '', '', undefined, 'confirm', undefined, [], undefined, undefined, undefined),
     );
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('s9'));
   });
@@ -113,7 +113,7 @@ describe('Welcome starter 卡（LoopForge 首页卡语言）', () => {
     await waitFor(() => expect(prefsMock).toHaveBeenCalled());
     fireEvent.click(container.querySelectorAll('.home-starter')[1]);
     await waitFor(() =>
-      expect(createSessionMock).toHaveBeenCalledWith('变更前巡检，检查系统健康状态并输出风险清单', '', '', undefined, 'plan', undefined, [], undefined, 'on', undefined),
+      expect(createSessionMock).toHaveBeenCalledWith('把这个主题整理成一份结构清晰的技术文档', '', '', undefined, 'plan', undefined, [], undefined, 'on', undefined),
     );
   });
 

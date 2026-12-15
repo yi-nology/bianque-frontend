@@ -81,7 +81,7 @@ export function HistoryColumn(props: {
   return (
     <aside className="history-column" style={{ width }} aria-label="会话历史">
       <div className="history-column-head">
-        <span className="side-brand">扁鹊 · 智能</span>
+        <span className="side-brand">扁鹊 智能</span>
         <Tooltip title="收起会话历史栏" placement="bottom">
           <Button
             type="text"

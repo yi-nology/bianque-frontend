@@ -9,6 +9,7 @@ export interface DagNodeVM {
   badge: string; // 类型短标（专家/工具/…）
   title: string;
   sub: string;
+  tags?: string[]; // 卡片 body 标签（LoopForge 节点卡 tags 对位）
   x: number;
   y: number;
   w: number;
@@ -41,8 +42,8 @@ export interface DagGraphVM {
   height: number;
 }
 
-export const DAG_NODE_W = 208;
-export const DAG_NODE_H = 64;
+export const DAG_NODE_W = 244;
+export const DAG_NODE_H = 132;
 
 function excerpt(s: string, n = 26): string {
   const t = s.replace(/\s+/g, ' ').trim();
@@ -100,10 +101,10 @@ export function edgeCurve(x1: number, y1: number, x2: number, y2: number): EdgeC
 // ── v3 图模型布局：直接吃 nodes/edges（不再由树推导）──
 //
 // 分层 = 最长路径（拓扑序松弛）；层内排序 = 重心法（barycenter）四轮扫；
-// 横向 = 父节点重心对齐 + 防重叠右推。规模小（≤20 节点），精度够用即可。
+// 横向 = 层→列（x），层内顺序→行（y）；手工 position 覆盖自动坐标。
 
-const GRAPH_GAP_X = 40;
-const GRAPH_GAP_Y = 58;
+const GRAPH_GAP_X = 76;
+const GRAPH_GAP_Y = 48;
 const GRAPH_PAD = 24;
 const GRAPH_PILL_W = 148;
 const GRAPH_PILL_H = 32;
@@ -159,6 +160,28 @@ function graphNodeTexts(n: GraphNodeVM, expertNames?: Record<string, string>): {
   }
   // 副行带节点 id：id 是稳定锚点（事件/续跑/变量引用都按它），画布上必须一眼可见。
   return { title, sub: n.id ? `${n.id} · ${detail}` : detail };
+}
+
+// 卡片 body 标签（最多 3 个，LoopForge tags 对位）：展示节点最有辨识度的配置事实。
+function graphNodeTags(n: GraphNodeVM): string[] {
+  switch (graphNodeType(n)) {
+    case 'agent':
+      return n.agent ? [n.agent] : ['未绑定角色'];
+    case 'tool':
+      return n.tool ? [n.tool] : ['未选工具'];
+    case 'condition':
+      return (n.cases ?? []).map((c) => c.id).filter(Boolean).slice(0, 3);
+    case 'approval':
+      return ['人工确认'];
+    case 'notify':
+      return ['IM 通知'];
+    case 'execute':
+      return [`${(n.steps ?? []).filter((s) => s.trim()).length} 条处置命令`];
+    case 'chain':
+      return n.chain ? [n.chain] : ['未选子链'];
+    default:
+      return [];
+  }
 }
 
 // 分层（最长路径）。环图下迭代封顶——环已由校验清单单独报错，布局只需能画出来。
@@ -238,44 +261,25 @@ export function buildGraphDag(
 
   const layerOf = graphLayers(nodes, edges);
   const order = graphOrder(layerOf, nodes, edges);
-  const xOf = new Map<string, number>();
-  const preds = new Map<string, string[]>();
-  for (const e of edges) {
-    if (!layerOf.has(e.from) || !layerOf.has(e.to)) continue;
-    (preds.get(e.to) ?? preds.set(e.to, []).get(e.to)!).push(e.from);
-  }
+  // 横向布局（LoopForge 对位）：层 = 列（x），层内顺序 = 行（y）。
+  // 起点胶囊在最左、链终在最右；手工 position 仍覆盖自动坐标。
   const stepX = DAG_NODE_W + GRAPH_GAP_X;
+  const stepY = DAG_NODE_H + GRAPH_GAP_Y;
+  const maxRow = Math.max(1, ...order.map((l) => l.length));
+  const contentX0 = GRAPH_PAD + GRAPH_PILL_W + GRAPH_GAP_X;
+  const xOf = new Map<string, number>();
+  const yOf = new Map<string, number>();
   order.forEach((layer, li) => {
-    if (li === 0) {
-      layer.forEach((id, i) => xOf.set(id, GRAPH_PAD + i * stepX));
-      return;
-    }
-    // 理想位置 = 上游重心；同层按理想位置排序后右推消重叠，再整体平移对齐重心
-    const ideal = layer.map((id) => {
-      const ps = (preds.get(id) ?? []).map((p) => xOf.get(p)).filter((v): v is number => v !== undefined);
-      return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : GRAPH_PAD;
+    const y0 = GRAPH_PAD + ((maxRow - layer.length) * stepY) / 2;
+    layer.forEach((id, idx) => {
+      xOf.set(id, contentX0 + li * stepX);
+      yOf.set(id, y0 + idx * stepY);
     });
-    const idx = layer.map((id, i) => i).sort((a, b) => ideal[a] - ideal[b] || a - b);
-    const xs = new Array<number>(layer.length).fill(0);
-    let cur = ideal[idx[0]] ?? GRAPH_PAD;
-    idx.forEach((k, rank) => {
-      if (rank > 0) cur = Math.max(cur + stepX, ideal[k]);
-      xs[k] = cur;
-    });
-    // 整体平移：让本层重心对齐上游重心（不回退到画布左边）
-    const meanIdeal = ideal.reduce((a, b) => a + b, 0) / Math.max(1, ideal.length);
-    const meanX = xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-    let shift = meanIdeal - meanX;
-    const minX = Math.min(...xs);
-    if (minX + shift < GRAPH_PAD) shift = GRAPH_PAD - minX;
-    layer.forEach((id, i) => xOf.set(id, xs[i] + shift));
   });
 
   const ctxNodes: DagNodeVM[] = [];
   const ctxEdges: DagEdgeVM[] = [];
-  const maxLayer = order.length - 1;
   nodes.forEach((n) => {
-    const li = layerOf.get(n.id) ?? 0;
     const texts = graphNodeTexts(n, opts?.expertNames);
     ctxNodes.push({
       id: n.id,
@@ -283,8 +287,9 @@ export function buildGraphDag(
       badge: stepBadgeText(graphNodeType(n)),
       title: texts.title,
       sub: texts.sub,
-      x: xOf.get(n.id) ?? GRAPH_PAD,
-      y: GRAPH_PAD + GRAPH_PILL_H + GRAPH_GAP_Y + li * (DAG_NODE_H + GRAPH_GAP_Y),
+      tags: graphNodeTags(n),
+      x: n.position?.x ?? xOf.get(n.id) ?? contentX0,
+      y: n.position?.y ?? yOf.get(n.id) ?? GRAPH_PAD,
       w: DAG_NODE_W,
       h: DAG_NODE_H,
       invalid: invalidIds.has(n.id),
@@ -303,15 +308,29 @@ export function buildGraphDag(
     });
   });
 
-  // 入口/汇流端点（与 v2 画布同款形态）
+  // 入口/汇流端点：起点在最左、链终在最右，垂直居中于对应层。
   const hasIn = new Set(edges.map((e) => e.to));
   const hasOut = new Set(edges.map((e) => e.from));
   const roots = nodes.filter((n) => !hasIn.has(n.id)).map((n) => n.id);
   const sinks = nodes.filter((n) => !hasOut.has(n.id)).map((n) => n.id);
-  const width = Math.max(DAG_NODE_W, ...[...xOf.values()].map((x) => x + DAG_NODE_W)) + GRAPH_PAD;
-  const centerX = GRAPH_PAD + (width - GRAPH_PAD * 2) / 2;
-  const rootY = GRAPH_PAD + GRAPH_PILL_H + GRAPH_GAP_Y;
-  const endY = rootY + (maxLayer + 1) * (DAG_NODE_H + GRAPH_GAP_Y);
+  const byNodeId = new Map(ctxNodes.map((n) => [n.id, n]));
+  const centerYOf = (ids: string[]): number => {
+    const ys = ids.map((id) => byNodeId.get(id)).filter((n): n is DagNodeVM => !!n).map((n) => n.y + n.h / 2);
+    return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : GRAPH_PAD + DAG_NODE_H / 2;
+  };
+  const minNX = ctxNodes.length ? Math.min(...ctxNodes.map((n) => n.x)) : contentX0;
+  const maxNX = ctxNodes.length ? Math.max(...ctxNodes.map((n) => n.x + n.w)) : contentX0 + DAG_NODE_W;
+  const startX = Math.max(0, minNX - GRAPH_GAP_X - GRAPH_PILL_W);
+  const startY = centerYOf(roots) - GRAPH_PILL_H / 2;
+  const endX = maxNX + GRAPH_GAP_X;
+  const endY = centerYOf(sinks) - GRAPH_PILL_H / 2;
+  const width = Math.max(DAG_NODE_W, endX + GRAPH_PILL_W) + GRAPH_PAD;
+  const height = Math.max(
+    GRAPH_PAD * 2 + DAG_NODE_H,
+    ...ctxNodes.map((n) => n.y + n.h),
+    startY + GRAPH_PILL_H,
+    endY + GRAPH_PILL_H,
+  ) + GRAPH_PAD;
 
   const out: DagGraphVM = {
     nodes: [
@@ -321,8 +340,8 @@ export function buildGraphDag(
         badge: '',
         title: '触发输入',
         sub: '',
-        x: centerX - GRAPH_PILL_W / 2,
-        y: GRAPH_PAD,
+        x: startX,
+        y: startY,
         w: GRAPH_PILL_W,
         h: GRAPH_PILL_H,
         invalid: false,
@@ -334,7 +353,7 @@ export function buildGraphDag(
         badge: '',
         title: '链终',
         sub: '',
-        x: centerX - GRAPH_PILL_W / 2,
+        x: endX,
         y: endY,
         w: GRAPH_PILL_W,
         h: GRAPH_PILL_H,
@@ -347,7 +366,7 @@ export function buildGraphDag(
       ...sinks.map((id) => ({ id: `x-${id}`, from: id, to: GRAPH_END_ID, label: '', cls: 'join' as const })),
     ],
     width,
-    height: endY + GRAPH_PILL_H + GRAPH_PAD,
+    height,
   };
   return out;
 }

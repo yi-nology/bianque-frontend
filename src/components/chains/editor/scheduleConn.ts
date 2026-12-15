@@ -28,8 +28,8 @@ export interface GraphConnect {
   connectFrom: string | null;
   connectPort: string;
   setConnectPort: (port: string) => void;
-  // 画布点节点=发起连线（取源节点的首个可用端口）。
-  beginConnect: (from: string) => void;
+  // 画布点节点=发起连线（取源节点首个可用端口）；端口手柄可显式指定 port。
+  beginConnect: (from: string, port?: string) => void;
   // 画布再点目标节点=完成连线（成环即拒并提示原因——与连边同款纪律）。
   completeConnect: (to: string) => void;
   // 「结束连线」/切换连线模式关闭。
@@ -44,11 +44,11 @@ export function useGraphConnect(opts: { nodes: GraphNodeVM[]; mutateGraph: Mutat
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [connectPort, setConnectPort] = useState(GRAPH_PORT_OUT);
 
-  const beginConnect = (from: string): void => {
+  const beginConnect = (from: string, port?: string): void => {
     const ports = connectPortOptionsOf(nodes, from);
     setConnectMode(true);
     setConnectFrom(from);
-    setConnectPort(ports[0]);
+    setConnectPort(port && ports.includes(port) ? port : ports[0]);
   };
 
   const completeConnect = (to: string): void => {

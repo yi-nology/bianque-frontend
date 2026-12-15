@@ -90,6 +90,9 @@ export interface GraphNodeVM {
   retry?: GraphRetryVM;
   timeout_sec?: number;
   join?: string; // all|any（多入边汇聚规则；缺省 all）
+  // 画布手工位置（LoopForge 对位）：存在即覆盖自动布局；缺省=按拓扑自动排。
+  // 后端 GraphNode 不认此键（yaml.Unmarshal 非 strict 会忽略），只影响控制台画布。
+  position?: { x: number; y: number };
 }
 
 export interface GraphEdgeVM {

@@ -117,7 +117,7 @@ describe('KnowledgeView', () => {
           },
     );
     render(<AntApp><KnowledgeView /></AntApp>);
-    const input = await screen.findByPlaceholderText(/检索运维知识/);
+    const input = await screen.findByPlaceholderText(/检索知识库/);
     fireEvent.change(input, { target: { value: 'OOM' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
     await waitFor(() => expect(screen.getByText('cases/0919.md')).toBeTruthy());

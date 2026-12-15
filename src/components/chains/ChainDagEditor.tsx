@@ -15,14 +15,22 @@
 import { App as AntApp, Alert, Badge, Button, Drawer, Dropdown, Input, Popconfirm, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import {
   ApartmentOutlined,
+  BorderOutlined,
   CodeOutlined,
+  CompressOutlined,
+  CopyOutlined,
   DeleteOutlined,
   DeploymentUnitOutlined,
   ExpandOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   MinusOutlined,
   PlusOutlined,
   RedoOutlined,
   SafetyOutlined,
+  SearchOutlined,
   StopOutlined,
   ThunderboltOutlined,
   UndoOutlined,
@@ -58,6 +66,8 @@ import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 import { CUSTOM_SLUG_RE, GRAPH_TYPE_OPTIONS } from './editor/constants';
 import { GraphNodePropPanel, TYPE_ICONS } from './editor/PropPanels';
 import { deriveSpecValidation, issueLocate, parseEdgeSelection, useSelectionHeal } from './editor/validate';
+import { ChainCheckPanel } from './editor/CheckPanel';
+import { EdgeConditionPanel } from './editor/EdgeConditionPanel';
 import { connectPortOptionsOf, reconnectTargetOptionsOf, useGraphConnect } from './editor/scheduleConn';
 import { useNlDraft } from './editor/nlDraft';
 import { slugHintOf } from './editor/helpers';
@@ -74,18 +84,36 @@ export interface ChainDagEditorProps {
   creating: boolean;
   chain: ChainTemplateView | null; // editing 时非空
   initialSpec?: ChainSpecVM | null; // creating 时的预填草稿（专家页「生成操作流程链」P3；null=出厂模板）
+  /** 创建向导选了「AI 一句话生成」：进画布后聚焦自然语言输入条（不自动发送）。 */
+  autoFocusNl?: boolean;
+  /** 全页编辑（深链 #/workflows/<id> 打开；LoopForge #/flow/<id> 对位）。 */
+  fullPage?: boolean;
+  onToggleFullPage?: () => void;
+  /** 子链节点候选（当前可见工作流 slug/name）。 */
+  chainOptions?: { value: string; label: string }[];
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, onSaved }: ChainDagEditorProps) {
+export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl = false, fullPage = false, onToggleFullPage, chainOptions, onClose, onSaved }: ChainDagEditorProps) {
   const { message, modal } = AntApp.useApp();
   const [mode, setMode] = useState<'canvas' | 'yaml'>('canvas');
+  // 画布 / 配置检查（LoopForge「canvas / check」双视图对位）：检查视图只读，
+  // 复用右侧校验清单的定位能力，给多问题场景一个可扫描的全宽面板。
+  const [canvasView, setCanvasView] = useState<'canvas' | 'check'>('canvas');
+  const [viewportW, setViewportW] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth));
+  useEffect(() => {
+    if (!open) return;
+    const onResize = (): void => setViewportW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [open]);
   const [slug, setSlug] = useState('');
   // slug 是否被用户/NL 显式定过（批617：新建态名称→slug 自动派生只覆盖未定过的 slug）。
   const slugTouchedRef = useRef(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const nlStripRef = useRef<HTMLDivElement | null>(null);
   // 团队作用域（批次一百一十六，链=资产）：creating 时可选挂本队（空=全局仅 admin）。
   // 团队候选按角色分源走 useTeamInfos 单源 hook（新建态才拉）。
   const isAdmin = useAuthStore((s) => s.role) === 'admin';
@@ -108,9 +136,28 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
   const { experts, bySlug: expertNames } = useExpertOptions();
   const [mcps, setMcps] = useState<McpServerView[]>([]);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [validating, setValidating] = useState(false);
   const [serverCheck, setServerCheck] = useState<ChainValidateView | null>(null);
   const canvasRef = useRef<ChainCanvasHandle | null>(null);
+  const [zoomPct, setZoomPct] = useState(1);
+  // 节点库（LoopForge palette 对位）：搜索 + 折叠 + 拖到画布落位（手工 position）。
+  const [paletteQ, setPaletteQ] = useState('');
+  const [paletteOpen, setPaletteOpen] = useState(true);
+  const [minimapOn, setMinimapOn] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const paletteOptions = useMemo(() => {
+    const q = paletteQ.trim().toLowerCase();
+    return GRAPH_TYPE_OPTIONS.filter((o) => !q || o.label.toLowerCase().includes(q));
+  }, [paletteQ]);
+  // 专家卡（LoopForge 角色库对位）：拖入/点击直接创建已绑定该专家的 agent 节点。
+  const expertPaletteOptions = useMemo(() => {
+    const q = paletteQ.trim().toLowerCase();
+    return (experts ?? [])
+      .filter((e) => !e.slug.startsWith('workflow/') && e.slug !== 'ops-scheduler')
+      .filter((e) => !q || `${e.name} ${e.slug}`.toLowerCase().includes(q))
+      .slice(0, 24);
+  }, [experts, paletteQ]);
 
   // ── 结构编辑提交面（clone → mutate → set）──
   //
@@ -176,6 +223,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     setSelectedEdge(null);
     setMultiSelected([]);
     setMode('canvas');
+    setCanvasView('canvas');
     slugTouchedRef.current = false;
     setLegacyV2(null);
     legacyRef.current = false;
@@ -256,6 +304,16 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     draftRestoreCheckedRef.current = null;
   }, [open, creating, chain, initialSpec, message]);
 
+  // 创建向导选「AI 一句话生成」：进画布后把焦点送到自然语言输入条（只聚焦，不发送）。
+  // 依赖 open/creating：向导与画布是同一批状态提交，首帧后 DOM 才挂载。
+  useEffect(() => {
+    if (!open || !creating || !autoFocusNl) return;
+    const t = setTimeout(() => {
+      nlStripRef.current?.querySelector('input')?.focus();
+    }, 120);
+    return () => clearTimeout(t);
+  }, [open, creating, autoFocusNl]);
+
   // ── 草稿自动保存与恢复（批620）──
   // 自动保存：仅在偏离装载基线时写（回基线即清）；恢复检查完成前不写，防覆盖待恢复草稿。
   useEffect(() => {
@@ -279,6 +337,13 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     if (draftRestoreCheckedRef.current === draftKey) return;
     draftRestoreCheckedRef.current = draftKey;
     draftReadyRef.current = true;
+    // 显式预填（创建向导选了起始模板 / 专家页生成草稿）优先于上次残留的「新建」草稿：
+    // 否则刚选完模板就弹「恢复上次草稿」，恢复会把本次选择覆盖掉。残留草稿清掉，
+    // 以本次显式输入为唯一基线。
+    if (creating && initialSpec) {
+      clearChainDraft(draftKey);
+      return;
+    }
     const d = loadChainDraft(draftKey);
     const base = closeGuardRef.current;
     if (!d || !base) return;
@@ -316,8 +381,24 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
   // 校验派生 + 节点预算（保存前预检，v3 图模型）。
   const { problems, nodeCount, nodeBudget } = useMemo(() => deriveSpecValidation(spec), [spec]);
   const selectedGraphNode: GraphNodeVM | null = selected ? ((spec.nodes ?? []).find((n) => n.id === selected) ?? null) : null;
+  // 选中边时清掉节点选中（右侧面板节点优先；否则点边仍显示节点属性，边条件面板永远出不来）。
+  const selectEdge = (id: string | null): void => {
+    setSelectedEdge(id);
+    if (id) setSelected(null);
+  };
+  // 校验问题 → 画布定位（右侧清单与全宽配置检查共用同一落点语义）。
+  const locateIssue = (issue: string): void => {
+    const loc = issueLocate(issue);
+    if (!loc.target) return;
+    if (loc.path) setSelected(loc.path);
+    else if (loc.edgeIdx !== null) selectEdge(`e${loc.edgeIdx}`);
+  };
   const selectedEdgeVM: GraphEdgeVM | null =
     selectedEdgeIdx >= 0 ? (spec.edges ?? [])[selectedEdgeIdx] ?? null : null;
+  // 全页 inspector 是否展开（节点/边/连线中）；无选中时画布全宽，选中后 368px 抽屉覆盖右缘。
+  const inspectorOpen = !!selectedGraphNode || !!selectedEdgeVM || !!conn.connectFrom;
+  const edgeSourceNode: GraphNodeVM | null =
+    selectedEdgeVM ? ((spec.nodes ?? []).find((n) => n.id === selectedEdgeVM.from) ?? null) : null;
   // 连线端口候选（源节点可用的出边端口；纯计算在 editor/scheduleConn.ts）。
   const connectPortOptions = useMemo(
     () => connectPortOptionsOf(spec.nodes ?? [], conn.connectFrom),
@@ -535,10 +616,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
     }
   };
 
-  const save = async (): Promise<void> => {
+  // 保存草稿（LoopForge save/publish 分离对位）：
+  //   - 新建：createChain（后端缺省停用）+ saveChainDraft 落修订；创建后关闭编辑器。
+  //   - 编辑：updateChain 只改元数据（spec_yaml 传**原线上 YAML**，不把新图写进运行面），
+  //     新图走 saveChainDraft 落草稿修订；编辑器不关闭，发布后才切换运行版本。
+  // 返回 true=草稿已保存（发布流程要继续），false=失败/校验未过。
+  const saveDraft = async (): Promise<boolean> => {
     if (legacyV2) {
       message.warning('该工作流是 v2 旧模型（已退役），不能保存——请删除后按 v3 重建');
-      return;
+      return false;
     }
     let final = spec;
     if (mode === 'yaml') {
@@ -546,47 +632,75 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
         final = parseChainSpec(yamlText);
       } catch (e) {
         message.error(errMsg(e, 'YAML 解析失败'));
-        return;
+        return false;
       }
     }
     if (!canSave) {
       message.warning(problems.length > 0 ? `校验未通过（${problems.length} 项），见右侧问题清单` : 'slug 须匹配 workflow/custom/[a-z0-9-]+');
-      return;
+      return false;
     }
     setSaving(true);
     try {
       const spec_yaml = dumpChainSpec(mergedSpec(final));
-      // M4-B2 版本快照（best-effort）：每次保存落一条修订并发布为当前线上版本——
-      // 不改变「保存即生效」既有 UX，但从此保存历史可回滚；失败只告警（内容已保存）。
-      const recordRevision = async (id: string) => {
-        try {
-          const rev = await chainsApi.saveChainDraft(id, spec_yaml, '编辑器保存');
-          await chainsApi.publishChain(id, rev.rev);
-        } catch (e) {
-          message.warning(errMsg(e, '版本历史记录失败（内容已保存）'));
-        }
-      };
       if (creating) {
         if (!isAdmin && !teamId) {
           message.warning('成员建链须挂本队（团队=资产归属，产出会话落团）');
-          setSaving(false);
-          return;
+          return false;
         }
         const created = await chainsApi.createChain({ slug: slug.trim(), name: name.trim(), description: description.trim(), spec_yaml, team_id: teamId ?? '' });
-        await recordRevision(created.chain.id);
-        message.success('工作流已创建（默认停用，启用后可触发）');
-      } else if (chain) {
-        await chainsApi.updateChain(chain.id, { name: name.trim(), description: description.trim(), spec_yaml });
-        await recordRevision(chain.id);
-        message.success('工作流已更新');
+        try {
+          await chainsApi.saveChainDraft(created.chain.id, spec_yaml, '编辑器创建');
+        } catch (e) {
+          // 链已创建（live spec 已生效）——版本留档失败只告警，不让用户重试撞 slug。
+          message.warning(errMsg(e, '版本历史记录失败（工作流已创建）'));
+        }
+        clearChainDraft(draftKey);
+        message.success('工作流已创建（默认停用；版本历史已留档）');
+        onClose();
+        onSaved();
+        return true;
       }
-      clearChainDraft(draftKey); // 保存成功=草稿使命结束（批620）
-      onClose();
+      if (!chain) return false;
+      // 元数据更新走 updateChain，但 spec 传原线上 YAML——不把草稿提前写进运行面。
+      // 名称/描述都没改时完全不碰线上模板（避免并发编辑时用旧 spec 覆盖别人的 live 变更）。
+      if (name.trim() !== chain.name || description.trim() !== chain.description) {
+        await chainsApi.updateChain(chain.id, { name: name.trim(), description: description.trim(), spec_yaml: chain.spec_yaml });
+      }
+      const rev = await chainsApi.saveChainDraft(chain.id, spec_yaml, '编辑器草稿');
+      setDraftRev(typeof rev.rev === 'number' ? rev.rev : null);
+      // 基线推进到已保存内容：编辑器保持打开且不再显示脏态。
+      setName(name.trim());
+      setDescription(description.trim());
+      closeGuardRef.current = { slug: slug.trim(), name: name.trim(), description: description.trim(), yaml: spec_yaml };
+      clearChainDraft(draftKey);
+      const v = await chainsApi.getChainVersions(chain.id);
+      setVersions(v);
+      message.success('草稿已保存；发布会后才切换运行版本');
       onSaved();
+      return true;
     } catch (e) {
       message.error(errMsg(e, '保存失败'));
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  // 发布最新草稿为运行版本（若当前有未保存修改，先落草稿）。
+  const publish = async (): Promise<void> => {
+    if (!chain || creating || publishing) return;
+    if (editorDirty() && !(await saveDraft())) return;
+    setPublishing(true);
+    try {
+      const v = await chainsApi.publishChain(chain.id);
+      setVersions(v);
+      setDraftRev(null);
+      message.success(`已发布 v${v.published_rev}（运行面已切换）`);
+      onSaved();
+    } catch (e) {
+      message.error(errMsg(e, '发布失败'));
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -594,47 +708,140 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
   // vN/未发布/漂移徽标 + 「版本」入口（抽屉内发布/回滚/漂移明细）；新建态无版本面。
   const [versions, setVersions] = useState<ChainVersionsView | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  // 未发布草稿修订号（saveChainDraft 返回；发布后清空）。打开既有链时若服务端
+  // 有比线上更新的 draft 修订，加载它作为编辑基线（保存与发布分离的核心）。
+  const [draftRev, setDraftRev] = useState<number | null>(null);
   useEffect(() => {
     if (!open || creating || !chain?.id) {
       setVersions(null);
+      setDraftRev(null);
       return;
     }
     let alive = true;
     void chainsApi
       .getChainVersions(chain.id)
       .then((v) => {
-        if (alive) setVersions(v);
+        if (!alive) return;
+        setVersions(v);
+        const latest = [...(v.revisions ?? [])]
+          .filter((r) => r.state === 'draft' && r.spec_yaml)
+          .sort((a, b) => b.rev - a.rev)[0];
+        if (!latest || !latest.spec_yaml || latest.hash === v.live_hash) return;
+        // 用户已开始编辑（脏态）时不覆盖；否则把草稿装载为基线，编辑器显示「草稿待发布」。
+        if (editorDirty()) return;
+        try {
+          const parsed = parseChainSpec(latest.spec_yaml);
+          setHistory(createHistory(parsed));
+          setYamlText('');
+          closeGuardRef.current = { slug: chain.slug, name: chain.name, description: chain.description, yaml: latest.spec_yaml };
+          setDraftRev(latest.rev);
+          message.info(`已加载未发布草稿 rev${latest.rev}；发布后才切换运行版本`);
+        } catch {
+          setDraftRev(null);
+        }
       })
       .catch(() => {
-        if (alive) setVersions(null);
+        if (alive) {
+          setVersions(null);
+          setDraftRev(null);
+        }
       });
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, creating, chain?.id]);
+
+  // 头部动作（抽屉 extra 与全页自定义头共用；全页头是 LoopForge 顶部工具条对位）。
+  const headActions = (
+    <Space>
+      {onToggleFullPage && (
+        <Tooltip title={fullPage ? '退出全屏，回到抽屉' : '全屏编辑（URL 可分享）'}>
+          <Button
+            aria-label={fullPage ? '退出全屏' : '全屏编辑'}
+            icon={fullPage ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+            onClick={onToggleFullPage}
+          />
+        </Tooltip>
+      )}
+      <Button onClick={attemptClose}>{fullPage ? '关闭' : '取消'}</Button>
+      {creating ? (
+        <Tooltip title={canSave ? '' : slugInvalid ? 'slug 须匹配 workflow/custom/[a-z0-9-]+' : '存在校验问题，见右侧清单'}>
+          <Badge count={problems.length} size="small" style={{ fontSize: 10 }}>
+            <Button type="primary" loading={saving} disabled={!canSave} onClick={() => void saveDraft()}>
+              创建
+            </Button>
+          </Badge>
+        </Tooltip>
+      ) : (
+        <>
+          <Tooltip title={!canSave ? '存在校验问题，见右侧清单' : !editorDirty() ? '没有未保存修改' : '保存为草稿修订；发布后运行面才切换'}>
+            <Badge count={problems.length} size="small" style={{ fontSize: 10 }}>
+              <Button loading={saving} disabled={!canSave || !editorDirty()} onClick={() => void saveDraft()}>
+                保存草稿
+              </Button>
+            </Badge>
+          </Tooltip>
+          <Tooltip title={versions?.revisions?.length ? '发布最新草稿为运行版本' : '先保存草稿再发布'}>
+            <Button
+              type="primary"
+              loading={publishing}
+              disabled={!canSave || !versions?.revisions?.length}
+              onClick={() => void publish()}
+            >
+              发布
+            </Button>
+          </Tooltip>
+        </>
+      )}
+    </Space>
+  );
 
   return (
     <VarKeysProvider>
     <Drawer
-      title={creating ? '新建工作流（画布）' : `编辑工作流：${chain?.slug ?? ''}`}
-      size={Math.min(1180, window.innerWidth - 48)}
+      title={fullPage ? null : creating ? '新建工作流（画布）' : `编辑工作流：${chain?.slug ?? ''}`}
+      size={fullPage ? viewportW : Math.min(1180, viewportW - 48)}
+      className={fullPage ? 'chain-editor-fullpage' : undefined}
+      closable={!fullPage}
       open={open}
       destroyOnHidden
       onClose={attemptClose}
-      extra={
-        <Space>
-          <Button onClick={attemptClose}>取消</Button>
-          <Tooltip title={canSave ? '' : slugInvalid ? 'slug 须匹配 workflow/custom/[a-z0-9-]+' : '存在校验问题，见右侧清单'}>
-            <Badge count={problems.length} size="small" style={{ fontSize: 10 }}>
-              <Button type="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>
-                保存
-              </Button>
-            </Badge>
-          </Tooltip>
-        </Space>
-      }
+      extra={fullPage ? null : headActions}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
+      <div className={fullPage ? 'lf-flow-body' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
+        {fullPage && (
+          <div className="lf-flow-head">
+            <button
+              type="button"
+              className="lf-flow-ident"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((v) => !v)}
+            >
+              <span className="lf-flow-tile"><ApartmentOutlined /></span>
+              <span className="lf-flow-ident-text">
+                <span className="lf-flow-name">{creating ? '新建工作流' : name || chain?.slug || '未命名工作流'}</span>
+                <span className="lf-flow-meta">
+                  <span className={`lf-flow-pill${versions?.drifted ? ' is-drift' : versions?.published_rev ? ' is-ok' : ''}`}>
+                    {creating ? '草稿' : versions?.drifted ? '漂移' : versions?.published_rev ? '已发布' : '未发布'}
+                  </span>
+                  {versions?.published_rev ? <span>v{versions.published_rev}</span> : null}
+                  <span>· {nodeCount} 步</span>
+                  {draftRev ? <span>· 草稿 rev{draftRev}</span> : null}
+                  {creating ? null : <span>· {slug}</span>}
+                </span>
+              </span>
+            </button>
+            <span className="lf-flow-head-sp" />
+            <div className="lf-flow-tools">
+              <Tooltip title="展开/收起流程元数据设置">
+                <Button size="small" onClick={() => setSettingsOpen((v) => !v)}>流程设置</Button>
+              </Tooltip>
+              {!creating && <Button size="small" onClick={() => setVersionsOpen(true)}>版本</Button>}
+              {headActions}
+            </div>
+          </div>
+        )}
         {legacyV2 ? (
           <Alert
             type="error"
@@ -645,7 +852,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
         ) : (
           <>
         {creating && (
-          <div className="nl-ai-strip">
+          <div className="nl-ai-strip" ref={nlStripRef}>
             <div className="nl-ai-strip-head">
               <ThunderboltOutlined />
               <Typography.Text strong style={{ fontSize: 12 }}>
@@ -683,6 +890,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
             )}
           </div>
         )}
+        {(!fullPage || settingsOpen) && (
         <div className="dag-meta">
           <div className="dag-field dag-field--slug">
             <span className="dag-field-label">slug</span>
@@ -737,8 +945,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          {!creating && (
+          {!creating && !fullPage && (
             <Space size={6}>
+              {draftRev && (
+                <Tooltip title="草稿已保存但尚未发布；发布后运行面才切换">
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    草稿 rev{draftRev} 待发布
+                  </Tag>
+                </Tooltip>
+              )}
               {versions && (
                 <Tooltip
                   title={
@@ -772,27 +987,115 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
             ]}
           />
         </div>
+        )}
 
-        {mode === 'canvas' ? (
-          <div className="dag-main">
-            {/* 左竖节点 palette（LF designer 图对位）：类型图标条一键加节点——与工具栏
-                下拉同源（GRAPH_TYPE_OPTIONS/TYPE_ICONS/addGraphNodeOfType）；下拉保留
-                承载「在此之后添加」的语境文案。 */}
-            <div className="dag-palette" aria-label="节点类型面板">
-              {GRAPH_TYPE_OPTIONS.map((o) => (
-                <Tooltip key={o.value} title={`添加${o.label}`} placement="right">
+        {mode === 'canvas' && canvasView === 'check' ? (
+          <ChainCheckPanel
+            problems={problems}
+            serverCheck={serverCheck}
+            onLocate={locateIssue}
+            onBack={() => setCanvasView('canvas')}
+          />
+        ) : mode === 'canvas' ? (
+          <div className={`dag-main${fullPage && inspectorOpen ? ' dag-main--has-panel' : ''}`}>
+            {/* 左竖节点库（LF palette 对位）：搜索/折叠/拖放落位——与工具栏下拉同源
+                （GRAPH_TYPE_OPTIONS/TYPE_ICONS/addGraphNodeOfType）。 */}
+            <div className={`dag-palette${paletteOpen ? '' : ' dag-palette--collapsed'}`} aria-label="节点库">
+              <div className="dag-palette-head">
+                {paletteOpen && (
+                  <Input
+                    size="small"
+                    allowClear
+                    prefix={<SearchOutlined />}
+                    placeholder="搜索节点"
+                    value={paletteQ}
+                    onChange={(e) => setPaletteQ(e.target.value)}
+                  />
+                )}
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label={paletteOpen ? '收起节点库' : '展开节点库'}
+                  icon={paletteOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+                  onClick={() => setPaletteOpen((v) => !v)}
+                />
+              </div>
+              <div className="dag-palette-list">
+                {paletteOpen && paletteOptions.length > 0 && <div className="dag-palette-gh">节点</div>}
+                {paletteOptions.map((o) => {
+                  const [label, desc] = o.label.split('·');
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      className="dag-palette-card"
+                      draggable
+                      aria-label={`添加${o.label}`}
+                      title={paletteOpen ? undefined : `添加${o.label}`}
+                      onClick={() => graphEdit.addGraphNodeOfType(o.value)}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/x-bianque-chain-node', o.value);
+                        e.dataTransfer.effectAllowed = 'copy';
+                      }}
+                    >
+                      <span className="dag-palette-card-icon">{TYPE_ICONS[o.value as ChainNodeType]}</span>
+                      {paletteOpen && (
+                        <span className="dag-palette-card-text">
+                          <b>{label}</b>
+                          <small>{desc ?? ''}</small>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {paletteOpen && expertPaletteOptions.length > 0 && <div className="dag-palette-gh">专家</div>}
+                {expertPaletteOptions.map((e) => (
                   <button
+                    key={e.slug}
                     type="button"
-                    className="dag-palette-item"
-                    aria-label={`添加${o.label}`}
-                    onClick={() => graphEdit.addGraphNodeOfType(o.value)}
+                    className="dag-palette-card"
+                    draggable
+                    aria-label={`添加专家 ${e.name}`}
+                    title={paletteOpen ? undefined : `添加专家 ${e.name}`}
+                    onClick={() => graphEdit.addGraphNodeOfType('agent', undefined, e.slug)}
+                    onDragStart={(ev) => {
+                      ev.dataTransfer.setData('application/x-bianque-chain-node', `expert:${e.slug}`);
+                      ev.dataTransfer.effectAllowed = 'copy';
+                    }}
                   >
-                    {TYPE_ICONS[o.value as ChainNodeType]}
+                    <span className="dag-palette-card-icon dag-palette-card-icon--expert">
+                      {(e.name || e.slug).trim().slice(0, 1).toUpperCase()}
+                    </span>
+                    {paletteOpen && (
+                      <span className="dag-palette-card-text">
+                        <b>{e.name || e.slug}</b>
+                        <small>{e.slug}</small>
+                      </span>
+                    )}
                   </button>
-                </Tooltip>
-              ))}
+                ))}
+                {paletteOpen && paletteOptions.length === 0 && expertPaletteOptions.length === 0 && (
+                  <div className="dag-palette-empty">没有匹配节点</div>
+                )}
+              </div>
             </div>
             <div className="dag-canvas-col">
+              {fullPage && (
+                <div className="lf-flow-tr">
+                  <Segmented
+                    size="small"
+                    value={canvasView}
+                    onChange={(v) => setCanvasView(v as 'canvas' | 'check')}
+                    options={[
+                      { value: 'canvas', label: '画布' },
+                      { value: 'check', label: '配置检查' },
+                    ]}
+                  />
+                  <Button size="small" icon={<SafetyOutlined />} loading={validating} onClick={() => void serverValidate()}>
+                    校验
+                  </Button>
+                </div>
+              )}
               <div className="dag-toolbar">
                 <div className="dag-toolbar-group">
                   <Dropdown
@@ -801,7 +1104,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       onClick: ({ key }) => graphEdit.addGraphNodeOfType(key),
                     }}
                   >
-                    <Button size="small" type="primary" ghost icon={<PlusOutlined />}>
+                    <Button size="small" type="primary" ghost icon={<PlusOutlined />} aria-label="添加节点">
                       {selected ? '在此之后添加节点' : '添加节点'}
                     </Button>
                   </Dropdown>
@@ -810,9 +1113,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       size="small"
                       type={conn.connectMode ? 'primary' : 'default'}
                       icon={<DeploymentUnitOutlined />}
+                      aria-label="连线模式"
                       onClick={() => conn.toggleConnectMode()}
                     >
                       连线模式
+                    </Button>
+                  </Tooltip>
+                  <Tooltip title="清除手工位置，按拓扑重新自动布局（可撤销）">
+                    <Button size="small" icon={<CompressOutlined />} aria-label="自动整理" onClick={() => graphEdit.clearNodePositions()}>
+                      自动整理
                     </Button>
                   </Tooltip>
                 </div>
@@ -823,6 +1132,28 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                 <Tooltip title="重做（⇧⌘Z / Ctrl+Shift+Z）">
                   <Button size="small" aria-label="重做" icon={<RedoOutlined />} disabled={!historyCanRedo(history)} onClick={redoSpec} />
                 </Tooltip>
+                {fullPage && (
+                  <>
+                    <span className="dag-toolbar-sep" />
+                    <Tooltip title="缩小（滚轮同样可缩放）">
+                      <Button size="small" aria-label="缩小画布" icon={<MinusOutlined />} onClick={() => canvasRef.current?.zoom(1 / 1.2)} />
+                    </Tooltip>
+                    <Tooltip title="重置为 100%">
+                      <Button size="small" type="text" aria-label="重置缩放" onClick={() => canvasRef.current?.zoom(1 / Math.max(0.01, zoomPct))}>
+                        {Math.round(zoomPct * 100)}%
+                      </Button>
+                    </Tooltip>
+                    <Tooltip title="放大（滚轮同样可缩放）">
+                      <Button size="small" aria-label="放大画布" icon={<PlusOutlined />} onClick={() => canvasRef.current?.zoom(1.2)} />
+                    </Tooltip>
+                    <Tooltip title="适应画布">
+                      <Button size="small" aria-label="适应画布" icon={<ExpandOutlined />} onClick={() => canvasRef.current?.fit()} />
+                    </Tooltip>
+                    <Tooltip title={minimapOn ? '隐藏小地图' : '显示小地图'}>
+                      <Button size="small" aria-label="小地图" icon={<BorderOutlined />} onClick={() => setMinimapOn((v) => !v)} />
+                    </Tooltip>
+                  </>
+                )}
                 <span className="dag-toolbar-sep" />
                 <span className="dag-toolbar-spacer" />
                 {multiSelected.length > 0 && (
@@ -841,9 +1172,22 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                 <span className={nodeCount > nodeBudget ? 'dag-count dag-count--over' : 'dag-count'}>
                   节点 {nodeCount}/{nodeBudget}
                 </span>
-                <Button size="small" icon={<SafetyOutlined />} loading={validating} onClick={() => void serverValidate()}>
-                  服务端校验
-                </Button>
+                {!fullPage && (
+                  <>
+                    <Segmented
+                      size="small"
+                      value={canvasView}
+                      onChange={(v) => setCanvasView(v as 'canvas' | 'check')}
+                      options={[
+                        { value: 'canvas', label: '画布' },
+                        { value: 'check', label: '配置检查' },
+                      ]}
+                    />
+                    <Button size="small" icon={<SafetyOutlined />} loading={validating} onClick={() => void serverValidate()}>
+                      服务端校验
+                    </Button>
+                  </>
+                )}
               </div>
               {conn.connectMode && (
                 <div className="dag-hintbar">
@@ -857,7 +1201,22 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                   </Button>
                 </div>
               )}
-              <div className="dag-canvas-wrap">
+              <div
+                className="dag-canvas-wrap"
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes('application/x-bianque-chain-node')) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const raw = e.dataTransfer.getData('application/x-bianque-chain-node');
+                  if (!raw) return;
+                  e.preventDefault();
+                  const isExpert = raw.startsWith('expert:');
+                  const type = isExpert ? 'agent' : raw;
+                  const agent = isExpert ? raw.slice('expert:'.length) : undefined;
+                  const p = canvasRef.current?.toWorld(e.clientX, e.clientY);
+                  graphEdit.addGraphNodeOfType(type, p ? { x: p.x - 120, y: p.y - 40 } : undefined, agent);
+                }}
+              >
                 <ChainCanvas
                   ref={canvasRef}
                   spec={spec}
@@ -866,18 +1225,22 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                   selected={selected}
                   onSelect={onCanvasSelect}
                   selectedEdge={selectedEdge}
-                  onSelectEdge={setSelectedEdge}
+                  onSelectEdge={selectEdge}
                   connecting={conn.connectFrom}
                   multiSelected={multiSelected}
                   onBoxSelect={onBoxSelect}
                   connectable
-                  onConnectDragStart={(id) => conn.beginConnect(id)}
+                  onNodeMove={(id, pos) => graphEdit.moveGraphNode(id, pos)}
+                  onConnectDragStart={(id, port) => conn.beginConnect(id, port)}
                   onConnectDragEnd={(to) => {
                     // 拖到自身/空白=取消；命中别的节点=完成连线（成环由 hook 拒绝并提示）
                     if (to && to !== conn.connectFrom) conn.completeConnect(to);
                     else conn.endConnect();
                   }}
                   fitKey={open ? (creating ? 'new' : chain?.id ?? '') : 'closed'}
+                  onViewChange={setZoomPct}
+                  refitOnResize
+                  showMinimap={minimapOn}
                 />
                 <div className="dag-zoom-pill">
                   <Tooltip title="适应画布">
@@ -887,14 +1250,33 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                   <Tooltip title="缩小（滚轮同样可缩放）">
                     <Button size="small" type="text" aria-label="缩小画布" icon={<MinusOutlined />} onClick={() => canvasRef.current?.zoom(1 / 1.2)} />
                   </Tooltip>
+                  <Tooltip title="重置为 100%">
+                    <Button size="small" type="text" aria-label="重置缩放" onClick={() => canvasRef.current?.zoom(1 / Math.max(0.01, zoomPct))}>
+                      {Math.round(zoomPct * 100)}%
+                    </Button>
+                  </Tooltip>
                   <Tooltip title="放大（滚轮同样可缩放）">
                     <Button size="small" type="text" aria-label="放大画布" icon={<PlusOutlined />} onClick={() => canvasRef.current?.zoom(1.2)} />
+                  </Tooltip>
+                  <span className="dag-zoom-pill-sep" />
+                  <Tooltip title={minimapOn ? '隐藏小地图' : '显示小地图'}>
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label="小地图"
+                      icon={<BorderOutlined />}
+                      onClick={() => setMinimapOn((v) => !v)}
+                    />
                   </Tooltip>
                 </div>
               </div>
             </div>
 
-            <div className="dag-panel">
+            <div
+              className={`dag-panel${
+                fullPage && !selectedGraphNode && !selectedEdgeVM && !conn.connectFrom ? ' dag-panel--hidden' : ''
+              }`}
+            >
               {(
                 conn.connectFrom ? (
                   <div className="dag-branches">
@@ -938,6 +1320,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       edges={spec.edges ?? []}
                       experts={experts}
                       mcps={mcps}
+                      chainOptions={chainOptions}
                       onChange={graphEdit.updateGraphNode}
                       onRename={(newId) => graphEdit.renameGraphNodeById(selectedGraphNode.id, newId)}
                       onRenameCase={(oldCaseId, newCaseId) =>
@@ -949,6 +1332,11 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       <Tooltip title="以该节点为源发起连线（等效：开连线模式后点它）——再点目标节点完成">
                         <Button size="small" icon={<DeploymentUnitOutlined />} onClick={() => conn.beginConnect(selectedGraphNode.id)}>
                           从该节点连出
+                        </Button>
+                      </Tooltip>
+                      <Tooltip title="复制节点配置（不含连线；新节点自动避让 id）">
+                        <Button size="small" icon={<CopyOutlined />} onClick={() => graphEdit.duplicateGraphNodeById(selectedGraphNode.id)}>
+                          复制节点
                         </Button>
                       </Tooltip>
                       <Popconfirm title="删除该节点（连带摘掉它的出入边）？" onConfirm={() => graphEdit.removeGraphNodeById(selectedGraphNode.id)}>
@@ -977,6 +1365,13 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                       onChange={(v) => graphEdit.reconnectEdgeTo(String(v))}
                       popupMatchSelectWidth={false}
                     />
+                    <div style={{ marginTop: 10 }}>
+                      <EdgeConditionPanel
+                        edge={selectedEdgeVM}
+                        source={edgeSourceNode}
+                        onChange={graphEdit.updateSelectedEdge}
+                      />
+                    </div>
                     <Button size="small" danger icon={<StopOutlined />} style={{ marginTop: 8 }} onClick={() => graphEdit.removeSelectedEdge()}>
                       删除这条边
                     </Button>
@@ -1009,7 +1404,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                           onClick={() => {
                             if (!loc.target) return;
                             if (loc.path) setSelected(loc.path);
-                            else if (loc.edgeIdx !== null) setSelectedEdge(`e${loc.edgeIdx}`);
+                            else if (loc.edgeIdx !== null) selectEdge(`e${loc.edgeIdx}`);
                           }}
                           title={loc.target ? '点击定位该节点' : undefined}
                         >
@@ -1049,7 +1444,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, onClose, on
                                 onClick={() => {
                                   if (!loc.target) return;
                                   if (loc.path) setSelected(loc.path);
-                                  else if (loc.edgeIdx !== null) setSelectedEdge(`e${loc.edgeIdx}`);
+                                  else if (loc.edgeIdx !== null) selectEdge(`e${loc.edgeIdx}`);
                                 }}
                                 title={loc.target ? '点击定位该节点' : undefined}
                               >

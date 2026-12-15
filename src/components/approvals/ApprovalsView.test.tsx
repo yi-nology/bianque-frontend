@@ -115,8 +115,9 @@ describe('ApprovalsView', () => {
   it('渲染待审批行：短码会话列、风险 Tag、L4 二次确认态、共 N 单', async () => {
     render(<AntApp><ApprovalsView /></AntApp>);
     expect(await screen.findByText('appr-a')).toBeTruthy();
+    fireEvent.click(screen.getByText('表格'));
+    expect(await screen.findByText('共 2 单')).toBeTruthy();
     expect(screen.getAllByText(/0913-/).length).toBeGreaterThanOrEqual(2); // 会话列显示 case 短码
-    expect(screen.getByText('共 2 单')).toBeTruthy();
     expect(screen.getByText('待二次确认')).toBeTruthy(); // l4_first_at 且 pending
   });
 
@@ -151,6 +152,8 @@ describe('ApprovalsView', () => {
     vi.mocked(listApprovals).mockResolvedValue(decided);
     render(<AntApp><ApprovalsView /></AntApp>);
     expect(await screen.findByText('appr-p')).toBeTruthy();
+    fireEvent.click(screen.getByText('表格'));
+    expect(await screen.findByText(/部分放行：第 1、3 步/)).toBeTruthy();
     expect(screen.getAllByText(/部分放行：第 1、3 步/).length).toBe(1);
   });
 
@@ -238,6 +241,8 @@ describe('审批批量操作（逐单复用 decide 端点）', () => {
     });
     const { container } = render(<AntApp><ApprovalsView /></AntApp>);
     await screen.findByText('appr-ok');
+    fireEvent.click(screen.getByText('表格'));
+    await waitFor(() => expect(container.querySelector('.ant-table-tbody tr.ant-table-row')).toBeTruthy());
     const firstRow = container.querySelector('.ant-table-tbody tr.ant-table-row');
     const box = firstRow?.querySelector('input[type="checkbox"]');
     expect(box).toBeTruthy();
@@ -256,6 +261,8 @@ describe('审批批量操作（逐单复用 decide 端点）', () => {
     });
     const { container } = render(<AntApp><ApprovalsView /></AntApp>);
     await screen.findByText('appr-l4');
+    fireEvent.click(screen.getByText('表格'));
+    await waitFor(() => expect(container.querySelector('.ant-table-tbody input[type="checkbox"]')).toBeTruthy());
     const box = container.querySelector('.ant-table-tbody input[type="checkbox"]');
     expect(box).toBeTruthy();
     fireEvent.click(box as Element);

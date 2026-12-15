@@ -72,7 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   storeState.automations = [];
   storeState.loaded = true;
-  window.location.hash = '#/workflows?tab=schedules';
+  window.location.hash = '#/schedules';
 });
 
 afterEach(() => cleanup());
@@ -165,7 +165,7 @@ describe('AutomationsView 卡片列表（批610）', () => {
     // Dropdown 为懒挂载，等菜单出现再点
     return screen.findByText('编辑').then((editItem) => {
       fireEvent.click(editItem);
-      expect(window.location.hash).toBe('#/workflows?tab=schedules&edit=a1');
+      expect(window.location.hash).toBe('#/schedules?edit=a1');
     });
   });
 });
@@ -174,7 +174,7 @@ describe('AutomationsView 卡片列表（批610）', () => {
 // 因此断言编辑页表单已预填，而不是草稿还在 store 里）。
 describe('AutomationsView 批618 模板目录', () => {
   it('空态显示模板卡，点击后编辑页按模板预填', async () => {
-    window.location.hash = '#/workflows?tab=schedules';
+    window.location.hash = '#/schedules';
     render(<AntApp><AutomationsView /></AntApp>);
     const cards = screen.getAllByTestId('automation-template');
     expect(cards.length).toBeGreaterThanOrEqual(4);

@@ -384,7 +384,7 @@ export function KnowledgeView() {
             <Space.Compact style={{ width: '100%' }}>
               <Input
                 size="large"
-                placeholder="检索运维知识、历史案例处理经验…（回车检索）"
+                placeholder="检索知识库、历史案例与专业经验…（回车检索）"
                 prefix={<SearchOutlined />}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}

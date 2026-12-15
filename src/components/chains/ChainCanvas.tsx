@@ -3,13 +3,26 @@
 // 结构编辑与属性面板归 ChainDagEditor；这里不持有业务状态，states 由调用方折叠注入。
 // v3 图模型单模型（批621：v2 树布局 buildChainGraph 已删）。
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { buildGraphDag, chainTypeMeta, edgeCurve } from '../../utils/chainGraph';
+import type { ReactNode } from 'react';
+import {
+  AimOutlined,
+  ApartmentOutlined,
+  BellOutlined,
+  ForkOutlined,
+  QuestionCircleOutlined,
+  ThunderboltOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
+import { buildGraphDag, chainTypeMeta } from '../../utils/chainGraph';
 import type { ChainSpecVM, DagEdgeVM, DagNodeVM } from '../../utils/chainGraph';
 import type { ChainNodeRunState } from '../../utils/chainRuntime';
 
 export interface ChainCanvasHandle {
   fit(): void;
   zoom(factor: number): void;
+  getZoom(): number;
+  /** 屏幕坐标 → 图坐标（palette 拖放落位用）。 */
+  toWorld(clientX: number, clientY: number): { x: number; y: number };
 }
 
 export interface ChainCanvasProps {
@@ -30,10 +43,18 @@ export interface ChainCanvasProps {
   onBoxSelect?: (ids: string[]) => void;
   /** 图模型编辑态：节点底部渲染连线手柄，按住拖到目标节点=连线（批620）。 */
   connectable?: boolean;
-  onConnectDragStart?: (fromId: string) => void;
+  /** 图模型编辑态：节点可拖拽改手工位置（LoopForge 节点拖拽对位）；缺省=只读/自动布局。 */
+  onNodeMove?: (id: string, position: { x: number; y: number }) => void;
+  onConnectDragStart?: (fromId: string, port?: string) => void;
   /** 松手时命中节点=目标 id；落在空白/自身=null（调用方取消连线）。 */
   onConnectDragEnd?: (toId: string | null) => void;
   fitKey?: string | number; // 变化时重新自动适应画布（打开/切换链）
+  /** 缩放变化回调（编辑器显示百分比）。 */
+  onViewChange?: (zoom: number) => void;
+  /** 容器尺寸变化时自动 fit（抽屉/全页切换；编辑态用）。 */
+  refitOnResize?: boolean;
+  /** 右下角小地图（LoopForge minimap 对位）。 */
+  showMinimap?: boolean;
   emptyHint?: string;
 }
 
@@ -45,6 +66,20 @@ interface View {
 
 const K_MIN = 0.35;
 const K_MAX = 1.6;
+// 端口几何（LoopForge 节点卡对位）：输入在左缘 26px，成功/失败出口在底部两行。
+const PORT_IN_Y = 26;
+const OUT_OK_Y = (h: number): number => h - 38;
+const OUT_RJ_Y = (h: number): number => h - 16;
+// 节点卡 tile 图标（与属性面板 TYPE_ICONS 同语义；此处独立映射避免画布反向依赖面板）。
+const NODE_TILE_ICON: Record<string, ReactNode> = {
+  agent: <UserSwitchOutlined />,
+  tool: <ThunderboltOutlined />,
+  condition: <ForkOutlined />,
+  approval: <QuestionCircleOutlined />,
+  notify: <BellOutlined />,
+  execute: <AimOutlined />,
+  chain: <ApartmentOutlined />,
+};
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
@@ -94,10 +129,12 @@ function zoomAt(v: View, mx: number, my: number, factor: number): View {
 }
 
 export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(function ChainCanvas(
-  { spec, expertNames, problems, states, selected, onSelect, selectedEdge, onSelectEdge, connecting, multiSelected, onBoxSelect, connectable, onConnectDragStart, onConnectDragEnd, fitKey, emptyHint },
+  { spec, expertNames, problems, states, selected, onSelect, selectedEdge, onSelectEdge, connecting, multiSelected, onBoxSelect, connectable, onNodeMove, onConnectDragStart, onConnectDragEnd, fitKey, onViewChange, refitOnResize, showMinimap, emptyHint },
   ref,
 ) {
   const [view, setView] = useState<View>({ x: 40, y: 24, k: 1 });
+  // 容器可视尺寸（小地图视口矩形 / 点击居中）。
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panRef = useRef<{ sx: number; sy: number; vx: number; vy: number } | null>(null);
   // 框选矩形（画布坐标）：起点 + 当前位置。
@@ -131,7 +168,42 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
   useImperativeHandle(ref, () => ({
     fit,
     zoom: (factor: number): void => setView((v) => zoomAt(v, 0, 0, factor)),
+    getZoom: (): number => viewRef.current.k,
+    toWorld: (clientX: number, clientY: number): { x: number; y: number } => toGraphPoint(clientX, clientY),
   }));
+
+  // 缩放百分比回传（编辑器页脚显示）与容器尺寸变化自动 fit。
+  useEffect(() => {
+    onViewChange?.(view.k);
+  }, [view.k, onViewChange]);
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  useEffect(() => {
+    if (!refitOnResize) return;
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => fitRef.current());
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [refitOnResize]);
+
+  // 小地图容器尺寸（独立于 refit，纯展示）。
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = (): void => setBoxSize({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // 滚轮缩放（原生绑定以 preventDefault，防外层容器滚动）
   useEffect(() => {
@@ -203,31 +275,49 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
   }, [fitKey]);
 
   // ── 边渲染几何（svg 与节点同处变换容器内，直接用图坐标）──
-  // 长边走「中点偏移」曲线（edgeCurve）：横穿两列时弓出绕开中间节点行。
-  const edgePath = (e: DagEdgeVM): string => {
-    const a = byId[e.from];
-    const b = byId[e.to];
-    if (!a || !b) return '';
-    const x1 = a.x + a.w / 2;
-    const y1 = a.y + a.h;
-    const x2 = b.x + b.w / 2;
-    const y2 = b.y;
-    if (e.cls === 'bypass' && e.bend) {
-      const bx = (x1 + x2) / 2 + e.bend;
-      const my = (y1 + y2) / 2;
-      return `M ${x1} ${y1} Q ${bx} ${my}, ${x2} ${y2}`;
-    }
-    return edgeCurve(x1, y1, x2, y2).d;
-  };
-  const edgeMid = (e: DagEdgeVM): { x: number; y: number } | null => {
+  // 横向边（LoopForge 对位）：源节点右缘出口 → 目标节点左缘入口。
+  const edgePorts = (e: DagEdgeVM): { x1: number; y1: number; x2: number; y2: number } | null => {
     const a = byId[e.from];
     const b = byId[e.to];
     if (!a || !b) return null;
+    const x1 = a.x + a.w;
+    const y1 = a.kind === 'start' ? a.y + a.h / 2 : a.y + (e.port === 'fail' ? OUT_RJ_Y(a.h) : OUT_OK_Y(a.h));
+    const x2 = b.x;
+    const y2 = b.kind === 'end' ? b.y + b.h / 2 : b.y + PORT_IN_Y;
+    return { x1, y1, x2, y2 };
+  };
+  // 正向短边（层间距 < 100）：控制点距离不得超过半程，否则 x1+dx > x2-dx
+  // 会形成反向控制点 → 三次贝塞尔自交「打圈」。
+  const curveDx = (x1: number, x2: number): number => {
+    const dist = x2 - x1;
+    if (dist > 0) return Math.min(Math.max(24, dist * 0.45), dist / 2);
+    return Math.max(50, Math.abs(dist) * 0.45);
+  };
+  const edgePath = (e: DagEdgeVM): string => {
+    const p = edgePorts(e);
+    if (!p) return '';
+    const { x1, y1, x2, y2 } = p;
     if (e.cls === 'bypass' && e.bend) {
-      // 二次贝塞尔 t=0.5 点：0.25·P0 + 0.5·P1 + 0.25·P2
-      return { x: (a.x + a.w / 2 + b.x + b.w / 2) / 2 + e.bend / 2, y: (a.y + a.h + b.y) / 2 };
+      const bx = (x1 + x2) / 2;
+      const by = (y1 + y2) / 2 + e.bend;
+      return `M ${x1} ${y1} Q ${bx} ${by}, ${x2} ${y2}`;
     }
-    return edgeCurve(a.x + a.w / 2, a.y + a.h, b.x + b.w / 2, b.y).mid;
+    const dx = curveDx(x1, x2);
+    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+  };
+  const edgeMid = (e: DagEdgeVM): { x: number; y: number } | null => {
+    const p = edgePorts(e);
+    if (!p) return null;
+    const { x1, y1, x2, y2 } = p;
+    if (e.cls === 'bypass' && e.bend) {
+      const bx = (x1 + x2) / 2;
+      const by = (y1 + y2) / 2 + e.bend;
+      return { x: 0.25 * x1 + 0.5 * bx + 0.25 * x2, y: 0.25 * y1 + 0.5 * by + 0.25 * y2 };
+    }
+    const dx = curveDx(x1, x2);
+    const c1 = { x: x1 + dx, y: y1 };
+    const c2 = { x: x2 - dx, y: y2 };
+    return { x: (x1 + 3 * c1.x + 3 * c2.x + x2) / 8, y: (y1 + 3 * c1.y + 3 * c2.y + y2) / 8 };
   };
 
   // ── 框选（Shift+拖拽）：屏幕坐标 → 画布坐标 ──
@@ -255,6 +345,7 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
     <div
       ref={containerRef}
       className="dag-canvas"
+      style={{ backgroundSize: `${18 * view.k}px ${18 * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onMouseDown={(e) => {
         if (e.target !== e.currentTarget) return;
         // Shift+拖拽 = 框选（多选）；普通拖拽 = 平移画布。
@@ -367,6 +458,7 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
               className={[
                 'dag-node',
                 `dag-node--${n.kind}`,
+                onNodeMove ? 'dag-node--movable' : '',
                 n.invalid ? 'dag-node--invalid' : '',
                 isSel ? 'dag-node--selected' : '',
                 st ? `dag-node--st-${st.status}` : '',
@@ -375,6 +467,43 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
                 .join(' ')}
               style={{ left: n.x, top: n.y, width: n.w, height: n.h, ['--dag-c' as string]: chainTypeMeta(n.kind)?.color }}
               onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                if (!onNodeMove || e.button !== 0) return;
+                if ((e.target as HTMLElement).closest('[data-no-drag]')) return;
+                e.stopPropagation();
+                e.preventDefault();
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const origin = { x: n.x, y: n.y };
+                let moved = false;
+                let latest = origin;
+                let raf = 0;
+                const flush = (): void => {
+                  raf = 0;
+                  onNodeMove(n.id, latest);
+                };
+                const move = (ev: PointerEvent): void => {
+                  const dx = (ev.clientX - startX) / viewRef.current.k;
+                  const dy = (ev.clientY - startY) / viewRef.current.k;
+                  if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 3) return;
+                  moved = true;
+                  latest = { x: origin.x + dx, y: origin.y + dy };
+                  if (!raf) raf = requestAnimationFrame(flush);
+                };
+                const up = (): void => {
+                  window.removeEventListener('pointermove', move);
+                  window.removeEventListener('pointerup', up);
+                  window.removeEventListener('pointercancel', up);
+                  if (raf) {
+                    cancelAnimationFrame(raf);
+                    raf = 0;
+                  }
+                  if (moved) onNodeMove(n.id, latest);
+                };
+                window.addEventListener('pointermove', move);
+                window.addEventListener('pointerup', up);
+                window.addEventListener('pointercancel', up);
+              }}
               onClick={() => onSelect?.(n.id)}
               title={connecting === n.id ? '已选为连线源节点——点击目标节点完成连线' : n.title}
             >
@@ -385,44 +514,110 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
                   title={st?.branch ? `${vis.label}（${st.branch === 'then' ? '命中' : '未命中'}）` : vis.label}
                 />
               )}
-              <div className="dag-node-badge">{n.badge}</div>
-              <div className="dag-node-title" title={n.title}>
-                {n.title}
+              <span className="dag-port dag-port--in" data-no-drag="" aria-hidden="true" style={{ top: PORT_IN_Y - 6 }} />
+              <div className="dag-node-head">
+                <span className="dag-node-tile">{NODE_TILE_ICON[n.kind] ?? n.badge.slice(0, 1)}</span>
+                <div className="dag-node-headtext">
+                  <div className="dag-node-title" title={n.title}>
+                    {n.title}
+                  </div>
+                  <div className="dag-node-sub" title={n.sub}>
+                    {n.sub}
+                  </div>
+                </div>
               </div>
-              <div className="dag-node-sub" title={n.sub}>
-                {n.sub}
+              <div className="dag-node-body">
+                <span className="dag-node-badge">{n.badge}</span>
+                {(n.tags ?? []).slice(0, 2).map((t) => (
+                  <span key={t} className="dag-node-tag" title={t}>
+                    {t}
+                  </span>
+                ))}
               </div>
-              {connectable && onConnectDragStart && (
-                <div
-                  title="拖拽到目标节点完成连线"
-                  aria-label={`从 ${n.id} 拖拽连线`}
-                  style={{
-                    position: 'absolute',
-                    left: '50%',
-                    bottom: -5,
-                    width: 10,
-                    height: 10,
-                    marginLeft: -5,
-                    borderRadius: '50%',
-                    background: 'var(--fn-color-brand)',
-                    border: '2px solid var(--fn-bg-primary)',
-                    cursor: 'crosshair',
-                  }}
-                  onMouseDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    dragRef.current = { from: n.id };
-                    setDragConnect({ from: n.id, x1: n.x + n.w / 2, y1: n.y + n.h, x2: n.x + n.w / 2, y2: n.y + n.h });
-                    onConnectDragStart(n.id);
-                  }}
-                />
-              )}
+              <div className="dag-node-outs">
+                <div className="dag-node-out dag-node-out--ok">
+                  <span>成功</span>
+                  {connectable && onConnectDragStart && (
+                    <span
+                      className="dag-port dag-port--out"
+                      role="button"
+                      aria-label={`从 ${n.id} 拖拽连线`}
+                      title="拖拽到目标节点完成连线"
+                      data-no-drag=""
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const y = n.y + OUT_OK_Y(n.h);
+                        dragRef.current = { from: n.id };
+                        setDragConnect({ from: n.id, x1: n.x + n.w, y1: y, x2: n.x + n.w, y2: y });
+                        // condition 节点的出边端口是 case id（无 out），交给 beginConnect 取首个 case。
+                        onConnectDragStart(n.id, n.kind === 'condition' ? undefined : 'out');
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="dag-node-out dag-node-out--rj">
+                  <span>失败打回</span>
+                  {connectable && onConnectDragStart && (
+                    <span
+                      className="dag-port dag-port--out dag-port--rj"
+                      role="button"
+                      aria-label={`从 ${n.id} 拖拽失败连线`}
+                      title="拖拽到要打回的上游节点"
+                      data-no-drag=""
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const y = n.y + OUT_RJ_Y(n.h);
+                        dragRef.current = { from: n.id };
+                        setDragConnect({ from: n.id, x1: n.x + n.w, y1: y, x2: n.x + n.w, y2: y });
+                        onConnectDragStart(n.id, 'fail');
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
           );
         })}
       </div>
       {(spec.nodes ?? []).length === 0 && (
         <div className="dag-hint">{emptyHint ?? '空图：用左上「添加节点」放入第一个节点'}</div>
+      )}
+      {showMinimap && (
+        <div
+          className="dag-minimap"
+          aria-label="小地图"
+          onClick={(e) => {
+            const svg = e.currentTarget.querySelector('svg');
+            if (!svg || typeof svg.getScreenCTM !== 'function' || typeof svg.createSVGPoint !== 'function') return;
+            const ctm = svg.getScreenCTM();
+            if (!ctm) return;
+            const pt = svg.createSVGPoint();
+            pt.x = e.clientX;
+            pt.y = e.clientY;
+            const p = pt.matrixTransform(ctm.inverse());
+            const w = boxSize.w || containerRef.current?.clientWidth || 0;
+            const h = boxSize.h || containerRef.current?.clientHeight || 0;
+            setView((v) => ({ ...v, x: w / 2 - p.x * v.k, y: h / 2 - p.y * v.k }));
+          }}
+        >
+          <svg viewBox={`0 0 ${Math.max(1, graph.width)} ${Math.max(1, graph.height)}`} preserveAspectRatio="xMidYMid meet">
+            {graph.nodes.map((n) => (
+              <rect key={n.id} className={`dag-mm-node dag-mm-node--${n.kind}`} x={n.x} y={n.y} width={n.w} height={n.h} rx={6} />
+            ))}
+            {boxSize.w > 0 && boxSize.h > 0 && (
+              <rect
+                className="dag-mm-view"
+                x={-view.x / view.k}
+                y={-view.y / view.k}
+                width={boxSize.w / view.k}
+                height={boxSize.h / view.k}
+                rx={4}
+              />
+            )}
+          </svg>
+        </div>
       )}
 
     </div>

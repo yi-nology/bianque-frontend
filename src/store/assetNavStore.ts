@@ -40,6 +40,9 @@ function resolveHash(hash: string): { view: AssetView; hash: string } | null {
   // id 由 RequirementsView 自行解析打开详情抽屉。形态与会话深链 #/sessions/<id> 同款；
   // parseViewHash 只认单段 #/<key>，故三段式在此先判（其余多段形态仍返 null）。
   if (/^#\/requirements\/\d+$/.test(hash)) return { view: 'requirements', hash };
+  // 工作流编辑器全页深链 #/workflows/<chain_id>（LoopForge #/flow/<id> 对位）：
+  // view 归工作流页、hash 原样保留，ChainsView 自行解析并全屏打开编辑器。
+  if (/^#\/workflows\/[A-Za-z0-9_-]+$/.test(hash)) return { view: 'workflows', hash };
   // P3 运行详情页深链 #/rundetail/<session_id>（同款三段式）：hash 原样保留，
   // id 由 RunDetailPage 自行解析。
   if (/^#\/rundetail\/[A-Za-z0-9_-]+$/.test(hash)) return { view: 'rundetail', hash };

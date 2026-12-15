@@ -8,12 +8,12 @@
 import { App as AntApp, Button, Select, Tooltip, Upload } from 'antd';
 import { Attachments, Sender } from '@ant-design/x';
 import {
+  BarChartOutlined,
   BugOutlined,
   DeleteOutlined,
+  FileSearchOutlined,
+  FileTextOutlined,
   PaperClipOutlined,
-  QuestionCircleOutlined,
-  SafetyCertificateOutlined,
-  ScanOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -73,36 +73,36 @@ export function resolveTarget(target: string): { host: string; cluster: string }
 // 描述与 e2e/评测用例同源的表达习惯——点卡等同于一次真实提问；steps 只做流程提示。
 const START_CARDS = [
   {
-    key: 'incident',
+    key: 'research',
     tone: 'blue',
-    icon: <BugOutlined />,
-    title: '排查线上故障',
-    description: 'web-01 负载飙到 8，接口大量超时，帮忙排查',
-    steps: ['描述现象', '识别目标', '开始诊断'],
+    icon: <FileSearchOutlined />,
+    title: '调研分析',
+    description: '帮我调研这个方向的竞品与方案，输出一份对比结论',
+    steps: ['明确问题', '检索资料', '输出结论'],
   },
   {
-    key: 'patrol',
+    key: 'writing',
     tone: 'green',
-    icon: <ScanOutlined />,
-    title: '变更前巡检',
-    description: '变更前巡检，检查系统健康状态并输出风险清单',
-    steps: ['全面巡检', '风险清单', '处置建议'],
+    icon: <FileTextOutlined />,
+    title: '文档撰写',
+    description: '把这个主题整理成一份结构清晰的技术文档',
+    steps: ['梳理结构', '撰写正文', '审校定稿'],
   },
   {
-    key: 'security',
+    key: 'incident',
     tone: 'amber',
-    icon: <SafetyCertificateOutlined />,
-    title: '安全基线审计',
-    description: '帮我审计一下这台机器的安全配置',
-    steps: ['基线核查', '差距清单', '加固建议'],
+    icon: <BugOutlined />,
+    title: '故障排查',
+    description: 'web-01 负载飙到 8，接口大量超时，帮忙排查',
+    steps: ['描述现象', '识别目标', '定位根因'],
   },
   {
-    key: 'qa',
+    key: 'data',
     tone: 'violet',
-    icon: <QuestionCircleOutlined />,
-    title: '运维问答',
-    description: 'K8s Pod 频繁重启一般是什么原因？',
-    steps: ['问题澄清', '知识检索', '结论建议'],
+    icon: <BarChartOutlined />,
+    title: '数据分析',
+    description: '分析这组数据，找出关键变化与异常点并给出建议',
+    steps: ['理解口径', '分析数据', '给出结论'],
   },
 ];
 
@@ -242,16 +242,16 @@ export function Welcome(props: {
         <div className="welcome-brand-text">
           {/* 定位四层（loopforge hero 同构）：品类标签 → 主标语 → 怎么做到的 → 能力短签。
               分时问候降级并入 sub 开头（greetingOf 词表与测试不动），首屏第一眼是定位。 */}
-          <div className="welcome-eyebrow welcome-enter">扁鹊 多智能体</div>
+          <div className="welcome-eyebrow welcome-enter">扁鹊 智能</div>
           <h1 className="welcome-title welcome-enter welcome-enter--title">
-            把运维专家的经验，变成 Agent 可执行的诊断。
+            把专业经验，变成 Agent 可执行的工作流。
           </h1>
           <p className="welcome-sub welcome-enter welcome-enter--sub">
-            {greetingOf(hour)} · 描述问题，意图路由自动分诊；多智能体采集证据、合议结论，处置建议经审批闸门把关，诊断经验沉淀进知识飞轮。可自主部署。
+            {greetingOf(hour)} · 描述任务，意图路由自动分派专业角色；多智能体协作、证据与产物留痕，关键动作经审批闸门把关，经验沉淀进知识飞轮。可自主部署。
           </p>
           <div className="welcome-caps welcome-enter" aria-label="产品能力">
             <span>自动意图路由</span>
-            <span>多专家证据会诊</span>
+            <span>专业角色协作</span>
             <span>审批闸门全程生效</span>
           </div>
         </div>
@@ -337,7 +337,7 @@ export function Welcome(props: {
             }
           }}
           loading={busy}
-          placeholder="描述问题即可，如：web-01 负载飙到 8，接口超时；输入 @ 可引用主机/知识/技能"
+          placeholder="描述任务即可，如：调研一个方向、分析一组数据或排查线上故障；输入 @ 可引用主机/知识/技能"
           prefix={
             <Upload
               multiple
@@ -347,7 +347,7 @@ export function Welcome(props: {
                 return Upload.LIST_IGNORE; // 手动接管：进度走待发芯片
               }}
             >
-              <Tooltip title="附日志 / 配置 / 截图（文本类内容会随本轮诊断一并分析）">
+              <Tooltip title="附日志 / 配置 / 文档 / 截图（文本类内容会随本轮任务一并分析）">
                 <Button size="small" type="text" loading={uploading} icon={<PaperClipOutlined />} aria-label="上传附件" />
               </Tooltip>
             </Upload>
@@ -380,7 +380,7 @@ export function Welcome(props: {
               <Select
                 size="small"
                 variant="borderless"
-                aria-label="诊断目标"
+                aria-label="任务目标"
                 value={target}
                 options={targetOptions}
                 onChange={(v) => setTarget(String(v))}

@@ -30,7 +30,7 @@ export function parseChainSpec(yaml: string): ChainSpecVM {
   if (version >= GRAPH_VERSION) return parseGraphDoc(o, version);
   // v2 树模型已随 v3 单模型化退役（批621，用户令「V2 的数据全部作废」）。
   // 显式报错而不是回落空图：静默回落会把「打开旧链」变成「打开一张空图」。
-  throw new Error('该工作流是 v2 旧模型（steps 树），已随 v3 单模型化退役——旧数据作废，请在编排链页删除后按 v3 重建');
+  throw new Error('该工作流是 v2 旧模型（steps 树），已随 v3 单模型化退役——旧数据作废，请在工作流页删除后按 v3 重建');
 }
 
 // 顶层 version 取值：数字优先，数字串兜底（YAML 手编写成 "3" 也走图模型，
@@ -128,6 +128,13 @@ function toGraphNodes(v: unknown): GraphNodeVM[] {
     }
     if (o.timeout_sec !== undefined) n.timeout_sec = num(o.timeout_sec) ?? 0;
     if (o.join !== undefined) n.join = str(o.join);
+    // 画布手工位置：只认有限数值；缺省/脏值回退自动布局（不阻断解析）。
+    if (o.position !== undefined && o.position !== null) {
+      const p = asRecord(o.position);
+      const x = num(p?.x);
+      const y = num(p?.y);
+      if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y)) n.position = { x, y };
+    }
     return n;
   });
 }

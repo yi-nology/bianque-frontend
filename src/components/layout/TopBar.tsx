@@ -70,6 +70,11 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
   // ROUTES 项 header=false 的视图自带 H1，标题/副标题块隐藏（动作槽/断连/默认口令照挂）。
   const routeMeta = ROUTES.find((r) => r.key === view);
   const showTitleBlock = !routeMeta || !('header' in routeMeta) || (routeMeta.header as boolean);
+  // 个人/平台基础段与项目无关：隐藏顶栏项目选择器，避免「在个人设置里切项目」的错觉。
+  const hideProjectSelect =
+    view === 'settings' &&
+    !!settingsTab &&
+    ['appearance', 'account', 'assistant', 'model', 'governance', 'notify'].includes(settingsTab);
 
   return (
     <div className="page-title-row">
@@ -88,7 +93,7 @@ export function TopBar({ view, showDisconnect }: { view: AssetView; showDisconne
         {headerActions}
         {/* 项目切换位（LF 顶栏「LOOP · LoopForge 切换项目」对位）：单源复用 composer
             同款 ProjectSelect；会话视图由 SessionHeader 自管页头不渲染本行（本组件）。 */}
-        <ProjectSelect />
+        {!hideProjectSelect && <ProjectSelect />}
         {loggedIn ? (
           // 登录态：身份/角色/改密/退出**全部收进侧栏底部用户菜单**（批次四百四十九：
           // 顶栏那组与侧栏菜单功能重复 ⇒ 整块删除；改密入口随之迁到菜单里）。

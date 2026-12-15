@@ -87,7 +87,7 @@ describe('HistoryColumn（两级壳 P0：会话历史第二列）', () => {
 
   it('open=true：品牌词 + ⇄ 收起 + SessionHistory（refresh 透传）', () => {
     renderCol(true);
-    expect(screen.getByText('扁鹊 · 智能')).toBeTruthy();
+    expect(screen.getByText('扁鹊 智能')).toBeTruthy();
     expect(screen.getByTestId('session-history').getAttribute('data-has-refresh')).toBe('1');
     expect(screen.getByRole('button', { name: '收起会话历史栏' })).toBeTruthy();
   });
@@ -99,6 +99,6 @@ describe('HistoryColumn（两级壳 P0：会话历史第二列）', () => {
     cleanup();
     renderCol(false);
     expect(screen.queryByTestId('session-history')).toBeNull();
-    expect(screen.queryByText('扁鹊 · 智能')).toBeNull();
+    expect(screen.queryByText('扁鹊 智能')).toBeNull();
   });
 });

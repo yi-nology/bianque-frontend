@@ -200,16 +200,16 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
                 },
                 {
                   key: 'autos',
-                  label: `自动化 ${automations.length > 0 ? `(${automations.length})` : ''}`,
+                  label: `定时任务 ${automations.length > 0 ? `(${automations.length})` : ''}`,
                   children: (
                     <AssetList
-                      empty="没有挂团自动化——定时任务表单选本队，到点产出自动落团"
+                      empty="没有挂团定时任务——定时任务表单选本队，到点产出自动落团"
                       total={automations.length}
                       onMore={() => {
                         onClose();
-                        window.location.hash = '#/workflows';
+                        window.location.hash = '#/schedules';
                       }}
-                      moreLabel="去工作流页管理"
+                      moreLabel="去定时任务页管理"
                       rows={automations.slice(0, LIST_N).map((a) => ({
                         key: a.title,
                         primary: a.title,
@@ -226,7 +226,7 @@ export function TeamDetailDrawer({ team, open, onClose }: { team: TeamView | nul
             <Statistic title={sessions.length >= SESSIONS_LIMIT ? `会话（前 ${SESSIONS_LIMIT}）` : '会话'} value={sessions.length} />
             <Statistic title="凭证" value={credentials.length} />
             <Statistic title="知识文档" value={docs.length} />
-            <Statistic title="自动化" value={automations.length} />
+            <Statistic title="定时任务" value={automations.length} />
           </div>
           <Typography.Paragraph type="secondary" style={{ fontSize: 11, marginTop: 12, marginBottom: 0 }}>
             联动入口：会话头部「+ 团队」挂团共享；凭证/知识库建档选团队档；定时任务与事件源表单选团队；

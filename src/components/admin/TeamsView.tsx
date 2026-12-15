@@ -317,7 +317,7 @@ export function TeamsView() {
             <BianqueEmpty />
             <Typography.Paragraph type="secondary" style={{ maxWidth: 460, margin: '12px auto 16px' }}>
               你还没有加入任何团队。创建一个，把会话（挂团共享只读）、凭证与知识库（团队档）、
-              自动化与告警入口（挂团产出落团）、用量报表（团队切片）挂进来，与队友联动。
+              定时任务与告警入口（挂团产出落团）、用量报表（团队切片）挂进来，与队友联动。
             </Typography.Paragraph>
             <Button type="primary" onClick={() => setCreateOpen(true)}>
               创建第一个团队
@@ -346,7 +346,7 @@ export function TeamsView() {
       >
         <Form form={createForm} layout="vertical">
           <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: -4 }}>
-            建团后你是团队长：在成员列拉人，会话/凭证/知识库/自动化均可挂到本队与队友共享（点列表「详情」看联动面）。
+            建团后你是团队长：在成员列拉人，会话/凭证/知识库/定时任务均可挂到本队与队友共享（点列表「详情」看联动面）。
           </Typography.Paragraph>
           <Form.Item
             name="slug"

@@ -37,7 +37,7 @@ function BrandHeader() {
           登录扁鹊
         </Typography.Title>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          扁鹊 多智能体 · 提问与管理功能需登录使用
+          扁鹊 智能 · 提问与管理功能需登录使用
         </Typography.Text>
       </div>
     </div>

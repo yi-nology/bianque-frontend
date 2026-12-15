@@ -9,6 +9,7 @@ import {
   cloneGraph,
   connectGraphEdge,
   disconnectGraphEdge,
+  duplicateGraphNode,
   graphNodeType,
   nextGraphNodeId,
   newGraphNode,
@@ -18,18 +19,22 @@ import {
   renameGraphCase,
   renameGraphNode,
 } from '../../../utils/chainGraph';
-import type { ChainSpecVM, GraphEdgeVM, GraphNodeVM, GraphOpResult } from '../../../utils/chainGraph';
+import type { ChainSpecVM, GraphEdgeVM, GraphNodeVM, GraphOpResult, GraphWhenVM } from '../../../utils/chainGraph';
 
 // 与主组件 applySpec 同签名（提交进撤销栈；coalesceKey 相同且时间窗内合成一次撤销）。
 export type ApplySpec = (next: ChainSpecVM | ((prev: ChainSpecVM) => ChainSpecVM), opts?: { coalesceKey?: string }) => void;
 
 export interface GraphEditing {
   mutateGraph: (fn: (nodes: GraphNodeVM[], edges: GraphEdgeVM[]) => GraphOpResult | void) => GraphOpResult | void;
-  addGraphNodeOfType: (type: string) => void;
+  addGraphNodeOfType: (type: string, at?: { x: number; y: number }, agent?: string) => void;
   removeGraphNodeById: (id: string) => void;
   removeSelectedEdge: () => void;
   // 边重连：改这条边的终点（源与端口不动）。防环判据在算子里（摘边后判）。
   reconnectEdgeTo: (newTo: string) => void;
+  // 选中边的条件/兜底（edge.when / edge.default；两者互斥）。
+  updateSelectedEdge: (patch: { when?: GraphWhenVM; default?: boolean }) => void;
+  // 复制节点（不含连线；新 id 自动避撞）。
+  duplicateGraphNodeById: (id: string) => void;
   // 改节点 id：id 是事件/续跑/变量引用的锚点，边上的 from/to 必须同步改。
   renameGraphNodeById: (oldId: string, newId: string) => void;
   // 改 case id：case id 即**出边端口名** ⇒ 改名必须**同步改边**（批次四百三十六）。
@@ -38,6 +43,10 @@ export interface GraphEditing {
   removeGraphCaseById: (nodeId: string, caseId: string) => void;
   // 图模型节点属性改写（v3）：只改选中节点，id 变更走 renameGraphNodeById（要同步边）。
   updateGraphNode: (patch: Partial<GraphNodeVM>) => void;
+  // 画布手工位置（拖拽）：写 node.position（仅控制台视觉，后端忽略）；合并撤销。
+  moveGraphNode: (id: string, position: { x: number; y: number }) => void;
+  // 清掉全部手工位置，恢复拓扑自动布局（"自动整理"）。
+  clearNodePositions: () => void;
   // 框选批量删除（v3）：一次编辑 ⇒ 一次撤销（整批一起回来）。
   removeMultiSelected: () => void;
 }
@@ -64,9 +73,12 @@ export function useGraphEditing(opts: {
     return res;
   };
 
-  const addGraphNodeOfType = (type: string): void => {
+  const addGraphNodeOfType = (type: string, at?: { x: number; y: number }, agent?: string): void => {
     const id = nextGraphNodeId(spec.nodes ?? []);
     const node = newGraphNode(type, id);
+    // palette 专家卡：拖入即绑定该叶子专家（LoopForge 角色节点手感）。
+    if (type === 'agent' && agent) node.agent = agent;
+    if (at) node.position = { x: Math.max(0, Math.round(at.x / 10) * 10), y: Math.max(0, Math.round(at.y / 10) * 10) };
     const from = selected && selected !== id ? selected : null;
     mutateGraph((nodes, edges) => {
       nodes.push(node);
@@ -101,6 +113,32 @@ export function useGraphEditing(opts: {
     setSelectedEdge(null);
   };
 
+  // 边条件/兜底二选一：设 when 清 default，设 default 清 when，传空=无条件。
+  const updateSelectedEdge = (patch: { when?: GraphWhenVM; default?: boolean }): void => {
+    if (selectedEdgeIdx < 0) return;
+    applySpec(
+      (prev) => {
+        const edges = [...(prev.edges ?? [])];
+        const edge = edges[selectedEdgeIdx];
+        if (!edge) return prev;
+        const next = { ...edge };
+        if (patch.default === true) {
+          next.default = true;
+          delete next.when;
+        } else if (patch.when !== undefined) {
+          next.when = patch.when;
+          delete next.default;
+        } else {
+          delete next.when;
+          delete next.default;
+        }
+        edges[selectedEdgeIdx] = next;
+        return { ...prev, edges };
+      },
+      { coalesceKey: `edge:${selectedEdgeIdx}` },
+    );
+  };
+
   const reconnectEdgeTo = (newTo: string): void => {
     if (selectedEdgeIdx < 0) return;
     const res = mutateGraph((nodes, edges) => reconnectGraphEdge(nodes, edges, selectedEdgeIdx, newTo));
@@ -109,6 +147,18 @@ export function useGraphEditing(opts: {
       return;
     }
     message.success(`边终点已改为 ${newTo}`);
+  };
+
+  const duplicateGraphNodeById = (id: string): void => {
+    const { nodes, edges } = cloneGraph(spec.nodes ?? [], spec.edges ?? []);
+    const res = duplicateGraphNode(nodes, edges, id);
+    if (!res.ok || !res.newId) {
+      message.warning(res.reason ?? '复制节点失败');
+      return;
+    }
+    applySpec({ ...spec, version: spec.version ?? GRAPH_VERSION, nodes, edges });
+    setSelected(res.newId);
+    setSelectedEdge(null);
   };
 
   const renameGraphNodeById = (oldId: string, newId: string): void => {
@@ -147,6 +197,32 @@ export function useGraphEditing(opts: {
     applySpec({ ...spec, nodes }, { coalesceKey: `node:${selected}:${Object.keys(patch).join(',')}` });
   };
 
+  const moveGraphNode = (id: string, position: { x: number; y: number }): void => {
+    if (!spec.nodes?.some((n) => n.id === id)) return;
+    const x = Math.max(0, Math.round(position.x / 10) * 10);
+    const y = Math.max(0, Math.round(position.y / 10) * 10);
+    applySpec(
+      (prev) => ({
+        ...prev,
+        nodes: (prev.nodes ?? []).map((n) => (n.id === id ? { ...n, position: { x, y } } : n)),
+      }),
+      { coalesceKey: `move:${id}` },
+    );
+  };
+
+  const clearNodePositions = (): void => {
+    if (!(spec.nodes ?? []).some((n) => n.position)) return;
+    applySpec((prev) => ({
+      ...prev,
+      nodes: (prev.nodes ?? []).map((n) => {
+        const copy = { ...n };
+        delete copy.position;
+        return copy;
+      }),
+    }));
+    message.success('已恢复自动布局（可撤销）');
+  };
+
   const removeMultiSelected = (): void => {
     if (multiSelected.length === 0) return;
     const { nodes, edges } = cloneGraph(spec.nodes ?? [], spec.edges ?? []);
@@ -171,10 +247,14 @@ export function useGraphEditing(opts: {
     removeGraphNodeById,
     removeSelectedEdge,
     reconnectEdgeTo,
+    updateSelectedEdge,
+    duplicateGraphNodeById,
     renameGraphNodeById,
     renameGraphCaseById,
     removeGraphCaseById,
     updateGraphNode,
+    moveGraphNode,
+    clearNodePositions,
     removeMultiSelected,
   };
 }

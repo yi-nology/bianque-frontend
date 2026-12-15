@@ -6,7 +6,7 @@
 // 批次一百二十五信息架构不变：侧栏只留运维日常工作台五项，管理面入口=底部身份菜单。
 // 导航结构唯一事实源在 routes.ts。
 import { Badge, Button, Tooltip } from 'antd';
-import { PlusOutlined, SwapOutlined } from '@ant-design/icons';
+import { PlusOutlined, SettingOutlined, SwapOutlined } from '@ant-design/icons';
 import { Layout } from 'antd';
 import { HIDDEN_NAV, ROUTES } from '../../routes';
 import type { RouteGroup } from '../../routes';
@@ -25,8 +25,10 @@ export function SideNav(props: {
   /** 会话历史列开合（列收起时 rail 的「会话」项右侧 ⇄ 是唯一展开入口）。 */
   railOpen?: boolean;
   onToggleRail?: () => void;
+  /** 全宽页/管理面隐藏 ⇄（此刻第二列不挂载，开关无落点）。 */
+  allowHistoryToggle?: boolean;
 }) {
-  const { view, onNavigate, onCreate, railOpen = false, onToggleRail } = props;
+  const { view, onNavigate, onCreate, railOpen = false, onToggleRail, allowHistoryToggle = true } = props;
   const hasRunning = useSessionStore((s) => s.sessions.some((x) => x.status === 'running' || x.status === 'paused'));
 
   // 审批徽标：useApprovalBadge 单源轮询（待审批徽标，决策后即时归零）。
@@ -59,7 +61,7 @@ export function SideNav(props: {
       );
       // 列收起时「会话」项右侧 ⇄ 展开入口（octop RailEdgeControl 同位语义）：
       // 列打开后该入口移入列头（HistoryColumn），rail 不再重复。
-      if (isSessions && onToggleRail && !railOpen) {
+      if (isSessions && onToggleRail && allowHistoryToggle && !railOpen) {
         return (
           <div key={r.key} className="nav-item-collapsed-wrap">
             <Tooltip title={r.label} placement="right">
@@ -118,6 +120,17 @@ export function SideNav(props: {
       </div>
 
       <div className="side-footer" style={{ alignItems: 'center' }}>
+        {/* 设置入口（LF rail 底部齿轮对位）：直达设置管理面；用户菜单里仍保留同一入口。 */}
+        <Tooltip title="设置" placement="right">
+          <Button
+            type="text"
+            className={`nav-item nav-item-settings${view === 'settings' || view === 'schedules' ? ' active' : ''}`}
+            icon={<SettingOutlined />}
+            onClick={() => onNavigate('settings')}
+            aria-label="设置"
+            aria-current={view === 'settings' || view === 'schedules' ? 'page' : undefined}
+          />
+        </Tooltip>
         <UserMenu collapsed onOpenSettings={() => onNavigate('settings')} />
         <div
           className="side-version"

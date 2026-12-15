@@ -33,6 +33,30 @@ export function nextGraphNodeId(nodes: GraphNodeVM[]): string {
   return `n${i}`;
 }
 
+// 复制节点（LoopForge ⌘D 对位）：克隆配置、生成不撞车的新 id，**不复制连线**；
+// 有手工位置时偏移 40px，避免完全重叠。追加到 nodes 尾部，调用方负责选中新节点。
+export interface DuplicateGraphNodeResult extends GraphOpResult {
+  newId?: string;
+}
+
+export function duplicateGraphNode(nodes: GraphNodeVM[], _edges: GraphEdgeVM[], id: string): DuplicateGraphNodeResult {
+  const src = nodes.find((n) => n.id === id);
+  if (!src) return { ok: false, reason: `节点 ${id} 不存在` };
+  const used = new Set(nodes.map((n) => n.id));
+  let newId = `${id}-copy`;
+  let i = 2;
+  while (used.has(newId)) {
+    newId = `${id}-copy${i}`;
+    i++;
+  }
+  const copy = JSON.parse(JSON.stringify(src)) as GraphNodeVM;
+  copy.id = newId;
+  copy.title = `${src.title || src.id} 副本`;
+  if (copy.position) copy.position = { x: copy.position.x + 40, y: copy.position.y + 40 };
+  nodes.push(copy);
+  return { ok: true, newId };
+}
+
 // 节点 id 改名（改 id 要同步边上的 from/to——id 是事件/续跑锚点，两面必须同口径）。
 export function renameGraphNode(nodes: GraphNodeVM[], edges: GraphEdgeVM[], oldId: string, newId: string): GraphOpResult {
   if (!newId) return { ok: false, reason: '节点 id 不能为空' };

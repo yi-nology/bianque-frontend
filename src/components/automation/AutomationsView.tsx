@@ -1,10 +1,10 @@
-// 定时任务页（spec 2026-09-11-automation；批610 卡片化，批616 打磨，批681 操作效率）：
-// 状态筛选胶囊四态 + 搜索/排序/批量管理 + 卡片健康条（最近 5 次结果色点、连败 Tag）+
+// 定时任务页（spec 2026-09-11-automation；LF 对齐轮卡片改行表，批616 打磨，批681 操作效率）：
+// 状态筛选胶囊四态 + 搜索/排序/批量管理 + 行表健康条（最近 5 次结果色点、连败 Tag）+
 // 运行历史抽屉（复用 AutomationRunHistory）+ 调度 Tag 点击看未来 5 次（后端统一预览）。
 // 数据面：workflowsStore（mount 无 loaded 则 loadAll；写操作 refreshAll 全量重拉）。
 import {
   App as AntApp, Button, Card, Checkbox, Drawer, Dropdown, Input, Popover, Segmented, Select, Space,
-  Spin, Tag, Tooltip, Typography,
+  Spin, Switch, Tag, Tooltip, Typography,
 } from 'antd';
 import {
   CaretRightOutlined, ClockCircleOutlined, DownOutlined, MoreOutlined, PlusOutlined, ReloadOutlined,
@@ -381,152 +381,142 @@ export function AutomationsView() {
               )}
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 10 }}>
+            <div className="bq-sched-panel">
+              <div className="bq-sched-head">
+                <span>任务</span>
+                <span>状态</span>
+                <span>调度</span>
+                <span>下次运行</span>
+                <span>最近结果</span>
+                <span>启用</span>
+                <span>操作</span>
+              </div>
               {visible.map((a) => {
                 const st = statusMeta(a);
                 const isActive = a.status === 'active';
                 const dots = healthDots(a);
                 return (
-                  <Card key={a.id} size="small" styles={{ body: { padding: '10px 12px' } }}>
-                    <Space orientation="vertical" size={6} style={{ width: '100%' }}>
-                      {/* 标题行：批量勾选 + 状态胶囊 + 标题 + 团队/全局 + 操作 */}
-                      <Space size={6} style={{ width: '100%', justifyContent: 'space-between' }}>
-                        <Space size={6} wrap>
-                          {bulkMode && (
-                            <Checkbox
-                              aria-label={`选择 ${a.title}`}
-                              checked={selected.includes(a.id)}
-                              onChange={(e) => toggleSelected(a.id, e.target.checked)}
-                            />
-                          )}
-                          <Tag color={st.color} style={{ marginInlineEnd: 0 }}>{st.label}</Tag>
-                          <b style={{ fontSize: 13 }}>{a.title}</b>
-                          {a.team_id ? (
-                            <Tooltip title="团队规则：本队成员可管理，到点产出的会话归属该团队">
-                              <Tag color="geekblue" style={{ fontSize: 11, lineHeight: '16px' }}>团队 {a.team_id}</Tag>
-                            </Tooltip>
-                          ) : (
-                            <Tooltip title="全局规则：仅管理员可管理，产出的会话为全局机器会话">
-                              <Tag style={{ fontSize: 11, lineHeight: '16px' }}>全局</Tag>
-                            </Tooltip>
-                          )}
-                        </Space>
-                        <Space size={2}>
-                          <Tooltip title={isActive ? '立即运行一拍' : '非运行中状态也可手动补一拍'}>
-                            <Button
-                              size="small"
-                              type="text"
-                              icon={<CaretRightOutlined />}
-                              loading={runPending.includes(a.id)}
-                              aria-label="立即运行"
-                              onClick={() => runNow(a)}
-                            />
-                          </Tooltip>
-                          <Dropdown
-                            trigger={['click']}
-                            menu={{
-                              items: [
-                                a.status === 'active'
-                                  ? { key: 'pause', label: '暂停', onClick: () => toggle(a, false) }
-                                  : {
-                                      key: 'resume',
-                                      label: a.status === 'failed' ? '重启（清失败留痕）' : '恢复',
-                                      disabled: a.status === 'completed',
-                                      onClick: () => toggle(a, true),
-                                    },
-                                { key: 'runs', label: '运行历史', onClick: () => setRunsFor(a.id) },
-                                { key: 'edit', label: '编辑', onClick: () => openEdit(a) },
-                                { key: 'delete', label: '删除', danger: true, onClick: () => remove(a) },
-                              ],
-                            }}
-                          >
-                            <Button size="small" type="text" icon={<MoreOutlined />} aria-label="更多操作" />
-                          </Dropdown>
-                        </Space>
-                      </Space>
-                      {/* 指令摘要（~80 字截断） */}
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }} ellipsis={{ tooltip: a.input }}>
-                        {(a.input || '').length > 80 ? `${a.input.slice(0, 80)}…` : a.input || '（无指令）'}
-                      </Typography.Text>
-                      {/* 失败留痕（批608 last_error）：失败卡显形错误，不静默 */}
-                      {a.status === 'failed' && a.last_error && (
-                        <Typography.Text type="danger" style={{ fontSize: 12 }} ellipsis={{ tooltip: a.last_error }}>
-                          {a.last_error}
-                        </Typography.Text>
+                  <div key={a.id} className="bq-sched-row">
+                    <div className="bq-sched-name">
+                      {bulkMode && (
+                        <Checkbox
+                          aria-label={`选择 ${a.title}`}
+                          checked={selected.includes(a.id)}
+                          onChange={(e) => toggleSelected(a.id, e.target.checked)}
+                        />
                       )}
-                      {/* 调度摘要 + 目标/入口（批681：点击看未来 5 次，后端统一预览） */}
-                      <Space size={6} wrap>
-                        <Popover trigger="click" title="未来 5 次触发" content={<NextRuns a={a} />}>
-                          <Tag icon={<ClockCircleOutlined />} color="blue" style={{ cursor: 'pointer', marginInlineEnd: 0 }}>
-                            {summarizeAutomationSchedule(a)}
-                          </Tag>
-                        </Popover>
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                          {entryPlain(a.entry, '巡检')}
+                      <div className="bq-sched-name-main">
+                        <div className="bq-sched-title" title={a.title}>{a.title}</div>
+                        <div className="bq-sched-sub" title={a.input}>{a.input || '（无指令）'}</div>
+                        <div className="bq-sched-sub">
+                          {a.team_id ? `团队 ${a.team_id}` : '全局'} · {entryPlain(a.entry, '巡检')}
                           {a.cluster ? ` @ K8s·${a.cluster}` : a.host ? ` @ ${a.host}` : ' @ localhost'}
-                        </Typography.Text>
-                      </Space>
-                      {/* 健康条（批681）：最近 5 次结果色点 + 连败提示 */}
-                      <Space size={8} wrap style={{ fontSize: 11 }}>
-                        {dots.length === 0 ? (
-                          <Typography.Text type="secondary">暂无运行</Typography.Text>
-                        ) : (
-                          <Tooltip title={`最近 ${dots.length} 次：${dots.map((d) => DOT_META[d].label).join(' / ')}`}>
-                            <Space size={3} data-testid="health-dots">
-                              {dots.map((d, i) => (
-                                <span
-                                  key={i}
-                                  data-testid="health-dot"
-                                  style={{
-                                    width: 8,
-                                    height: 8,
-                                    borderRadius: 2,
-                                    display: 'inline-block',
-                                    background: DOT_META[d].color,
-                                  }}
-                                />
-                              ))}
-                            </Space>
-                          </Tooltip>
-                        )}
-                        {a.consecutive_failures >= 2 && (
-                          <Tag color="red" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
-                            连续失败 {a.consecutive_failures}
-                          </Tag>
-                        )}
-                        {a.auto_pause_on_failure && (
-                          <Tooltip title={`连续失败达 ${a.failure_threshold} 次自动暂停`}>
-                            <Tag style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>熔断开</Tag>
-                          </Tooltip>
-                        )}
-                      </Space>
-                      {/* 底部簿记：下次运行 / 已跑次数 / 最近会话 */}
-                      <Space size={12} wrap style={{ fontSize: 11 }}>
-                        <Tooltip title={a.next_run_at ? `绝对时间 ${fmtDateTime(a.next_run_at)}` : ''}>
-                          <Typography.Text type="secondary">
-                            下次运行：
-                            {a.status === 'active' && a.next_run_at
-                              ? fmtRelativeFuture(a.next_run_at) || fmtDateTime(a.next_run_at)
-                              : '—'}
-                          </Typography.Text>
+                          {' · '}已跑 {a.run_count}{a.max_runs > 0 ? ` / ${a.max_runs}` : ''} 次
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <Tag color={st.color} style={{ marginInlineEnd: 0 }}>{st.label}</Tag>
+                    </div>
+                    <div>
+                      <Popover trigger="click" title="未来 5 次触发" content={<NextRuns a={a} />}>
+                        <Tag icon={<ClockCircleOutlined />} color="blue" style={{ cursor: 'pointer', marginInlineEnd: 0 }}>
+                          {summarizeAutomationSchedule(a)}
+                        </Tag>
+                      </Popover>
+                    </div>
+                    <div className="bq-sched-next">
+                      <Tooltip title={a.next_run_at ? `绝对时间 ${fmtDateTime(a.next_run_at)}` : ''}>
+                        <span>
+                          {isActive && a.next_run_at
+                            ? fmtRelativeFuture(a.next_run_at) || fmtDateTime(a.next_run_at)
+                            : '—'}
+                        </span>
+                      </Tooltip>
+                    </div>
+                    <div className="bq-sched-result">
+                      {dots.length === 0 ? (
+                        <span className="bq-sched-muted">暂无运行</span>
+                      ) : (
+                        <Tooltip title={`最近 ${dots.length} 次：${dots.map((d) => DOT_META[d].label).join(' / ')}`}>
+                          <span className="bq-health-dots" data-testid="health-dots">
+                            {dots.map((d, i) => (
+                              <span
+                                key={i}
+                                data-testid="health-dot"
+                                style={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: 2,
+                                  display: 'inline-block',
+                                  background: DOT_META[d].color,
+                                }}
+                              />
+                            ))}
+                          </span>
                         </Tooltip>
-                        <Typography.Text type="secondary">
-                          已跑 {a.run_count}
-                          {a.max_runs > 0 ? ` / ${a.max_runs}` : ''} 次
-                        </Typography.Text>
-                        {a.last_session_id && (
-                          <Button
-                            size="small"
-                            type="link"
-                            style={{ padding: 0, height: 16, fontSize: 11 }}
-                            onClick={() => openSession(a.last_session_id)}
-                          >
-                            最近会话
-                          </Button>
-                        )}
-                      </Space>
-                    </Space>
-                  </Card>
+                      )}
+                      {a.consecutive_failures >= 2 && (
+                        <Tag color="red" style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>
+                          连续失败 {a.consecutive_failures}
+                        </Tag>
+                      )}
+                      {a.auto_pause_on_failure && (
+                        <Tooltip title={`连续失败达 ${a.failure_threshold} 次自动暂停`}>
+                          <Tag style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}>熔断开</Tag>
+                        </Tooltip>
+                      )}
+                      {a.status === 'failed' && a.last_error && (
+                        <span className="bq-sched-error" title={a.last_error}>{a.last_error}</span>
+                      )}
+                      {a.last_session_id && (
+                        <button type="button" className="bq-sched-link" onClick={() => openSession(a.last_session_id)}>
+                          最近会话
+                        </button>
+                      )}
+                    </div>
+                    <div>
+                      <Switch
+                        size="small"
+                        checked={isActive}
+                        disabled={a.status === 'completed'}
+                        onChange={(v) => toggle(a, v)}
+                        aria-label={`${isActive ? '停用' : '启用'} ${a.title}`}
+                      />
+                    </div>
+                    <div className="bq-sched-actions">
+                      <Tooltip title={isActive ? '立即运行一拍' : '非运行中状态也可手动补一拍'}>
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<CaretRightOutlined />}
+                          loading={runPending.includes(a.id)}
+                          aria-label="立即运行"
+                          onClick={() => runNow(a)}
+                        />
+                      </Tooltip>
+                      <Dropdown
+                        trigger={['click']}
+                        menu={{
+                          items: [
+                            a.status === 'active'
+                              ? { key: 'pause', label: '暂停', onClick: () => toggle(a, false) }
+                              : {
+                                  key: 'resume',
+                                  label: a.status === 'failed' ? '重启（清失败留痕）' : '恢复',
+                                  disabled: a.status === 'completed',
+                                  onClick: () => toggle(a, true),
+                                },
+                            { key: 'runs', label: '运行历史', onClick: () => setRunsFor(a.id) },
+                            { key: 'edit', label: '编辑', onClick: () => openEdit(a) },
+                            { key: 'delete', label: '删除', danger: true, onClick: () => remove(a) },
+                          ],
+                        }}
+                      >
+                        <Button size="small" type="text" icon={<MoreOutlined />} aria-label="更多操作" />
+                      </Dropdown>
+                    </div>
+                  </div>
                 );
               })}
             </div>

@@ -1,9 +1,10 @@
 // 页面注册表：导航顺序、分组、标签文案、AssetView 类型从这里唯一派生。
 // 新增页面 = 在 ROUTES 追加一项 + App.tsx 页面映射表补一格（漏补编译报错）。
 // 分组语义（批次一百二十五信息架构重排，学 ZCode 极简侧栏）：
-//   workbench=侧栏导航（运维日常五项）；settings=设置页内嵌 Tab（sub 分「能力/集成/管理」
-//   三小节，经侧栏底部齿轮进入）。旧资产深链（#/experts 等）由 assetNavStore 统一翻译为
-//   #/settings?tab=<key>，外链/自动化回链不断。
+//   workbench=侧栏导航（运维日常五项；schedules/rundetail 为 HIDDEN_NAV 深链页）；
+//   settings=设置页内嵌 Tab（sub 分「能力/集成/管理」三小节，经侧栏底部齿轮进入）。
+//   旧资产深链（#/experts 等）由 assetNavStore 统一翻译为 #/settings?tab=<key>，
+//   外链/自动化回链不断。
 // adminOnly（2026-09-29 权限面收口）：页面全部 API 均挂 requireAdmin，菜单对非 admin
 // 隐藏（后端 403 兜底仍在）；未登录（anonymous）只见个人段——必然 401/403 的入口不展示。
 export const ROUTES = [
@@ -12,6 +13,10 @@ export const ROUTES = [
   { key: 'requirements', label: '需求', group: 'workbench', header: true }, // M2c：需求实体（M1b 后端 + 本页列表/看板聚合）
   { key: 'approvals', label: '审批', group: 'workbench' , header: true },
   { key: 'workflows', label: '工作流', group: 'workbench' , header: true },
+  // 定时任务（LoopForge「流程与任务」一级页对齐）：从工作流 Tab 升为独立路由
+  // #/schedules，设置二级侧栏「流程与任务」组直达；workbench 组内但 HIDDEN_NAV
+  // （56px rail 仍是五项，不重复占图标位）。
+  { key: 'schedules', label: '定时任务', group: 'workbench', header: true },
   { key: 'knowledge', label: '知识', group: 'workbench' , header: true },
   { key: 'rundetail', label: '运行详情', group: 'workbench', header: false }, // P3：#/rundetail/<session_id> 独立运行页（LF run-approval 图对位；HIDDEN_NAV 非菜单项；页自带返回条+H1 故顶栏标题块隐藏）
   { key: 'experts', label: '专家', group: 'settings', sub: '能力' , header: true },
@@ -46,7 +51,7 @@ export const VIEW_KEYS: readonly AssetView[] = ROUTES.map((r) => r.key);
 
 // 设置菜单里不展示、但路由保留（深链可达）的键：skills/mcp 已作为「插件市场」页的
 // 内嵌资产 Tab（扩展中心）；settings 是本页自身。批次五十三续 + 批次一百零五。
-export const HIDDEN_NAV: readonly string[] = ['skills', 'mcp', 'settings', 'rundetail'];
+export const HIDDEN_NAV: readonly string[] = ['schedules', 'skills', 'mcp', 'settings', 'rundetail'];
 
 // 批六五十：HIDDEN_NAV 深链别名单源——skills/mcp 深链渲染插件页（菜单不展示这两键，
 // 已并入插件页内嵌资产 Tab；消费方=useSettingsTab 的 tab 解析 + TopBar 的标题渲染，
@@ -104,7 +109,8 @@ export const VIEW_SUBTITLES: Partial<Record<AssetView, string>> = {
   overview: '平台运行态与近期会话',
   requirements: '需求台账与交付闭环（来源三通道自动建档）',
   approvals: '执行审批队列与决策留痕',
-  workflows: '编排链路与执行记录',
+  workflows: '工作流定义与执行记录',
+  schedules: '按计划触发会话与工作流，冲突跳过、执行留痕',
   knowledge: '知识库与检索索引',
   experts: '专家名册与分诊路由',
   skills: '技能包与调用记录',

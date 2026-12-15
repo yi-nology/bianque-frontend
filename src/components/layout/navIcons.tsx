@@ -10,6 +10,7 @@ import {
   BookOutlined,
   ClusterOutlined,
   CloudServerOutlined,
+  ClockCircleOutlined,
   CommentOutlined,
   CustomerServiceOutlined,
   DatabaseOutlined,
@@ -45,6 +46,7 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   // 数量已由 nav-item 上的 Badge 徽标承担强调职责，图标本身回归线框族。
   approvals: <ExclamationCircleOutlined />,
   workflows: <ApartmentOutlined />,
+  schedules: <ClockCircleOutlined />,
   knowledge: <BookOutlined />,
   rundetail: <HistoryOutlined />, // P3 独立运行详情页（HIDDEN_NAV 非菜单项，图标仅满足穷尽 Record）
   experts: <TeamOutlined />,

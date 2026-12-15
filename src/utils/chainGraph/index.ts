@@ -37,7 +37,19 @@ export {
 // spec.ts 已按批611 拆为 parse/dump/template/validate 四文件（本桶逐名重接，消费方零改动）。
 export { isLegacyChainYaml, parseChainSpec } from './parse';
 export { dumpChainSpec } from './dump';
-export { templateGraphSpec, newGraphNode } from './template';
+export {
+  templateGraphSpec,
+  newGraphNode,
+  starterGraphSpec,
+  STARTER_TEMPLATES,
+  blankGraphSpec,
+  patrolGraphSpec,
+  triageGraphSpec,
+  disposalGraphSpec,
+  researchGraphSpec,
+  reviewGraphSpec,
+} from './template';
+export type { StarterTemplateId, StarterTemplateMeta } from './template';
 export {
   validateGraph,
   validateGraphNode,
@@ -53,6 +65,7 @@ export {
   // 图模型算子（v3）
   cloneGraph,
   nextGraphNodeId,
+  duplicateGraphNode,
   removeGraphCase,
   renameGraphCase,
   renameGraphNode,
@@ -65,7 +78,7 @@ export {
   upstreamNodeIds,
   graphNodePorts,
 } from './graphOps';
-export type { GraphOpResult } from './graphOps';
+export type { GraphOpResult, DuplicateGraphNodeResult } from './graphOps';
 
 // 撤销/重做历史栈（快照式；编辑器用）
 export {

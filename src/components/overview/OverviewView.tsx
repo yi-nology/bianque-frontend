@@ -8,13 +8,14 @@
 import { Button, Card, Listy, Segmented, Statistic, Tooltip, Typography } from 'antd';
 import { fmtRelative } from '../../utils/datetime';
 import { fmtDurMin } from '../../utils/overview';
-import { AlertOutlined, ExclamationCircleFilled, ReloadOutlined } from '@ant-design/icons';
-import { useState } from 'react';
+import { AlertOutlined, ExclamationCircleFilled, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
 import * as overviewApi from '../../api/overview';
 import type { OverviewView } from '../../types/api';
 import { useOverviewActivity } from '../../hooks/useOverviewActivity';
 import { useAssetNav } from '../../store/assetNavStore';
 import { useAuthStore } from '../../store/authStore';
+import { usePageHeaderStore } from '../../store/pageHeaderStore';
 import { UsageReportCard } from './UsageReportCard';
 import { EfficiencyCard } from './EfficiencyCard';
 import { DeliveryAnalyticsCard } from './DeliveryAnalyticsCard';
@@ -91,6 +92,31 @@ export function OverviewView() {
   const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   // 实时活动流（SSE；非 admin 后端按属主过滤）
   const { items: activity, connected: activityConnected } = useOverviewActivity(true);
+  // LoopForge 统计页双页签：总览（行动 + 洞察）/ 交付（漏斗 + 效能）。
+  const [tab, setTab] = useState<'overview' | 'delivery'>('overview');
+  const publishHeader = usePageHeaderStore((s) => s.publish);
+  const clearHeader = usePageHeaderStore((s) => s.clear);
+  useEffect(() => {
+    publishHeader(
+      'overview',
+      <>
+        <Segmented
+          size="small"
+          value={tab}
+          onChange={(v) => setTab(v as 'overview' | 'delivery')}
+          options={[
+            { label: '总览', value: 'overview' },
+            { label: '交付', value: 'delivery' },
+          ]}
+        />
+        {/* 值班台主 CTA：全局发起诊断（与 rail「+」/欢迎台同入口，不另造流程）。 */}
+        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => openWelcome()}>
+          发起诊断
+        </Button>
+      </>,
+    );
+    return () => clearHeader('overview');
+  }, [tab, publishHeader, clearHeader, openWelcome]);
 
   const { trigger: refresh } = usePolling(
     () => {
@@ -164,6 +190,12 @@ export function OverviewView() {
   const route = data.route; // 路由轨道观察（批次二百四十一）
   const failures = data.failures;
   const alerts = data.alerts;
+  // 值班台：待我处理 = 待审批 + 失败/待确认会话；会话列表取最近的 5 条可直接进入。
+  const dutySessions = sessions
+    .filter((s) => s.status === 'failed' || s.status === 'waiting_approval')
+    .sort((a, b) => new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime())
+    .slice(0, 5);
+  const dutyTotal = Number(data.approvals_pending || 0) + Number(ses.failed || 0) + Number(ses.waiting_approval || 0);
 
   // 趋势指标点集：failed 走失败归因逐日曲线（与趋势同日期轴），其余走趋势行。
   const trendPoints =
@@ -198,22 +230,75 @@ export function OverviewView() {
     <div className="page">
       <SystemStatusLine mock={!!llm?.mock} model={llm?.model} degraded={a.degraded ?? []} />
 
-      {/* 窗口切换器 + 手动刷新（30s 轮询外的即时一拍） */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <Segmented
-          size="small"
-          value={days}
-          onChange={(v) => pickDays(v as WindowDays)}
-          options={[
-            { label: '7 天', value: 7 },
-            { label: '14 天', value: 14 },
-            { label: '30 天', value: 30 },
-          ]}
-        />
-        <Tooltip title="立即刷新">
-          <Button size="small" icon={<ReloadOutlined />} onClick={refresh} aria-label="刷新总览" />
-        </Tooltip>
-      </div>
+      {/* 值班台（LF 总览「先处理再分析」）：待审批/失败/待确认同屏，会话行直达。
+          统计报表下沉到 KPI/趋势区，不在首屏抢注意力。 */}
+      <section className="bq-duty" aria-label="待我处理">
+        <header className="bq-duty-head">
+          <b>待我处理</b>
+          <span className="bq-duty-counts">
+            <button type="button" onClick={() => navigate('approvals')}>待审批 {data.approvals_pending}</button>
+            <button type="button" onClick={() => navigate('sessions')}>失败会话 {ses.failed}</button>
+            <button type="button" onClick={() => navigate('sessions')}>待确认 {ses.waiting_approval}</button>
+          </span>
+          <span className="bq-duty-spacer" />
+          <Button size="small" onClick={() => navigate('approvals')} disabled={!data.approvals_pending}>
+            打开审批中心
+          </Button>
+        </header>
+        <div className="bq-duty-list">
+          {dutySessions.length ? (
+            dutySessions.map((s) => (
+              <button key={s.session_id} type="button" className="bq-duty-row" onClick={() => openSession(s.session_id)}>
+                <span className="bq-duty-title">{s.title || s.case_id}</span>
+                {s.host && <span className="bq-duty-host mono">{s.host}</span>}
+                <SessionStatusTag status={s.status} />
+                <span className="bq-duty-time">{fmtRelative(s.updated_at, Date.now(), '')}</span>
+              </button>
+            ))
+          ) : (
+            <span className="bq-duty-empty">
+              {dutyTotal ? '没有可直接打开的失败/待确认会话，去审批中心看看' : '当前没有需要你处理的事项'}
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* 统计窗口条（LF 统计页筛选条对位）：窗口 / 趋势指标 / 刷新。
+          交付页签的两张卡各自带日窗与导出控件，避免两套窗口口径打架，这里只在总览显示。 */}
+      {tab === 'overview' && (
+        <div className="bq-obs-filterbar">
+          <span className="bq-obs-filter-title">统计窗口</span>
+          <Segmented
+            size="small"
+            value={days}
+            onChange={(v) => pickDays(v as WindowDays)}
+            options={[
+              { label: '7 天', value: 7 },
+              { label: '14 天', value: 14 },
+              { label: '30 天', value: 30 },
+            ]}
+          />
+          <span className="bq-obs-filter-title">趋势指标</span>
+          <Segmented
+            size="small"
+            value={metric}
+            onChange={(v) => pickMetric(v as TrendMetric)}
+            options={[
+              { label: '会话', value: 'sessions' },
+              { label: '失败', value: 'failed' },
+              { label: 'Tokens', value: 'tokens' },
+              { label: '成本', value: 'cost' },
+            ]}
+          />
+          <span className="bq-obs-filter-spacer" />
+          <Tooltip title="立即刷新">
+            <Button size="small" icon={<ReloadOutlined />} onClick={refresh} aria-label="刷新总览" />
+          </Tooltip>
+        </div>
+      )}
+
+      {tab === 'overview' ? (
+        <>
 
       {/* KPI 行=**容器驱动栅格**（M2d 视觉统一，43 实弹）：antd Row/Col 按**视口**
           断点分配列宽——本控制台双栏（304+380）挤压后内容区仅 ~460px，而视口仍
@@ -348,19 +433,6 @@ export function OverviewView() {
           <Card
             size="small"
             title={`${days} 日趋势`}
-            extra={
-              <Segmented
-                size="small"
-                value={metric}
-                onChange={(v) => pickMetric(v as TrendMetric)}
-                options={[
-                  { label: '会话', value: 'sessions' },
-                  { label: '失败', value: 'failed' },
-                  { label: 'Tokens', value: 'tokens' },
-                  { label: '成本', value: 'cost' },
-                ]}
-              />
-            }
           >
             <LineChart spec={metricSpec} />
           </Card>
@@ -404,11 +476,8 @@ export function OverviewView() {
       {isAdmin && (
         <div style={{ marginTop: 12 }}>
           <UsageReportCard isAdmin />
-          <EfficiencyCard isAdmin={isAdmin} />
         </div>
       )}
-
-      <DeliveryAnalyticsCard />
 
       {isAdmin && alerts && <AlertsCard alerts={alerts} days={days} onOpenSession={openSession} />}
 
@@ -430,6 +499,13 @@ export function OverviewView() {
             lsSetString('bq.overview.auditOpen', arr.length > 0 ? '1' : '0');
           }}
         />
+      )}
+        </>
+      ) : (
+        <>
+          <DeliveryAnalyticsCard />
+          {isAdmin && <EfficiencyCard isAdmin={isAdmin} />}
+        </>
       )}
     </div>
   );

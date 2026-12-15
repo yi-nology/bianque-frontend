@@ -54,7 +54,7 @@ describe('ChainTriggersDrawer（批616）', () => {
     expect(d?.entry).toBe('chain');
     expect(d?.expert_slug).toBe('workflow/custom/demo');
     expect(d?.title).toBe('演示链 定时触发');
-    expect(window.location.hash).toBe('#/workflows?tab=schedules');
+    expect(window.location.hash).toBe('#/schedules');
   });
 
   it('编辑定时触发：写 hash edit 参（深链直达编辑页）', () => {
@@ -77,6 +77,6 @@ describe('ChainTriggersDrawer（批616）', () => {
       </AntApp>,
     );
     fireEvent.click(screen.getByText('编辑'));
-    expect(window.location.hash).toBe('#/workflows?tab=schedules&edit=a1');
+    expect(window.location.hash).toBe('#/schedules?edit=a1');
   });
 });
