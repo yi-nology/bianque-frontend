@@ -206,3 +206,23 @@ export interface DeleteExpertView {
   trash_path: string;
 }
 
+// ── 角色定义版本历史（编辑保存自动归档旧版本；最多保留 20 个）──
+export interface GetExpertRevisionsReq {
+  slug: string;
+}
+
+export interface ExpertRevisionView {
+  id: string;
+  created_at: string;
+  // 该版本 agent.yaml 全文
+  content: string;
+  // 该版本提示词全文
+  prompt: string;
+}
+
+export interface ExpertRevisionsView {
+  slug: string;
+  // 新→旧
+  revisions: ExpertRevisionView[];
+}
+

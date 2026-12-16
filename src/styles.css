@@ -7482,6 +7482,13 @@ ol.run-node-report-text {
 .role-create-foot > .ant-btn-dangerous { margin-right: auto; }
 .role-loading { display: grid; place-items: center; min-height: 240px; }
 .role-grant-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.role-rev-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.role-rev-item {
+  border: 1px solid var(--fn-border-secondary, var(--fn-border));
+  border-radius: 10px; padding: 10px 12px; background: var(--fn-bg-elevated);
+}
+.role-rev-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.role-rev-meta code { font-size: 11px; color: var(--fn-text-tertiary); }
 @media (max-width: 720px) {
   .role-form-grid { grid-template-columns: 1fr; }
 }

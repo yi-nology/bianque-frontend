@@ -5,9 +5,11 @@ import type {
   DeleteExpertReq,
   DeleteExpertView,
   ExpertContentView,
+  ExpertRevisionsView,
   ExpertSkillsView,
   ExpertSoulView,
   GetExpertContentReq,
+  GetExpertRevisionsReq,
   GetExpertSoulReq,
   ListExpertsView,
   ReloadExpertsView,
@@ -23,6 +25,8 @@ export type {
   DeleteExpertReq,
   DeleteExpertView,
   ExpertContentView,
+  ExpertRevisionView,
+  ExpertRevisionsView,
   ExpertSkillsView,
   ExpertSoulView,
   ExpertToggleView,
@@ -82,4 +86,11 @@ export function setExpertContent(req: SetExpertContentReq): Promise<SetExpertCon
 export function deleteExpert(slug: string): Promise<DeleteExpertView> {
   const body: DeleteExpertReq = { slug };
   return post(`${BASE}/experts/delete`, body);
+}
+
+// 角色定义历史版本列表（编辑保存自动归档旧版本；新→旧；最多保留 20 个）。
+export function getExpertRevisions(slug: string): Promise<ExpertRevisionsView> {
+  const req: GetExpertRevisionsReq = { slug };
+  const qs = new URLSearchParams({ slug: req.slug });
+  return get(`${BASE}/experts/revisions?${qs.toString()}`);
 }

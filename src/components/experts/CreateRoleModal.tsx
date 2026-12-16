@@ -4,15 +4,15 @@
 // - 编辑模式（editingSlug）：读取既有 agent.yaml + 提示词 → 表单原位编辑 → 在
 //   原 YAML 上更新可见字段（保留模型参数/工具授权等未展示字段）→ POST /experts/content
 //   写回原文件并热生效（后端失败自动回滚）。
-import { Alert, App as AntApp, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Spin, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Checkbox, Empty, Input, InputNumber, Modal, Segmented, Select, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createExpert } from '../../api/assets';
 import { errMsg } from '../../api/client';
-import { deleteExpert, getExpertContent, setExpertContent } from '../../api/experts';
+import { deleteExpert, getExpertContent, getExpertRevisions, setExpertContent } from '../../api/experts';
 import { listMcp } from '../../api/inventory';
 import { listPlugins } from '../../api/plugins';
 import { useExpertsStore } from '../../store/expertsStore';
-import type { McpServerView } from '../../types/api';
+import type { ExpertRevisionView, McpServerView } from '../../types/api';
 import {
   ROLE_PRESETS,
   ROLE_SCENARIOS,
@@ -85,6 +85,10 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   const [editableReason, setEditableReason] = useState('');
   const [loadingContent, setLoadingContent] = useState(false);
   const [loadError, setLoadError] = useState('');
+  // 版本历史（编辑模式）：打开时懒加载，点击「载入此版本」回填表单。
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [revisions, setRevisions] = useState<ExpertRevisionView[]>([]);
+  const [revisionsLoading, setRevisionsLoading] = useState(false);
 
   const applyPreset = useCallback((p: RolePreset) => {
     setPresetId(p.id);
@@ -374,6 +378,36 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       .finally(() => setSubmitting(false));
   };
 
+  const openHistory = () => {
+    if (!editingSlug) return;
+    setHistoryOpen(true);
+    setRevisionsLoading(true);
+    getExpertRevisions(editingSlug)
+      .then((r) => setRevisions(r.revisions ?? []))
+      .catch((e) => message.error(errMsg(e, '加载版本历史失败')))
+      .finally(() => setRevisionsLoading(false));
+  };
+
+  const applyRevision = (rev: ExpertRevisionView) => {
+    const form = parseRoleYAMLForm(rev.content);
+    setRawContent(rev.content);
+    if (form) {
+      setName(form.name || name);
+      setRouteDesc(form.routeDesc);
+      setRouteGroup(pickRouteGroup(form.routeGroup || routeGroup, useExpertsStore.getState().groups));
+      setKeywordsText(form.keywords.join('、'));
+      setSymptomsText(form.symptoms.join('、'));
+      setSkills(form.skills);
+      setToolGrants(form.tools);
+      setTargetScopeNone(form.targetScopeNone);
+      setTemperature(form.temperature ?? 0.2);
+      setMaxIterations(form.maxIterations ?? 24);
+    }
+    setPrompt(rev.prompt);
+    setHistoryOpen(false);
+    message.info('已载入历史版本，点击「保存并热生效」应用');
+  };
+
   const onDelete = () => {
     if (!editingSlug) return;
     modal.confirm({
@@ -401,6 +435,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           删除角色
         </Button>
       )}
+      {editing && <Button onClick={openHistory}>版本历史</Button>}
       <Button onClick={onCancel}>取消</Button>
       <Button type="primary" loading={submitting} disabled={!canSubmit} onClick={submit}>
         {editing ? '保存并热生效' : '创建并热生效'}
@@ -409,6 +444,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   );
 
   return (
+    <>
     <Modal
       open={open}
       onCancel={onCancel}
@@ -709,5 +745,39 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
         </div>
       )}
     </Modal>
+    <Modal
+      open={historyOpen}
+      onCancel={() => setHistoryOpen(false)}
+      footer={null}
+      width={720}
+      destroyOnHidden
+      title="角色版本历史"
+    >
+      {revisionsLoading ? (
+        <div className="role-loading">
+          <Spin description="加载版本历史…" />
+        </div>
+      ) : revisions.length === 0 ? (
+        <Empty description="暂无历史版本（首次保存修改后会归档旧版本）" />
+      ) : (
+        <div className="role-rev-list">
+          {revisions.map((rev) => (
+            <div key={rev.id} className="role-rev-item">
+              <div className="role-rev-meta">
+                <b>{rev.created_at}</b>
+                <code>{rev.id}</code>
+              </div>
+              <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ marginBottom: 8, fontSize: 12 }}>
+                {rev.prompt}
+              </Typography.Paragraph>
+              <Button size="small" onClick={() => applyRevision(rev)}>
+                载入此版本
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+    </>
   );
 }

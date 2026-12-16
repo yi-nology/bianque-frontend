@@ -5,10 +5,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App as AntApp } from 'antd';
 import { load } from 'js-yaml';
 
-const { createExpertMock, deleteExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, listMcpMock, loadExpertsMock } = vi.hoisted(() => ({
+const { createExpertMock, deleteExpertMock, getExpertContentMock, getExpertRevisionsMock, setExpertContentMock, listPluginsMock, listMcpMock, loadExpertsMock } = vi.hoisted(() => ({
   createExpertMock: vi.fn(),
   deleteExpertMock: vi.fn(),
   getExpertContentMock: vi.fn(),
+  getExpertRevisionsMock: vi.fn(),
   setExpertContentMock: vi.fn(),
   listPluginsMock: vi.fn(async () => ({ plugins: [{ name: 'os-basics' }, { name: 'redis-toolkit' }] })),
   listMcpMock: vi.fn(async () => ({
@@ -27,6 +28,7 @@ vi.mock('../../api/experts', async (orig) => {
   return {
     ...actual,
     getExpertContent: getExpertContentMock,
+    getExpertRevisions: getExpertRevisionsMock,
     setExpertContent: setExpertContentMock,
     deleteExpert: deleteExpertMock,
   };
@@ -51,6 +53,7 @@ describe('CreateRoleModal', () => {
     createExpertMock.mockReset();
     deleteExpertMock.mockReset();
     getExpertContentMock.mockReset();
+    getExpertRevisionsMock.mockReset();
     setExpertContentMock.mockReset();
     loadExpertsMock.mockClear();
     listPluginsMock.mockClear();
@@ -252,6 +255,54 @@ route_desc: "可靠性"
     expect(doc.temperature).toBe(0.35);
     await waitFor(() => expect(loadExpertsMock).toHaveBeenCalled());
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
+  });
+
+  it('编辑模式：版本历史可载入旧版本并保存', async () => {
+    getExpertContentMock.mockResolvedValue({
+      slug: 'specialists/sre-engineer',
+      name: 'SRE 运维工程师',
+      pack: '_shared',
+      dir: 'sre-engineer',
+      content:
+        'slug: specialists/sre-engineer\nname: SRE 运维工程师\nlayer: expert\nkind: llm\ntemperature: 0.2\nmax_iterations: 24\nprompt_file: prompt.md\npluggable: true\nroute_priority: P6\nroute_group: system\nroute_keywords: ["SRE 值班"]\nroute_desc: "可靠性"\n',
+      prompt: '当前提示词',
+      editable: true,
+      editable_reason: '',
+    });
+    getExpertRevisionsMock.mockResolvedValue({
+      slug: 'specialists/sre-engineer',
+      revisions: [
+        {
+          id: '20261216-100000.000000000',
+          created_at: '2026-12-16 10:00:00',
+          content:
+            'slug: specialists/sre-engineer\nname: 历史角色\nlayer: expert\nkind: llm\ntemperature: 0.3\nmax_iterations: 30\nprompt_file: prompt.md\npluggable: true\nroute_priority: P6\nroute_group: system\nroute_keywords: ["历史词"]\nroute_desc: "历史职责"\n',
+          prompt: '历史提示词',
+        },
+      ],
+    });
+    setExpertContentMock.mockResolvedValue({ slug: 'specialists/sre-engineer', path: '_shared/sre-engineer/agent.yaml' });
+    const onCancel = vi.fn();
+    render(
+      <AntApp>
+        <CreateRoleModal open editingSlug="specialists/sre-engineer" onCancel={onCancel} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '版本历史' }));
+    expect(await screen.findByText('2026-12-16 10:00:00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '载入此版本' }));
+    await waitFor(() => expect(screen.getByDisplayValue('历史角色')).toBeTruthy());
+    expect(screen.getByDisplayValue('历史提示词')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '保存并热生效' }));
+    await waitFor(() => expect(setExpertContentMock).toHaveBeenCalledTimes(1));
+    const req = setExpertContentMock.mock.calls[0][0] as { content: string; prompt: string };
+    expect(req.prompt).toBe('历史提示词');
+    const doc = load(req.content) as Record<string, unknown>;
+    expect(doc.name).toBe('历史角色');
+    expect(doc.route_keywords).toEqual(['历史词']);
+    expect(doc.temperature).toBe(0.3);
+    expect(doc.max_iterations).toBe(30);
   });
 
   it('编辑模式：平台级自定义角色可删除（确认后调删除接口）', async () => {
