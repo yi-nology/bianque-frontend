@@ -49,6 +49,8 @@ export interface ChainCanvasProps {
   /** 松手时命中节点=目标 id；落在空白/自身=null（调用方取消连线）。 */
   onConnectDragEnd?: (toId: string | null) => void;
   fitKey?: string | number; // 变化时重新自动适应画布（打开/切换链）
+  /** 节点右键菜单（LoopForge 节点上下文菜单对位）：id + 屏幕坐标。 */
+  onNodeContextMenu?: (id: string, clientX: number, clientY: number) => void;
   /** 缩放变化回调（编辑器显示百分比）。 */
   onViewChange?: (zoom: number) => void;
   /** 容器尺寸变化时自动 fit（抽屉/全页切换；编辑态用）。 */
@@ -129,7 +131,7 @@ function zoomAt(v: View, mx: number, my: number, factor: number): View {
 }
 
 export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(function ChainCanvas(
-  { spec, expertNames, problems, states, selected, onSelect, selectedEdge, onSelectEdge, connecting, multiSelected, onBoxSelect, connectable, onNodeMove, onConnectDragStart, onConnectDragEnd, fitKey, onViewChange, refitOnResize, showMinimap, emptyHint },
+  { spec, expertNames, problems, states, selected, onSelect, selectedEdge, onSelectEdge, connecting, multiSelected, onBoxSelect, connectable, onNodeMove, onConnectDragStart, onConnectDragEnd, onNodeContextMenu, fitKey, onViewChange, refitOnResize, showMinimap, emptyHint },
   ref,
 ) {
   const [view, setView] = useState<View>({ x: 40, y: 24, k: 1 });
@@ -505,6 +507,13 @@ export const ChainCanvas = forwardRef<ChainCanvasHandle, ChainCanvasProps>(funct
                 window.addEventListener('pointercancel', up);
               }}
               onClick={() => onSelect?.(n.id)}
+              onContextMenu={(e) => {
+                if (!onNodeContextMenu) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onSelect?.(n.id);
+                onNodeContextMenu(n.id, e.clientX, e.clientY);
+              }}
               title={connecting === n.id ? '已选为连线源节点——点击目标节点完成连线' : n.title}
             >
               {vis && (

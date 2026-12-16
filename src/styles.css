@@ -5434,9 +5434,56 @@ details[open] .round-report-preview {
   color: var(--fn-text-tertiary);
   letter-spacing: 0.02em;
 }
+.dag-palette-gh--toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+.dag-palette-gh--toggle:hover { color: var(--fn-text-secondary); }
+.dag-palette-caret { display: inline-block; width: 9px; font-size: 10px; line-height: 1; }
+.dag-palette-gh-count {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--fn-text-tertiary);
+  opacity: 0.75;
+}
+.dag-palette-group { display: flex; flex-direction: column; gap: 2px; }
 .dag-palette--collapsed .dag-palette-gh {
   display: none;
 }
+/* 节点右键菜单（LoopForge 节点上下文菜单对位）：fixed 跟随指针，外点/Esc 关闭。 */
+.dag-ctx-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--fn-border-secondary, var(--fn-border));
+  border-radius: 9px;
+  background: var(--fn-bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.dag-ctx-menu > button {
+  border: none;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--fn-text-primary);
+  cursor: pointer;
+}
+.dag-ctx-menu > button:hover { background: var(--fn-bg-hover); }
+.dag-ctx-menu > button.dag-ctx-menu-danger { color: var(--fn-color-danger); }
 .dag-palette-card-icon--expert {
   background: rgba(124, 92, 252, 0.12);
   color: #7c5cfc;

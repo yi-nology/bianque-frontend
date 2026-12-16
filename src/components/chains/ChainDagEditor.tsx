@@ -76,6 +76,19 @@ import { chainDraftKey, clearChainDraft, loadChainDraft, saveChainDraft } from '
 import { useDirtyBeforeUnload } from '../../hooks/useDirtyBeforeUnload';
 import { useGraphEditing } from './editor/graphEdit';
 import { VarKeysProvider } from '../../utils/chainGraph/varKeysContext';
+import { lsGetString, lsSetString } from '../../utils/localStorage';
+
+// 节点库/小地图偏好持久化键（localStorage bq 命名空间；缺省全开）。
+const PALETTE_OPEN_KEY = 'bq-dag-palette-open';
+const MINIMAP_ON_KEY = 'bq-dag-minimap';
+const PALETTE_GROUPS_KEY = 'bq-dag-palette-groups';
+// 节点库分组（LoopForge palette 分组语义；与 GRAPH_TYPE_OPTIONS 同源按类型归类）。
+const PALETTE_NODE_GROUPS: { key: string; label: string; types: ChainNodeType[] }[] = [
+  { key: 'analysis', label: '分析与工具', types: ['agent', 'tool', 'chain'] },
+  { key: 'flow', label: '流程控制', types: ['condition', 'parallel'] },
+  { key: 'governance', label: '审批与处置', types: ['approval', 'execute'] },
+  { key: 'notify', label: '通知', types: ['notify'] },
+];
 
 // ── 主编辑器 ──
 
@@ -142,14 +155,56 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
   const canvasRef = useRef<ChainCanvasHandle | null>(null);
   const [zoomPct, setZoomPct] = useState(1);
   // 节点库（LoopForge palette 对位）：搜索 + 折叠 + 拖到画布落位（手工 position）。
+  // 折叠态/分组折叠态落 localStorage（下次打开沿用）；分组同源归类 + 可折叠。
   const [paletteQ, setPaletteQ] = useState('');
-  const [paletteOpen, setPaletteOpen] = useState(true);
-  const [minimapOn, setMinimapOn] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(() => lsGetString(PALETTE_OPEN_KEY) !== '0');
+  const [minimapOn, setMinimapOn] = useState(() => lsGetString(MINIMAP_ON_KEY) !== '0');
+  const [paletteGroupsCollapsed, setPaletteGroupsCollapsed] = useState<Record<string, boolean>>(() => {
+    const raw = lsGetString(PALETTE_GROUPS_KEY);
+    if (!raw) return {};
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [k, v === true]));
+      }
+    } catch {
+      /* 损坏值忽略，回落全展开 */
+    }
+    return {};
+  });
+  // 节点右键菜单（LoopForge 节点上下文菜单对位）：id + 屏幕坐标（fixed 定位）。
+  const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const togglePaletteOpen = (): void =>
+    setPaletteOpen((v) => {
+      const next = !v;
+      lsSetString(PALETTE_OPEN_KEY, next ? '1' : '0');
+      return next;
+    });
+  const toggleMinimap = (): void =>
+    setMinimapOn((v) => {
+      const next = !v;
+      lsSetString(MINIMAP_ON_KEY, next ? '1' : '0');
+      return next;
+    });
+  const togglePaletteGroup = (key: string): void =>
+    setPaletteGroupsCollapsed((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      lsSetString(PALETTE_GROUPS_KEY, JSON.stringify(next));
+      return next;
+    });
   const paletteOptions = useMemo(() => {
     const q = paletteQ.trim().toLowerCase();
     return GRAPH_TYPE_OPTIONS.filter((o) => !q || o.label.toLowerCase().includes(q));
   }, [paletteQ]);
+  const paletteGroups = useMemo(
+    () =>
+      PALETTE_NODE_GROUPS.map((g) => ({
+        ...g,
+        options: g.types.flatMap((t) => paletteOptions.filter((o) => o.value === t)),
+      })).filter((g) => g.options.length > 0),
+    [paletteOptions],
+  );
   // 专家卡（LoopForge 角色库对位）：拖入/点击直接创建已绑定该专家的 agent 节点。
   const expertPaletteOptions = useMemo(() => {
     const q = paletteQ.trim().toLowerCase();
@@ -158,6 +213,25 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
       .filter((e) => !q || `${e.name} ${e.slug}`.toLowerCase().includes(q))
       .slice(0, 24);
   }, [experts, paletteQ]);
+
+  // 右键菜单外点/Esc 关闭（window 级监听；菜单内部点击不关，由 action 自己关）。
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onDown = (e: MouseEvent): void => {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.('.dag-ctx-menu')) return;
+      setCtxMenu(null);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setCtxMenu(null);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ctxMenu]);
 
   // ── 结构编辑提交面（clone → mutate → set）──
   //
@@ -186,6 +260,59 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
   // 连线态 ref 镜像（Esc 快捷键只注册一次，回调读现状——批617：Esc 先取消连线再清选中）。
   const connectRef = useRef<{ active: boolean; end: () => void }>({ active: false, end: () => {} });
   connectRef.current = { active: conn.connectMode, end: conn.endConnect };
+
+  // 节点库卡片渲染（分组内与折叠图标条同源）：点击/拖拽语义与原 palette 一致。
+  const renderPaletteNodeCard = (o: (typeof paletteOptions)[number]) => {
+    const [label, desc] = o.label.split('·');
+    return (
+      <button
+        key={o.value}
+        type="button"
+        className="dag-palette-card"
+        draggable
+        aria-label={`添加${o.label}`}
+        title={paletteOpen ? undefined : `添加${o.label}`}
+        onClick={() => graphEdit.addGraphNodeOfType(o.value)}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-bianque-chain-node', o.value);
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
+      >
+        <span className="dag-palette-card-icon">{TYPE_ICONS[o.value as ChainNodeType]}</span>
+        {paletteOpen && (
+          <span className="dag-palette-card-text">
+            <b>{label}</b>
+            <small>{desc ?? ''}</small>
+          </span>
+        )}
+      </button>
+    );
+  };
+  const renderPaletteExpertCard = (e: (typeof expertPaletteOptions)[number]) => (
+    <button
+      key={e.slug}
+      type="button"
+      className="dag-palette-card"
+      draggable
+      aria-label={`添加专家 ${e.name}`}
+      title={paletteOpen ? undefined : `添加专家 ${e.name}`}
+      onClick={() => graphEdit.addGraphNodeOfType('agent', undefined, e.slug)}
+      onDragStart={(ev) => {
+        ev.dataTransfer.setData('application/x-bianque-chain-node', `expert:${e.slug}`);
+        ev.dataTransfer.effectAllowed = 'copy';
+      }}
+    >
+      <span className="dag-palette-card-icon dag-palette-card-icon--expert">
+        {(e.name || e.slug).trim().slice(0, 1).toUpperCase()}
+      </span>
+      {paletteOpen && (
+        <span className="dag-palette-card-text">
+          <b>{e.name || e.slug}</b>
+          <small>{e.slug}</small>
+        </span>
+      )}
+    </button>
+  );
 
   // 自然语言生成草稿（仅新建态显形）：一句话→LLM 产 YAML→服务端 ValidateSpec→
   // 画布预填人工审阅。issues 内联回显（改话术原地重试），生成覆盖前有确认防手搭内容被冲。
@@ -1017,65 +1144,58 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
                   type="text"
                   aria-label={paletteOpen ? '收起节点库' : '展开节点库'}
                   icon={paletteOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-                  onClick={() => setPaletteOpen((v) => !v)}
+                  onClick={togglePaletteOpen}
                 />
               </div>
               <div className="dag-palette-list">
-                {paletteOpen && paletteOptions.length > 0 && <div className="dag-palette-gh">节点</div>}
-                {paletteOptions.map((o) => {
-                  const [label, desc] = o.label.split('·');
-                  return (
-                    <button
-                      key={o.value}
-                      type="button"
-                      className="dag-palette-card"
-                      draggable
-                      aria-label={`添加${o.label}`}
-                      title={paletteOpen ? undefined : `添加${o.label}`}
-                      onClick={() => graphEdit.addGraphNodeOfType(o.value)}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('application/x-bianque-chain-node', o.value);
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                    >
-                      <span className="dag-palette-card-icon">{TYPE_ICONS[o.value as ChainNodeType]}</span>
-                      {paletteOpen && (
-                        <span className="dag-palette-card-text">
-                          <b>{label}</b>
-                          <small>{desc ?? ''}</small>
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-                {paletteOpen && expertPaletteOptions.length > 0 && <div className="dag-palette-gh">专家</div>}
-                {expertPaletteOptions.map((e) => (
-                  <button
-                    key={e.slug}
-                    type="button"
-                    className="dag-palette-card"
-                    draggable
-                    aria-label={`添加专家 ${e.name}`}
-                    title={paletteOpen ? undefined : `添加专家 ${e.name}`}
-                    onClick={() => graphEdit.addGraphNodeOfType('agent', undefined, e.slug)}
-                    onDragStart={(ev) => {
-                      ev.dataTransfer.setData('application/x-bianque-chain-node', `expert:${e.slug}`);
-                      ev.dataTransfer.effectAllowed = 'copy';
-                    }}
-                  >
-                    <span className="dag-palette-card-icon dag-palette-card-icon--expert">
-                      {(e.name || e.slug).trim().slice(0, 1).toUpperCase()}
-                    </span>
-                    {paletteOpen && (
-                      <span className="dag-palette-card-text">
-                        <b>{e.name || e.slug}</b>
-                        <small>{e.slug}</small>
-                      </span>
+                {!paletteOpen && (
+                  <>
+                    {paletteOptions.map(renderPaletteNodeCard)}
+                    {expertPaletteOptions.map(renderPaletteExpertCard)}
+                  </>
+                )}
+                {paletteOpen && (
+                  <>
+                    {paletteGroups.map((g) => {
+                      const collapsed = !!paletteGroupsCollapsed[g.key] && !paletteQ.trim();
+                      return (
+                        <div key={g.key} className="dag-palette-group">
+                          <button
+                            type="button"
+                            className="dag-palette-gh dag-palette-gh--toggle"
+                            aria-expanded={!collapsed}
+                            onClick={() => togglePaletteGroup(g.key)}
+                          >
+                            <span className="dag-palette-caret">{collapsed ? '▸' : '▾'}</span>
+                            {g.label}
+                            <span className="dag-palette-gh-count">{g.options.length}</span>
+                          </button>
+                          {!collapsed && g.options.map(renderPaletteNodeCard)}
+                        </div>
+                      );
+                    })}
+                    {expertPaletteOptions.length > 0 && (() => {
+                      const collapsed = !!paletteGroupsCollapsed.experts && !paletteQ.trim();
+                      return (
+                        <div className="dag-palette-group">
+                          <button
+                            type="button"
+                            className="dag-palette-gh dag-palette-gh--toggle"
+                            aria-expanded={!collapsed}
+                            onClick={() => togglePaletteGroup('experts')}
+                          >
+                            <span className="dag-palette-caret">{collapsed ? '▸' : '▾'}</span>
+                            专家
+                            <span className="dag-palette-gh-count">{expertPaletteOptions.length}</span>
+                          </button>
+                          {!collapsed && expertPaletteOptions.map(renderPaletteExpertCard)}
+                        </div>
+                      );
+                    })()}
+                    {paletteGroups.length === 0 && expertPaletteOptions.length === 0 && (
+                      <div className="dag-palette-empty">没有匹配节点</div>
                     )}
-                  </button>
-                ))}
-                {paletteOpen && paletteOptions.length === 0 && expertPaletteOptions.length === 0 && (
-                  <div className="dag-palette-empty">没有匹配节点</div>
+                  </>
                 )}
               </div>
             </div>
@@ -1150,7 +1270,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
                       <Button size="small" aria-label="适应画布" icon={<ExpandOutlined />} onClick={() => canvasRef.current?.fit()} />
                     </Tooltip>
                     <Tooltip title={minimapOn ? '隐藏小地图' : '显示小地图'}>
-                      <Button size="small" aria-label="小地图" icon={<BorderOutlined />} onClick={() => setMinimapOn((v) => !v)} />
+                      <Button size="small" aria-label="小地图" icon={<BorderOutlined />} onClick={toggleMinimap} />
                     </Tooltip>
                   </>
                 )}
@@ -1241,7 +1361,53 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
                   onViewChange={setZoomPct}
                   refitOnResize
                   showMinimap={minimapOn}
+                  onNodeContextMenu={(id, x, y) => setCtxMenu({ id, x, y })}
                 />
+                {ctxMenu && (
+                  <div
+                    className="dag-ctx-menu"
+                    role="menu"
+                    aria-label="节点操作"
+                    style={{
+                      left: Math.min(ctxMenu.x, Math.max(8, window.innerWidth - 180)),
+                      top: Math.min(ctxMenu.y, Math.max(8, window.innerHeight - 140)),
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        graphEdit.duplicateGraphNodeById(ctxMenu.id);
+                        setCtxMenu(null);
+                      }}
+                    >
+                      复制节点
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSelected(ctxMenu.id);
+                        setSelectedEdge(null);
+                        setCtxMenu(null);
+                      }}
+                    >
+                      打开属性
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="dag-ctx-menu-danger"
+                      onClick={() => {
+                        graphEdit.removeGraphNodeById(ctxMenu.id);
+                        setCtxMenu(null);
+                      }}
+                    >
+                      删除节点
+                    </button>
+                  </div>
+                )}
                 <div className="dag-zoom-pill">
                   <Tooltip title="适应画布">
                     <Button size="small" type="text" aria-label="适应画布" icon={<ExpandOutlined />} onClick={() => canvasRef.current?.fit()} />
@@ -1265,7 +1431,7 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
                       type="text"
                       aria-label="小地图"
                       icon={<BorderOutlined />}
-                      onClick={() => setMinimapOn((v) => !v)}
+                      onClick={toggleMinimap}
                     />
                   </Tooltip>
                 </div>

@@ -152,4 +152,14 @@ describe('节点拖拽改手工位置', () => {
     expect(mm).toBeTruthy();
     expect(mm?.querySelectorAll('.dag-mm-node').length).toBe(3); // 触发输入 + n1 + 链终
   });
+
+  it('节点右键回调传 id 与屏幕坐标并选中节点', () => {
+    const onCtx = vi.fn();
+    const onSelect = vi.fn();
+    const { container } = render(<ChainCanvas spec={spec} onSelect={onSelect} onNodeContextMenu={onCtx} />);
+    const node = container.querySelector('.dag-node') as HTMLElement;
+    fireEvent.contextMenu(node, { clientX: 123, clientY: 45 });
+    expect(onCtx).toHaveBeenCalledWith('n1', 123, 45);
+    expect(onSelect).toHaveBeenCalledWith('n1');
+  });
 });

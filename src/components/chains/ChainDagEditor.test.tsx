@@ -123,4 +123,42 @@ describe('ChainDagEditor 保存/发布分离', () => {
     fireEvent.click(screen.getByRole('button', { name: /发\s*布/ }));
     await waitFor(() => expect(api.publishChain).toHaveBeenCalledWith('c1'));
   }, 30000);
+
+  it('节点库分组折叠 + 偏好持久化 + 节点右键菜单', async () => {
+    await renderEditor();
+    // 分组：节点分 4 组（分析与工具/流程控制/审批与处置/通知）
+    expect(document.querySelectorAll('.dag-palette-group').length).toBeGreaterThanOrEqual(4);
+    const heads = Array.from(document.querySelectorAll('.dag-palette-gh--toggle')) as HTMLButtonElement[];
+    const notifyHead = heads.find((b) => (b.textContent ?? '').includes('通知'));
+    expect(notifyHead).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /添加通知/ })).toBeTruthy();
+    fireEvent.click(notifyHead!);
+    expect(screen.queryByRole('button', { name: /添加通知/ })).toBeNull();
+    expect(localStorage.getItem('bq-dag-palette-groups')).toContain('"notify":true');
+    fireEvent.click(notifyHead!);
+    expect(screen.queryByRole('button', { name: /添加通知/ })).toBeTruthy();
+
+    // 节点库收起/展开偏好持久化
+    fireEvent.click(screen.getByRole('button', { name: '收起节点库' }));
+    expect(localStorage.getItem('bq-dag-palette-open')).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: '展开节点库' }));
+    expect(localStorage.getItem('bq-dag-palette-open')).toBe('1');
+
+    // 右键节点：菜单打开 → 复制 → 节点 +1；再右键 → 删除 → 节点 -1
+    expect(document.querySelectorAll('.dag-node').length).toBe(2);
+    fireEvent.contextMenu(document.querySelectorAll('.dag-node')[0], { clientX: 120, clientY: 80 });
+    expect(screen.getByRole('menu', { name: '节点操作' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制节点' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.querySelectorAll('.dag-node').length).toBe(3);
+
+    fireEvent.contextMenu(document.querySelectorAll('.dag-node')[2], { clientX: 100, clientY: 60 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除节点' }));
+    expect(document.querySelectorAll('.dag-node').length).toBe(2);
+
+    // 打开属性：右键菜单选中并打开检查器
+    fireEvent.contextMenu(document.querySelectorAll('.dag-node')[0], { clientX: 90, clientY: 70 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '打开属性' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
 });
