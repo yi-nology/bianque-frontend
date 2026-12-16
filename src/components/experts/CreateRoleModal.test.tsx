@@ -5,8 +5,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App as AntApp } from 'antd';
 import { load } from 'js-yaml';
 
-const { createExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, loadExpertsMock } = vi.hoisted(() => ({
+const { createExpertMock, deleteExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, loadExpertsMock } = vi.hoisted(() => ({
   createExpertMock: vi.fn(),
+  deleteExpertMock: vi.fn(),
   getExpertContentMock: vi.fn(),
   setExpertContentMock: vi.fn(),
   listPluginsMock: vi.fn(async () => ({ plugins: [{ name: 'os-basics' }, { name: 'redis-toolkit' }] })),
@@ -16,7 +17,12 @@ vi.mock('../../api/assets', () => ({ createExpert: createExpertMock }));
 vi.mock('../../api/plugins', () => ({ listPlugins: listPluginsMock }));
 vi.mock('../../api/experts', async (orig) => {
   const actual = await orig<typeof import('../../api/experts')>();
-  return { ...actual, getExpertContent: getExpertContentMock, setExpertContent: setExpertContentMock };
+  return {
+    ...actual,
+    getExpertContent: getExpertContentMock,
+    setExpertContent: setExpertContentMock,
+    deleteExpert: deleteExpertMock,
+  };
 });
 
 import { useExpertsStore } from '../../store/expertsStore';
@@ -36,6 +42,7 @@ function mount(onCancel = vi.fn()) {
 describe('CreateRoleModal', () => {
   beforeEach(() => {
     createExpertMock.mockReset();
+    deleteExpertMock.mockReset();
     getExpertContentMock.mockReset();
     setExpertContentMock.mockReset();
     loadExpertsMock.mockClear();
@@ -173,5 +180,38 @@ route_desc: "可靠性"
     expect(screen.getByText('该角色不可在此编辑')).toBeTruthy();
     const submit = screen.getByRole('button', { name: '保存并热生效' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: /删\s*除\s*角\s*色/ })).toBeNull();
+  });
+
+  it('编辑模式：平台级自定义角色可删除（确认后调删除接口）', async () => {
+    getExpertContentMock.mockResolvedValue({
+      slug: 'specialists/sre-engineer',
+      name: 'SRE 运维工程师',
+      pack: '_shared',
+      dir: 'sre-engineer',
+      content:
+        'slug: specialists/sre-engineer\nname: SRE 运维工程师\nlayer: expert\nkind: llm\ntemperature: 0.2\nmax_iterations: 24\nprompt_file: prompt.md\npluggable: true\nroute_priority: P6\nroute_group: system\nroute_keywords: ["SRE 值班"]\nroute_desc: "可靠性"\n',
+      prompt: '提示词',
+      editable: true,
+      editable_reason: '',
+    });
+    deleteExpertMock.mockResolvedValue({ slug: 'specialists/sre-engineer', trash_path: '_trash/expert-sre-engineer-1' });
+    const onCancel = vi.fn();
+    render(
+      <AntApp>
+        <CreateRoleModal open editingSlug="specialists/sre-engineer" onCancel={onCancel} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /删\s*除\s*角\s*色/ }));
+    expect((await screen.findAllByText('删除角色「SRE 运维工程师」？')).length).toBeGreaterThan(0);
+    const ok = screen
+      .getAllByRole('button')
+      .find((b) => (b.textContent ?? '').replace(/\s+/g, '') === '删除');
+    expect(ok).toBeTruthy();
+    fireEvent.click(ok!);
+    await waitFor(() => expect(deleteExpertMock).toHaveBeenCalledWith('specialists/sre-engineer'));
+    await waitFor(() => expect(loadExpertsMock).toHaveBeenCalled());
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });
 });

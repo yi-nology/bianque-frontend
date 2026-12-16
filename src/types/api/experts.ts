@@ -195,3 +195,14 @@ export interface SetExpertContentView {
   path: string;
 }
 
+// 删除平台级自定义角色（仅 pack=_shared 的 _shared/<dir>；目录移入 _trash 可手工找回）
+export interface DeleteExpertReq {
+  slug: string;
+}
+
+export interface DeleteExpertView {
+  slug: string;
+  // 相对 experts 根的回收路径
+  trash_path: string;
+}
+

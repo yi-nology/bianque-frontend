@@ -7432,6 +7432,7 @@ ol.run-node-report-text {
 .role-slug-prefix { font-size: 12px; color: var(--fn-text-tertiary); }
 .role-prompt-input textarea { font-family: var(--fn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 1.55; }
 .role-create-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.role-create-foot > .ant-btn-dangerous { margin-right: auto; }
 .role-loading { display: grid; place-items: center; min-height: 240px; }
 @media (max-width: 720px) {
   .role-form-grid { grid-template-columns: 1fr; }

@@ -2,6 +2,8 @@
 // slug 是两段式（specialists/io-analysis），放 body——路径参数会与路由段数冲突。
 // 类型单源：IDL 生成件（types/api，idl/expert.thrift）——本模块只 re-export + 请求体锚 IDL Req。
 import type {
+  DeleteExpertReq,
+  DeleteExpertView,
   ExpertContentView,
   ExpertSkillsView,
   ExpertSoulView,
@@ -18,6 +20,8 @@ import type {
 import { BASE, get, post } from './client';
 
 export type {
+  DeleteExpertReq,
+  DeleteExpertView,
   ExpertContentView,
   ExpertSkillsView,
   ExpertSoulView,
@@ -72,4 +76,10 @@ export function getExpertContent(slug: string): Promise<ExpertContentView> {
 // 角色定义保存：写回 agent.yaml + 原提示词文件并 reload 热生效（失败自动回滚）。
 export function setExpertContent(req: SetExpertContentReq): Promise<SetExpertContentView> {
   return post(`${BASE}/experts/content`, req);
+}
+
+// 删除平台级自定义角色：目录移入 _trash + reload 热生效（失败自动回滚）。
+export function deleteExpert(slug: string): Promise<DeleteExpertView> {
+  const body: DeleteExpertReq = { slug };
+  return post(`${BASE}/experts/delete`, body);
 }

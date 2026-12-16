@@ -8,7 +8,7 @@ import { Alert, App as AntApp, Button, Checkbox, Input, InputNumber, Modal, Segm
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createExpert } from '../../api/assets';
 import { errMsg } from '../../api/client';
-import { getExpertContent, setExpertContent } from '../../api/experts';
+import { deleteExpert, getExpertContent, setExpertContent } from '../../api/experts';
 import { listPlugins } from '../../api/plugins';
 import { useExpertsStore } from '../../store/expertsStore';
 import {
@@ -38,7 +38,7 @@ export interface CreateRoleModalProps {
 }
 
 export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null }: CreateRoleModalProps) {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const groups = useExpertsStore((s) => s.groups);
   const allSkills = useExpertsStore((s) => s.allSkills);
   const loadExperts = useExpertsStore((s) => s.loadExperts);
@@ -274,8 +274,33 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
       .finally(() => setSubmitting(false));
   };
 
+  const onDelete = () => {
+    if (!editingSlug) return;
+    modal.confirm({
+      title: `删除角色「${name.trim() || editingSlug}」？`,
+      content: '目录会移入 experts/_trash（可手工找回），并从名册与路由中移除，立即热生效。',
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: () => {
+        void deleteExpert(editingSlug)
+          .then(() => {
+            message.success(`角色「${name.trim() || editingSlug}」已删除`);
+            void loadExperts();
+            onCancel();
+          })
+          .catch((e) => message.error(errMsg(e, '删除角色失败')));
+      },
+    });
+  };
+
   const footer = (
     <div className="role-create-foot">
+      {editing && pack === PACK_SHARED && editable && dir && (
+        <Button danger onClick={onDelete}>
+          删除角色
+        </Button>
+      )}
       <Button onClick={onCancel}>取消</Button>
       <Button type="primary" loading={submitting} disabled={!canSubmit} onClick={submit}>
         {editing ? '保存并热生效' : '创建并热生效'}
