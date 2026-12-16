@@ -161,4 +161,22 @@ describe('ChainDagEditor 保存/发布分离', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '打开属性' }));
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  it('YAML 模式实时校验：解析错误/结构问题/通过即时显形', async () => {
+    await renderEditor();
+    fireEvent.click(screen.getByText('YAML'));
+    const ta = screen.getByPlaceholderText('链定义 YAML（slug/version/nodes/edges）') as HTMLTextAreaElement;
+    expect(ta).toBeTruthy();
+
+    fireEvent.change(ta, { target: { value: 'version: [not-valid' } });
+    expect(await screen.findByText('YAML 解析失败')).toBeTruthy();
+
+    fireEvent.change(ta, {
+      target: { value: 'version: 3\nslug: workflow/custom/demo\nname: 演示链\nnodes: []\nedges: []\n' },
+    });
+    expect(await screen.findByText(/无入口节点/)).toBeTruthy();
+
+    fireEvent.change(ta, { target: { value: specYaml } });
+    expect(await screen.findByText(/YAML 结构校验通过/)).toBeTruthy();
+  });
 });

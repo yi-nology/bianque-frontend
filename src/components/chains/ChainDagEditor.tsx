@@ -506,7 +506,21 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
   }, [open, draftKey]);
 
   // 校验派生 + 节点预算（保存前预检，v3 图模型）。
-  const { problems, nodeCount, nodeBudget } = useMemo(() => deriveSpecValidation(spec), [spec]);
+  // YAML 面实时解析：编辑中的 YAML 文本即时参与校验（不再等「应用到画布」后才刷新；
+  // 解析失败也作为一条问题呈现，保存被 canSave 拦下）。
+  const yamlParse = useMemo(() => {
+    if (mode !== 'yaml') return { spec: null as ChainSpecVM | null, error: '' };
+    try {
+      return { spec: parseChainSpec(yamlText), error: '' };
+    } catch (e) {
+      return { spec: null as ChainSpecVM | null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [mode, yamlText]);
+  const validationSpec = mode === 'yaml' && yamlParse.spec ? yamlParse.spec : spec;
+  const baseValidation = useMemo(() => deriveSpecValidation(validationSpec), [validationSpec]);
+  const problems =
+    mode === 'yaml' && yamlParse.error ? [`YAML 解析失败：${yamlParse.error}`] : baseValidation.problems;
+  const { nodeCount, nodeBudget } = baseValidation;
   const selectedGraphNode: GraphNodeVM | null = selected ? ((spec.nodes ?? []).find((n) => n.id === selected) ?? null) : null;
   // 选中边时清掉节点选中（右侧面板节点优先；否则点边仍显示节点属性，边条件面板永远出不来）。
   const selectEdge = (id: string | null): void => {
@@ -1641,6 +1655,26 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
               onChange={(e) => setYamlText(e.target.value)}
               placeholder="链定义 YAML（slug/version/nodes/edges）"
             />
+            <div className="dag-yaml-validate" aria-label="YAML 校验清单" style={{ marginTop: 8 }}>
+              {yamlParse.error ? (
+                <Alert type="error" showIcon title="YAML 解析失败" description={yamlParse.error} />
+              ) : problems.length === 0 ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  ✓ YAML 结构校验通过（服务端仍全量校验）
+                </Typography.Text>
+              ) : (
+                <>
+                  <Typography.Text strong style={{ fontSize: 12 }}>
+                    YAML 校验清单（{problems.length} 项，保存前预检）
+                  </Typography.Text>
+                  <ul className="dag-problems">
+                    {problems.map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
           </>
         )}
           </>
