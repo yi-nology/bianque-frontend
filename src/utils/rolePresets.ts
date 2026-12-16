@@ -410,6 +410,23 @@ export function applyRoleFormToYAML(originalYAML: string, input: RoleEditInput):
   return dump(doc, { indent: 2, lineWidth: 120, noRefs: true });
 }
 
+/** 克隆角色：在源 agent.yaml 上应用表单字段后改 slug 为目标目录（保留未编辑字段）。 */
+export function buildRoleCloneYAML(originalYAML: string, input: RoleEditInput & { dir: string }): string {
+  const base = applyRoleFormToYAML(originalYAML, input);
+  let loaded: unknown;
+  try {
+    loaded = load(base);
+  } catch (e) {
+    throw new Error(`克隆角色定义解析失败：${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
+  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
+    throw new Error('克隆角色定义顶层必须是对象');
+  }
+  const doc = { ...(loaded as Record<string, unknown>) };
+  doc.slug = `specialists/${input.dir}`;
+  return dump(doc, { indent: 2, lineWidth: 120, noRefs: true });
+}
+
 /** 由预置 + 表单态组装 CreateExpertReq（pack 缺省 _shared=平台级）。 */
 export function buildRoleCreateReq(input: {
   pack: string;

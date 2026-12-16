@@ -183,6 +183,68 @@ route_desc: "可靠性"
     expect(screen.queryByRole('button', { name: /删\s*除\s*角\s*色/ })).toBeNull();
   });
 
+  it('克隆模式：读取源角色、清空关键词、改新目录并保留未编辑字段', async () => {
+    const srcYAML = `slug: specialists/sre-engineer
+name: SRE 运维工程师
+layer: expert
+kind: llm
+temperature: 0.35
+max_iterations: 24
+prompt_file: prompt.md
+tools:
+  - server: platform
+    allow: [dispatch_agent]
+pluggable: true
+route_priority: P6
+route_group: system
+route_keywords: ["SRE 值班"]
+symptoms: ["线上抖动"]
+route_desc: "可靠性"
+`;
+    getExpertContentMock.mockResolvedValue({
+      slug: 'specialists/sre-engineer',
+      name: 'SRE 运维工程师',
+      pack: '_shared',
+      dir: 'sre-engineer',
+      content: srcYAML,
+      prompt: '原始提示词。',
+      editable: true,
+      editable_reason: '',
+    });
+    createExpertMock.mockResolvedValue({ slug: 'specialists/sre-engineer-copy', path: '_shared/sre-engineer-copy/agent.yaml' });
+    const onCancel = vi.fn();
+    render(
+      <AntApp>
+        <CreateRoleModal open cloneFromSlug="specialists/sre-engineer" onCancel={onCancel} />
+      </AntApp>,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师 副本')).toBeTruthy());
+    expect(screen.getByText('克隆专业角色')).toBeTruthy();
+    expect((screen.getByDisplayValue('sre-engineer-copy') as HTMLInputElement).value).toBe('sre-engineer-copy');
+    // 关键词已清空（避免同优先级冲突）→ 未填前不可提交
+    expect((screen.getByRole('button', { name: '创建并热生效' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('逗号或顿号分隔，例如：SRE 值班、故障根因排查'), {
+      target: { value: '副本触发词' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '创建并热生效' }));
+
+    await waitFor(() => expect(createExpertMock).toHaveBeenCalledTimes(1));
+    const req = createExpertMock.mock.calls[0][0] as { pack: string; dir: string; content: string; prompt: string };
+    expect(req.pack).toBe('_shared');
+    expect(req.dir).toBe('sre-engineer-copy');
+    expect(req.prompt).toBe('原始提示词。');
+    const doc = load(req.content) as Record<string, unknown>;
+    expect(doc.slug).toBe('specialists/sre-engineer-copy');
+    expect(doc.name).toBe('SRE 运维工程师 副本');
+    expect(doc.route_group).toBe('system');
+    expect(doc.route_keywords).toEqual(['副本触发词']);
+    expect(doc.symptoms).toBeUndefined();
+    expect(doc.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
+    expect(doc.temperature).toBe(0.35);
+    await waitFor(() => expect(loadExpertsMock).toHaveBeenCalled());
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+  });
+
   it('编辑模式：平台级自定义角色可删除（确认后调删除接口）', async () => {
     getExpertContentMock.mockResolvedValue({
       slug: 'specialists/sre-engineer',

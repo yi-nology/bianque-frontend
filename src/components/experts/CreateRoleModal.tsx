@@ -15,6 +15,7 @@ import {
   ROLE_PRESETS,
   ROLE_SCENARIOS,
   applyRoleFormToYAML,
+  buildRoleCloneYAML,
   buildRoleCreateReq,
   parseRoleKeywords,
   parseRoleYAMLForm,
@@ -29,20 +30,33 @@ const PACK_SHARED = '_shared';
 
 type ScenarioFilter = 'all' | RoleScenario;
 
+function cloneDirOf(dir: string): string {
+  const base = (dir || 'role')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'role';
+  const suffix = '-copy';
+  return `${base.slice(0, 64 - suffix.length)}${suffix}`;
+}
+
 export interface CreateRoleModalProps {
   open: boolean;
   onCancel: () => void;
   onCreated?: (slug: string) => void;
   /** 非空=编辑模式（角色 slug）；空/null=新建模式。 */
   editingSlug?: string | null;
+  /** 非空=克隆模式（以源角色定义为模板新建平台级副本）。 */
+  cloneFromSlug?: string | null;
 }
 
-export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null }: CreateRoleModalProps) {
+export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null, cloneFromSlug = null }: CreateRoleModalProps) {
   const { message, modal } = AntApp.useApp();
   const groups = useExpertsStore((s) => s.groups);
   const allSkills = useExpertsStore((s) => s.allSkills);
   const loadExperts = useExpertsStore((s) => s.loadExperts);
   const editing = !!editingSlug;
+  const cloning = !editing && !!cloneFromSlug;
+  const sourceSlug = editingSlug ?? cloneFromSlug;
 
   const [scenario, setScenario] = useState<ScenarioFilter>('all');
   const [presetId, setPresetId] = useState<string>('');
@@ -97,7 +111,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
     setMaxIterations(24);
   }, []);
 
-  // 打开：新建=回到第一张预置；编辑=拉取角色定义并回填表单；同时拉发包清单。
+  // 打开：新建=回到第一张预置；编辑/克隆=拉取源角色定义并回填表单；同时拉发包清单。
   useEffect(() => {
     if (!open) return;
     setScenario('all');
@@ -108,7 +122,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
       .then((r) => setPacks((r.plugins ?? []).map((p) => p.name).filter((n) => n && n !== PACK_SHARED)))
       .catch(() => setPacks([]));
 
-    if (!editingSlug) {
+    if (!sourceSlug) {
       setLoadingContent(false);
       setEditable(true);
       setEditableReason('');
@@ -124,27 +138,58 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
     setEditableReason('');
     setRawContent('');
     setPresetId('');
-    getExpertContent(editingSlug)
+    getExpertContent(sourceSlug)
       .then((r) => {
         if (cancelled) return;
-        setPack(r.pack);
-        setDir(r.dir);
         setRawContent(r.content);
-        setEditable(r.editable);
-        setEditableReason(r.editable_reason);
         const form = parseRoleYAMLForm(r.content);
+        if (editingSlug) {
+          setPack(r.pack);
+          setDir(r.dir);
+          setEditable(r.editable);
+          setEditableReason(r.editable_reason);
+          if (form) {
+            setName(form.name || r.name);
+            setRouteDesc(form.routeDesc);
+            setRouteGroup(pickRouteGroup(form.routeGroup || 'consulting', useExpertsStore.getState().groups));
+            setKeywordsText(form.keywords.join('、'));
+            setSymptomsText(form.symptoms.join('、'));
+            setSkills(form.skills);
+            setTargetScopeNone(form.targetScopeNone);
+            setTemperature(form.temperature ?? 0.2);
+            setMaxIterations(form.maxIterations ?? 24);
+          } else {
+            setName(r.name);
+            setRouteDesc('');
+            setRouteGroup(pickRouteGroup('consulting', useExpertsStore.getState().groups));
+            setKeywordsText('');
+            setSymptomsText('');
+            setSkills([]);
+            setTargetScopeNone(false);
+            setTemperature(0.2);
+            setMaxIterations(24);
+          }
+          setPrompt(r.prompt);
+          return;
+        }
+        // 克隆模式：新角色落平台级 _shared；关键词清空（同优先级会与源角色冲突）。
+        const canClone = r.editable && r.content.trim().length > 0;
+        setPack(PACK_SHARED);
+        setDir(cloneDirOf(r.dir));
+        setEditable(canClone);
+        setEditableReason(canClone ? '' : r.editable_reason || '该角色不可作为克隆源');
         if (form) {
-          setName(form.name || r.name);
+          setName(`${form.name || r.name} 副本`);
           setRouteDesc(form.routeDesc);
           setRouteGroup(pickRouteGroup(form.routeGroup || 'consulting', useExpertsStore.getState().groups));
-          setKeywordsText(form.keywords.join('、'));
-          setSymptomsText(form.symptoms.join('、'));
+          setKeywordsText('');
+          setSymptomsText('');
           setSkills(form.skills);
           setTargetScopeNone(form.targetScopeNone);
           setTemperature(form.temperature ?? 0.2);
           setMaxIterations(form.maxIterations ?? 24);
         } else {
-          setName(r.name);
+          setName(`${r.name} 副本`);
           setRouteDesc('');
           setRouteGroup(pickRouteGroup('consulting', useExpertsStore.getState().groups));
           setKeywordsText('');
@@ -165,7 +210,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
     return () => {
       cancelled = true;
     };
-  }, [open, editingSlug, applyPreset, applyBlank]);
+  }, [open, editingSlug, sourceSlug, applyPreset, applyBlank]);
 
   // 名册分组异步到达后，把预置/既有分组校正到合法清单内（后端 route_group 校验是整包级）。
   useEffect(() => {
@@ -248,6 +293,37 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
         .finally(() => setSubmitting(false));
       return;
     }
+    if (cloning && cloneFromSlug) {
+      let content: string;
+      try {
+        content = buildRoleCloneYAML(rawContent, {
+          dir: dir.trim(),
+          name: name.trim(),
+          routeGroup,
+          routeDesc: routeDesc.trim(),
+          keywords,
+          symptoms,
+          skills,
+          targetScopeNone,
+          temperature,
+          maxIterations,
+        });
+      } catch (e) {
+        message.error(errMsg(e, '角色定义解析失败'));
+        return;
+      }
+      setSubmitting(true);
+      void createExpert({ pack, dir: dir.trim(), content, prompt: prompt.trim() })
+        .then((r) => {
+          message.success(`角色「${name.trim()}」已克隆并热生效（${r.slug}）`);
+          void loadExperts();
+          onCreated?.(r.slug);
+          onCancel();
+        })
+        .catch((e) => message.error(errMsg(e, '克隆角色失败')))
+        .finally(() => setSubmitting(false));
+      return;
+    }
     setSubmitting(true);
     const req = buildRoleCreateReq({
       pack,
@@ -315,7 +391,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
       footer={footer}
       width={980}
       destroyOnHidden
-      title={editing ? '编辑专业角色' : '新建专业角色'}
+      title={editing ? '编辑专业角色' : cloning ? '克隆专业角色' : '新建专业角色'}
       className="role-create-modal"
     >
       {loadError && (
@@ -339,7 +415,19 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null 
               }
             />
           )}
-          {!editing && (
+          {cloning && (
+            <Alert
+              type={editable ? 'info' : 'warning'}
+              showIcon
+              title={editable ? `从 ${cloneFromSlug} 克隆为新角色` : '该角色不可克隆'}
+              description={
+                editable
+                  ? '为避免路由关键词同优先级冲突，触发关键词/症状词已清空，请填写新的触发词；其余定义与提示词已带入，可按需修改。'
+                  : editableReason || '平台治理定义或缺少 agent.yaml 的角色不可克隆。'
+              }
+            />
+          )}
+          {!editing && !cloning && (
             <section className="role-preset-section" aria-label="场景预置">
               <div className="role-preset-head">
                 <div>

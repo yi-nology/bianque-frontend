@@ -81,4 +81,14 @@ describe('ExpertCard 工具级授权正查（批次三百二十五）', () => {
     render(<ExpertCard expert={{ ...base, locked: true }} onToggle={() => {}} onEdit={onEdit} />);
     expect((screen.getByRole('button', { name: '编辑' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('角色克隆入口：LLM 未锁定可点；锁定角色禁用', () => {
+    const onClone = vi.fn();
+    render(<ExpertCard expert={base} onToggle={() => {}} onClone={onClone} />);
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    expect(onClone).toHaveBeenCalledWith(base);
+    cleanup();
+    render(<ExpertCard expert={{ ...base, locked: true }} onToggle={() => {}} onClone={onClone} />);
+    expect((screen.getByRole('button', { name: '复制' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

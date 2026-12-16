@@ -28,6 +28,7 @@ function ExpertCardInner({
   onToggle,
   onEditSkills,
   onEdit,
+  onClone,
   onChat,
   onMakeChain,
   onLineage,
@@ -37,6 +38,7 @@ function ExpertCardInner({
   onToggle: (slug: string, enabled: boolean) => void;
   onEditSkills?: (expert: ExpertView) => void;
   onEdit?: (expert: ExpertView) => void;
+  onClone?: (expert: ExpertView) => void;
   onChat?: (slug: string) => void;
   onMakeChain?: (expert: ExpertView) => void;
   onLineage?: (expert: ExpertView) => void;
@@ -196,6 +198,27 @@ function ExpertCardInner({
             </Button>
           </Tooltip>
         )}
+        {onClone && (
+          <Tooltip
+            title={
+              expert.locked
+                ? '基座锁定角色不可克隆'
+                : expert.kind !== 'llm'
+                  ? '仅 LLM 角色可克隆'
+                  : '以该角色定义为模板克隆为新角色（可改名称/路由/提示词）'
+            }
+          >
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, fontSize: 11 }}
+              disabled={expert.locked || expert.kind !== 'llm'}
+              onClick={() => onClone(expert)}
+            >
+              复制
+            </Button>
+          </Tooltip>
+        )}
         {onMakeChain && (
           <Tooltip
             title={
@@ -309,11 +332,12 @@ export function ExpertCard(props: {
   onToggle: (slug: string, enabled: boolean) => void;
   onEditSkills?: (expert: ExpertView) => void;
   onEdit?: (expert: ExpertView) => void;
+  onClone?: (expert: ExpertView) => void;
   onChat?: (slug: string) => void;
   onMakeChain?: (expert: ExpertView) => void;
   onLineage?: (expert: ExpertView) => void;
 }) {
-  const { expert, focused, onToggle, onEditSkills, onEdit, onChat, onMakeChain, onLineage } = props;
+  const { expert, focused, onToggle, onEditSkills, onEdit, onClone, onChat, onMakeChain, onLineage } = props;
   const Custom = expertUIRegistry[expert.slug];
   if (Custom) {
     return (
@@ -324,6 +348,6 @@ export function ExpertCard(props: {
     );
   }
   return (
-    <ExpertCardInner expert={expert} focused={focused} onToggle={onToggle} onEditSkills={onEditSkills} onEdit={onEdit} onChat={onChat} onMakeChain={onMakeChain} onLineage={onLineage} />
+    <ExpertCardInner expert={expert} focused={focused} onToggle={onToggle} onEditSkills={onEditSkills} onEdit={onEdit} onClone={onClone} onChat={onChat} onMakeChain={onMakeChain} onLineage={onLineage} />
   );
 }

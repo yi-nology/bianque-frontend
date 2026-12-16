@@ -2,9 +2,11 @@
 // 启停带确认（停用改变路由语义）；基座锁定项开关禁用；重载失败弹错误清单（旧视图继续服务）。
 // 完整版规划 Phase E：重载影响面 Drawer（impact 分组+可跳转）、挂摘弹窗按 provides 分组、
 // 血缘跳转 focus 高亮。
-import { Alert, App as AntApp, Button, Checkbox, Collapse, Empty, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Checkbox, Collapse, Empty, Input, Modal, Segmented, Space, Spin, Tag, Typography } from 'antd';
+import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { MetricCards } from '../shared/MetricCards';
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useExpertsStore } from '../../store/expertsStore';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 import { useAuthStore } from '../../store/authStore';
@@ -69,6 +71,11 @@ export function ExpertsView() {
   const [createOpen, setCreateOpen] = useState(false);
   // 编辑专业角色（角色定义对齐：agent.yaml + 提示词写回原文件并热生效）。
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  // 克隆专业角色（以源角色定义为模板新建平台级副本）。
+  const [cloneSlug, setCloneSlug] = useState<string | null>(null);
+  // 名册搜索/状态筛选（页面深度迭代：大量角色时定位更快）。
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
   const selectSession = useSessionStore((s) => s.selectSession);
   const navigate = useAssetNav((s) => s.navigate);
 
@@ -197,30 +204,67 @@ export function ExpertsView() {
     );
   }
 
-  const items = sortGroups(groups).map((g) => {
-    const members = experts.filter((e) => e.route_group === g);
-    const enabledCount = members.filter((e) => e.enabled).length;
-    return {
+  const kw = query.trim().toLowerCase();
+  const visibleExperts = experts.filter((e) => {
+    if (statusFilter === 'enabled' && !e.enabled) return false;
+    if (statusFilter === 'disabled' && e.enabled) return false;
+    if (!kw) return true;
+    const hay = [
+      e.name,
+      e.slug,
+      e.route_desc,
+      groupLabel(e.route_group),
+      e.pack,
+      ...(e.route_keywords ?? []),
+      ...(e.symptoms ?? []),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(kw);
+  });
+  const enabledTotal = experts.filter((e) => e.enabled).length;
+  const disabledTotal = experts.length - enabledTotal;
+  const packCount = new Set(experts.map((e) => e.pack)).size;
+  const platformCount = experts.filter((e) => e.pack === '_shared').length;
+
+  const cardOf = (e: ExpertView) => (
+    <ExpertCard
+      key={e.slug}
+      expert={e}
+      focused={focused === e.slug}
+      onToggle={(slug, enabled) => onToggle(e, enabled)}
+      onEditSkills={openSkillsEditor}
+      onEdit={(x) => setEditingSlug(x.slug)}
+      onClone={(x) => setCloneSlug(x.slug)}
+      onChat={setChatExpert}
+      onMakeChain={makeFlowChain}
+      onLineage={(x) => setLineageFocus(x.slug)}
+    />
+  );
+
+  const items: { key: string; label: ReactNode; children: ReactNode }[] = [];
+  for (const g of sortGroups(groups)) {
+    const members = visibleExperts.filter((e) => e.route_group === g);
+    if (members.length === 0) continue;
+    items.push({
       key: g,
       label: (
         <span>
           {groupLabel(g)}
           <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>
-            {enabledCount}/{members.length} 启用
+            {members.filter((e) => e.enabled).length}/{members.length} 启用
           </Typography.Text>
         </span>
       ),
       children: (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 8 }}>
-          {members.map((e) => (
-            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onEdit={(x) => setEditingSlug(x.slug)} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
-          ))}
+          {members.map(cardOf)}
         </div>
       ),
-    };
-  });
+    });
+  }
   // 未登记路由的条目（引擎节点等）归入「其他」。
-  const ungrouped = experts.filter((e) => !e.route_group || e.route_group === '-');
+  const ungrouped = visibleExperts.filter((e) => !e.route_group || e.route_group === '-');
   if (ungrouped.length > 0) {
     items.push({
       key: '-',
@@ -234,9 +278,7 @@ export function ExpertsView() {
       ),
       children: (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 8 }}>
-          {ungrouped.map((e) => (
-            <ExpertCard key={e.slug} expert={e} focused={focused === e.slug} onToggle={(slug, enabled) => onToggle(e, enabled)} onEditSkills={openSkillsEditor} onEdit={(x) => setEditingSlug(x.slug)} onChat={setChatExpert} onMakeChain={makeFlowChain} onLineage={(x) => setLineageFocus(x.slug)} />
-          ))}
+          {ungrouped.map(cardOf)}
         </div>
       ),
     });
@@ -258,6 +300,70 @@ export function ExpertsView() {
             </Button>
           </Space>
         </Space>
+        <MetricCards
+          items={[
+            {
+              key: 'total',
+              label: '角色总数',
+              value: experts.length,
+              hint: `启用 ${enabledTotal} · 停用 ${disabledTotal}`,
+            },
+            {
+              key: 'enabled',
+              label: '启用中',
+              value: enabledTotal,
+              tone: 'ok',
+              hint: experts.length > 0 ? `占比 ${Math.round((enabledTotal / experts.length) * 100)}%` : '—',
+            },
+            {
+              key: 'disabled',
+              label: '已停用',
+              value: disabledTotal,
+              tone: disabledTotal > 0 ? 'warn' : 'neutral',
+              hint: '停用后路由立即走兜底',
+            },
+            {
+              key: 'packs',
+              label: '领域包',
+              value: packCount,
+              hint: `平台级角色 ${platformCount} 个`,
+            },
+          ]}
+        />
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+          <Input
+            allowClear
+            prefix={<SearchOutlined />}
+            placeholder="搜索角色名称 / 标识 / 职责 / 路由关键词…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ width: 340, maxWidth: '100%' }}
+          />
+          <Space size={8} wrap>
+            <Segmented
+              size="small"
+              value={statusFilter}
+              onChange={(v) => setStatusFilter(v as 'all' | 'enabled' | 'disabled')}
+              options={[
+                { value: 'all', label: `全部 ${experts.length}` },
+                { value: 'enabled', label: `启用 ${enabledTotal}` },
+                { value: 'disabled', label: `停用 ${disabledTotal}` },
+              ]}
+            />
+            {(query || statusFilter !== 'all') && (
+              <Button
+                size="small"
+                type="link"
+                onClick={() => {
+                  setQuery('');
+                  setStatusFilter('all');
+                }}
+              >
+                清除筛选
+              </Button>
+            )}
+          </Space>
+        </Space>
         {reloadWarnings.map((w, i) => (
           <Alert key={i} type="warning" showIcon title={w} />
         ))}
@@ -272,8 +378,21 @@ export function ExpertsView() {
         )}
         {!loadError && experts.length === 0 ? (
           <Empty description="名册为空（experts 目录为空？点「重载专家包」或重启触发种子落盘）" />
+        ) : !loadError && visibleExperts.length === 0 ? (
+          <Empty description="没有匹配的角色">
+            <Button
+              size="small"
+              onClick={() => {
+                setQuery('');
+                setStatusFilter('all');
+              }}
+            >
+              清除筛选
+            </Button>
+          </Empty>
         ) : (
           <Collapse
+            key={`${query}|${statusFilter}`}
             size="small"
             defaultActiveKey={items.map((i) => i.key)}
             items={items}
@@ -377,11 +496,13 @@ export function ExpertsView() {
       />
       <LineageDrawer focus={lineageFocus} onClose={() => setLineageFocus(null)} />
       <CreateRoleModal
-        open={createOpen || !!editingSlug}
+        open={createOpen || !!editingSlug || !!cloneSlug}
         editingSlug={editingSlug}
+        cloneFromSlug={cloneSlug}
         onCancel={() => {
           setCreateOpen(false);
           setEditingSlug(null);
+          setCloneSlug(null);
         }}
       />
     </div>

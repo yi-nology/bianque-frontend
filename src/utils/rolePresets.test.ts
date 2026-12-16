@@ -6,6 +6,7 @@ import {
   ROLE_SCENARIOS,
   applyRoleFormToYAML,
   buildRoleAgentYAML,
+  buildRoleCloneYAML,
   buildRoleCreateReq,
   parseRoleKeywords,
   parseRoleYAMLForm,
@@ -187,5 +188,48 @@ route_desc: 旧职责
         keywords: ['x'],
       }),
     ).toThrow('顶层必须是对象');
+  });
+
+  it('buildRoleCloneYAML 改 slug/名称/关键词并保留未编辑字段', () => {
+    const src = `slug: specialists/source-role
+name: 源角色
+layer: expert
+kind: llm
+temperature: 0.35
+max_iterations: 24
+prompt_file: prompt.md
+tools:
+  - server: platform
+    allow: [dispatch_agent]
+pluggable: true
+route_priority: P6
+route_group: system
+route_keywords: [旧词]
+route_desc: 旧职责
+`;
+    const out = buildRoleCloneYAML(src, {
+      dir: 'source-role-copy',
+      name: '源角色 副本',
+      routeGroup: 'consulting',
+      routeDesc: '副本职责',
+      keywords: ['新词'],
+      symptoms: [],
+      skills: ['skill-a'],
+      targetScopeNone: true,
+      temperature: 0.5,
+      maxIterations: 30,
+    });
+    const doc = load(out) as Record<string, unknown>;
+    expect(doc.slug).toBe('specialists/source-role-copy');
+    expect(doc.name).toBe('源角色 副本');
+    expect(doc.route_group).toBe('consulting');
+    expect(doc.route_desc).toBe('副本职责');
+    expect(doc.route_keywords).toEqual(['新词']);
+    expect(doc.skills).toEqual(['skill-a']);
+    expect(doc.target_scope).toBe('none');
+    expect(doc.temperature).toBe(0.5);
+    expect(doc.max_iterations).toBe(30);
+    expect(doc.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
+    expect(doc.prompt_file).toBe('prompt.md');
   });
 });
