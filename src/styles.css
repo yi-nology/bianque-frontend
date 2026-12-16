@@ -7481,6 +7481,7 @@ ol.run-node-report-text {
 .role-create-foot { display: flex; justify-content: flex-end; gap: 8px; }
 .role-create-foot > .ant-btn-dangerous { margin-right: auto; }
 .role-loading { display: grid; place-items: center; min-height: 240px; }
+.role-grant-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 @media (max-width: 720px) {
   .role-form-grid { grid-template-columns: 1fr; }
 }

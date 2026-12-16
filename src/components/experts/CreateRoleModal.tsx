@@ -9,8 +9,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createExpert } from '../../api/assets';
 import { errMsg } from '../../api/client';
 import { deleteExpert, getExpertContent, setExpertContent } from '../../api/experts';
+import { listMcp } from '../../api/inventory';
 import { listPlugins } from '../../api/plugins';
 import { useExpertsStore } from '../../store/expertsStore';
+import type { McpServerView } from '../../types/api';
 import {
   ROLE_PRESETS,
   ROLE_SCENARIOS,
@@ -22,6 +24,7 @@ import {
   pickRouteGroup,
   type RolePreset,
   type RoleScenario,
+  type RoleToolGrant,
 } from '../../utils/rolePresets';
 import { GROUP_NAMES } from './registry';
 
@@ -71,6 +74,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   const [targetScopeNone, setTargetScopeNone] = useState(false);
   const [temperature, setTemperature] = useState(0.2);
   const [maxIterations, setMaxIterations] = useState(24);
+  const [mcpServers, setMcpServers] = useState<McpServerView[]>([]);
+  const [toolGrants, setToolGrants] = useState<RoleToolGrant[]>([]);
   const [pack, setPack] = useState(PACK_SHARED);
   const [packs, setPacks] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -94,6 +99,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setTargetScopeNone(!!p.targetScopeNone);
     setTemperature(0.2);
     setMaxIterations(24);
+    setToolGrants([]);
   }, []);
 
   const applyBlank = useCallback(() => {
@@ -109,6 +115,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setTargetScopeNone(true);
     setTemperature(0.2);
     setMaxIterations(24);
+    setToolGrants([]);
   }, []);
 
   // 打开：新建=回到第一张预置；编辑/克隆=拉取源角色定义并回填表单；同时拉发包清单。
@@ -121,6 +128,9 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     listPlugins()
       .then((r) => setPacks((r.plugins ?? []).map((p) => p.name).filter((n) => n && n !== PACK_SHARED)))
       .catch(() => setPacks([]));
+    listMcp()
+      .then((r) => setMcpServers(r.servers ?? []))
+      .catch(() => setMcpServers([]));
 
     if (!sourceSlug) {
       setLoadingContent(false);
@@ -158,6 +168,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setTargetScopeNone(form.targetScopeNone);
             setTemperature(form.temperature ?? 0.2);
             setMaxIterations(form.maxIterations ?? 24);
+            setToolGrants(form.tools);
           } else {
             setName(r.name);
             setRouteDesc('');
@@ -168,6 +179,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setTargetScopeNone(false);
             setTemperature(0.2);
             setMaxIterations(24);
+            setToolGrants([]);
           }
           setPrompt(r.prompt);
           return;
@@ -188,6 +200,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setTargetScopeNone(form.targetScopeNone);
           setTemperature(form.temperature ?? 0.2);
           setMaxIterations(form.maxIterations ?? 24);
+          setToolGrants(form.tools);
         } else {
           setName(`${r.name} 副本`);
           setRouteDesc('');
@@ -198,6 +211,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setTargetScopeNone(false);
           setTemperature(0.2);
           setMaxIterations(24);
+          setToolGrants([]);
         }
         setPrompt(r.prompt);
       })
@@ -260,6 +274,13 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     () => allSkills.map((s) => ({ value: s.name, label: s.name })),
     [allSkills],
   );
+  const mcpServerOptions = useMemo(() => {
+    const names = new Set([...mcpServers.map((s) => s.name), ...toolGrants.map((t) => t.server)]);
+    return Array.from(names).map((name) => {
+      const srv = mcpServers.find((s) => s.name === name);
+      return { value: name, label: srv && !srv.enabled ? `${name}（已禁用）` : name };
+    });
+  }, [mcpServers, toolGrants]);
 
   const submit = () => {
     if (!canSubmit) return;
@@ -273,6 +294,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           keywords,
           symptoms,
           skills,
+          tools: toolGrants,
           targetScopeNone,
           temperature,
           maxIterations,
@@ -304,6 +326,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           keywords,
           symptoms,
           skills,
+          tools: toolGrants,
           targetScopeNone,
           temperature,
           maxIterations,
@@ -334,6 +357,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       keywords,
       symptoms,
       skills,
+      tools: toolGrants,
       targetScopeNone,
       temperature,
       maxIterations,
@@ -614,6 +638,53 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
                   style={{ width: '100%' }}
                 />
               </label>
+              <div className="role-field role-field--wide">
+                <span>MCP 工具授权（可选）</span>
+                <Select
+                  mode="multiple"
+                  value={toolGrants.map((t) => t.server)}
+                  options={mcpServerOptions}
+                  onChange={(servers) =>
+                    setToolGrants((prev) =>
+                      servers.map((srv) => prev.find((p) => p.server === String(srv)) ?? { server: String(srv), allow: [] }),
+                    )
+                  }
+                  showSearch
+                  optionFilterProp="label"
+                  maxTagCount="responsive"
+                  placeholder="选择要授予该角色的 MCP server（不选=无工具授权）"
+                  style={{ width: '100%' }}
+                />
+                {toolGrants.map((g) => {
+                  const srv = mcpServers.find((s) => s.name === g.server);
+                  const names = Array.from(
+                    new Set([...(srv?.declared_tools ?? []), ...(srv?.tools ?? []), ...g.allow]),
+                  );
+                  return (
+                    <div key={g.server} className="role-grant-row">
+                      <Tag color="blue" style={{ margin: 0 }}>{g.server}</Tag>
+                      <Select
+                        mode="multiple"
+                        size="small"
+                        allowClear
+                        value={g.allow}
+                        options={names.map((t) => ({ value: t, label: t }))}
+                        onChange={(v) =>
+                          setToolGrants((prev) =>
+                            prev.map((x) => (x.server === g.server ? { ...x, allow: v.map(String) } : x)),
+                          )
+                        }
+                        placeholder="工具白名单（留空=该 server 全部工具）"
+                        maxTagCount="responsive"
+                        style={{ flex: 1, minWidth: 180 }}
+                      />
+                    </div>
+                  );
+                })}
+                <small className="role-field-hint">
+                  allow 留空=授予该 server 全部工具；写工具/破坏性工具受平台治理与审批闸门约束。
+                </small>
+              </div>
               <div className="role-field role-field--wide">
                 <Checkbox
                   checked={targetScopeNone}

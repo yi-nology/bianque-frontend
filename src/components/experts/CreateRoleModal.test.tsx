@@ -5,16 +5,23 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { App as AntApp } from 'antd';
 import { load } from 'js-yaml';
 
-const { createExpertMock, deleteExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, loadExpertsMock } = vi.hoisted(() => ({
+const { createExpertMock, deleteExpertMock, getExpertContentMock, setExpertContentMock, listPluginsMock, listMcpMock, loadExpertsMock } = vi.hoisted(() => ({
   createExpertMock: vi.fn(),
   deleteExpertMock: vi.fn(),
   getExpertContentMock: vi.fn(),
   setExpertContentMock: vi.fn(),
   listPluginsMock: vi.fn(async () => ({ plugins: [{ name: 'os-basics' }, { name: 'redis-toolkit' }] })),
+  listMcpMock: vi.fn(async () => ({
+    servers: [
+      { name: 'platform', enabled: true, tools: ['dispatch_agent'], declared_tools: ['dispatch_agent'] },
+      { name: 'sysprobe', enabled: false, tools: ['collect', 'grep'], declared_tools: ['collect', 'grep'] },
+    ],
+  })),
   loadExpertsMock: vi.fn(async () => undefined),
 }));
 vi.mock('../../api/assets', () => ({ createExpert: createExpertMock }));
 vi.mock('../../api/plugins', () => ({ listPlugins: listPluginsMock }));
+vi.mock('../../api/inventory', () => ({ listMcp: listMcpMock }));
 vi.mock('../../api/experts', async (orig) => {
   const actual = await orig<typeof import('../../api/experts')>();
   return {
@@ -47,6 +54,7 @@ describe('CreateRoleModal', () => {
     setExpertContentMock.mockReset();
     loadExpertsMock.mockClear();
     listPluginsMock.mockClear();
+    listMcpMock.mockClear();
     useExpertsStore.setState({
       groups: GROUPS,
       allSkills: [
@@ -137,6 +145,7 @@ route_desc: "可靠性"
     await waitFor(() => expect(screen.getByDisplayValue('SRE 运维工程师')).toBeTruthy());
     expect(screen.getByDisplayValue('原始提示词。')).toBeTruthy();
     expect(screen.queryByText('从场景预置开始')).toBeNull();
+    expect(screen.getByText('MCP 工具授权（可选）')).toBeTruthy();
 
     fireEvent.change(screen.getByDisplayValue('SRE 运维工程师'), { target: { value: 'SRE 专家' } });
     fireEvent.change(screen.getByDisplayValue('原始提示词。'), { target: { value: '新提示词。' } });

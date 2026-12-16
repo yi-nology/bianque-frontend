@@ -108,6 +108,10 @@ skills:
   - name: skill-a
     version: ">=1.0.0"
   - skill-b
+tools:
+  - server: platform
+    allow: [dispatch_agent]
+  - server: sysprobe
 temperature: 0.4
 max_iterations: 30
 target_scope: none
@@ -119,6 +123,10 @@ target_scope: none
       keywords: ['a', 'b c'],
       symptoms: ['s1'],
       skills: ['skill-a', 'skill-b'],
+      tools: [
+        { server: 'platform', allow: ['dispatch_agent'] },
+        { server: 'sysprobe', allow: [] },
+      ],
       targetScopeNone: true,
       temperature: 0.4,
       maxIterations: 30,
@@ -180,6 +188,30 @@ route_desc: 旧职责
     const doc2 = load(cleared) as Record<string, unknown>;
     expect(doc2.skills).toBeUndefined();
     expect(doc2.target_scope).toBeUndefined();
+    expect(doc2.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
+    // 显式传 tools 覆盖/清空
+    const toolUpdated = applyRoleFormToYAML(out, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      tools: [
+        { server: 'sysprobe', allow: ['collect', 'grep'] },
+        { server: 'platform', allow: [] },
+      ],
+    });
+    expect((load(toolUpdated) as Record<string, unknown>).tools).toEqual([
+      { server: 'sysprobe', allow: ['collect', 'grep'] },
+      { server: 'platform', allow: [] },
+    ]);
+    const toolCleared = applyRoleFormToYAML(toolUpdated, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      tools: [],
+    });
+    expect((load(toolCleared) as Record<string, unknown>).tools).toBeUndefined();
     expect(() =>
       applyRoleFormToYAML('[]', {
         name: 'x',

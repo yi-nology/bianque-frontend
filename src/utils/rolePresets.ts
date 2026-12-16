@@ -282,6 +282,7 @@ export interface RoleAgentInput {
   keywords: string[];
   symptoms?: string[];
   skills?: string[];
+  tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   routePriority?: string;
   temperature?: number;
@@ -301,6 +302,16 @@ export function buildRoleAgentYAML(d: RoleAgentInput): string {
   ];
   const skills = (d.skills ?? []).map((s) => s.trim()).filter(Boolean);
   if (skills.length > 0) lines.push(`skills: [${skills.map(yamlScalar).join(', ')}]`);
+  const tools = (d.tools ?? [])
+    .filter((t) => t.server.trim())
+    .map((t) => ({ server: t.server.trim(), allow: t.allow.map((a) => a.trim()).filter(Boolean) }));
+  if (tools.length > 0) {
+    lines.push('tools:');
+    for (const t of tools) {
+      lines.push(`  - server: ${yamlScalar(t.server)}`);
+      lines.push(`    allow: [${t.allow.map(yamlScalar).join(', ')}]`);
+    }
+  }
   lines.push('pluggable: true');
   lines.push(`route_priority: ${d.routePriority ?? 'P6'}`);
   lines.push(`route_group: ${d.routeGroup}`);
@@ -327,6 +338,12 @@ function yamlStringList(v: unknown): string[] {
   return out;
 }
 
+export interface RoleToolGrant {
+  server: string;
+  /** 工具白名单；空数组=该 server 全部工具（与后端 ToolGrant.Allow 语义一致）。 */
+  allow: string[];
+}
+
 export interface RoleYamlForm {
   name: string;
   routeGroup: string;
@@ -334,9 +351,24 @@ export interface RoleYamlForm {
   keywords: string[];
   symptoms: string[];
   skills: string[];
+  tools: RoleToolGrant[];
   targetScopeNone: boolean;
   temperature: number | null;
   maxIterations: number | null;
+}
+
+function yamlToolGrants(v: unknown): RoleToolGrant[] {
+  if (!Array.isArray(v)) return [];
+  const out: RoleToolGrant[] = [];
+  for (const item of v) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const server = typeof obj.server === 'string' ? obj.server.trim() : '';
+    if (!server) continue;
+    const allow = yamlStringList(obj.allow);
+    out.push({ server, allow });
+  }
+  return out;
 }
 
 /** 解析既有 agent.yaml 的编辑字段（未知字段由 applyRoleFormToYAML 原样保留）。 */
@@ -356,6 +388,7 @@ export function parseRoleYAMLForm(yamlText: string): RoleYamlForm | null {
     keywords: yamlStringList(obj.route_keywords),
     symptoms: yamlStringList(obj.symptoms),
     skills: yamlStringList(obj.skills),
+    tools: yamlToolGrants(obj.tools),
     targetScopeNone: obj.target_scope === 'none',
     temperature: typeof obj.temperature === 'number' ? obj.temperature : null,
     maxIterations: typeof obj.max_iterations === 'number' ? obj.max_iterations : null,
@@ -369,6 +402,7 @@ export interface RoleEditInput {
   keywords: string[];
   symptoms?: string[];
   skills?: string[];
+  tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   temperature?: number;
   maxIterations?: number;
@@ -399,6 +433,13 @@ export function applyRoleFormToYAML(originalYAML: string, input: RoleEditInput):
   const skills = (input.skills ?? []).map((s) => s.trim()).filter(Boolean);
   if (skills.length > 0) doc.skills = skills;
   else delete doc.skills;
+  if (input.tools !== undefined) {
+    const tools = input.tools
+      .filter((t) => t.server.trim())
+      .map((t) => ({ server: t.server.trim(), allow: t.allow.map((a) => a.trim()).filter(Boolean) }));
+    if (tools.length > 0) doc.tools = tools;
+    else delete doc.tools;
+  }
   if (input.targetScopeNone) doc.target_scope = 'none';
   else delete doc.target_scope;
   if (input.temperature !== undefined && Number.isFinite(input.temperature)) {
@@ -437,6 +478,7 @@ export function buildRoleCreateReq(input: {
   keywords: string[];
   symptoms?: string[];
   skills?: string[];
+  tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   temperature?: number;
   maxIterations?: number;
@@ -453,6 +495,7 @@ export function buildRoleCreateReq(input: {
       keywords: input.keywords,
       symptoms: input.symptoms,
       skills: input.skills,
+      tools: input.tools,
       targetScopeNone: input.targetScopeNone,
       temperature: input.temperature,
       maxIterations: input.maxIterations,
