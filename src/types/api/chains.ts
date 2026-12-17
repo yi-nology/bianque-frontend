@@ -122,6 +122,8 @@ export interface ChainNlDraftReq {
   text: string;
   // 批三百零四：评估报告→链草稿预填（非空=报告模式，text 仅作补充指示）
   session_id?: string;
+  // 编辑态 AI 修改：现有工作流 YAML（非空=修改模式，输出完整修改稿；不做同名查重）
+  base_yaml?: string;
 }
 
 export interface ChainNlDraftView {

@@ -51,6 +51,7 @@ vi.mock('../../api/chains', () => ({
   updateChain: vi.fn(),
   validateChain: vi.fn(),
   saveChainDraftNote: vi.fn(),
+  nlDraftChain: vi.fn(),
 }));
 vi.mock('../../api/inventory', () => ({ listMcp: vi.fn().mockResolvedValue({ servers: [] }) }));
 
@@ -160,6 +161,48 @@ describe('ChainDagEditor 保存/发布分离', () => {
     fireEvent.contextMenu(document.querySelectorAll('.dag-node')[0], { clientX: 90, clientY: 70 });
     fireEvent.click(screen.getByRole('menuitem', { name: '打开属性' }));
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('编辑态 AI 修改：带 base_yaml 调 nl-draft，应用修改稿替换画布节点', async () => {
+    const api = await renderEditor();
+    const modifiedYaml = `version: 3
+slug: workflow/custom/demo
+name: 演示链
+nodes:
+  - id: n1
+    agent: platform/generalist
+    instruction: 分析 {{sys.input}}
+  - id: n2
+    type: notify
+    message: 完成：{{n1.output.summary}}
+  - id: n3
+    type: approval
+    prompt: 是否继续？
+edges:
+  - from: n1
+    to: n2
+  - from: n2
+    to: n3
+`;
+    vi.mocked(api.nlDraftChain).mockResolvedValue({ ok: true, spec_yaml: modifiedYaml, issues: [], message: '' } as never);
+    expect(screen.getByText('AI 修改工作流')).toBeTruthy();
+    const input = screen.getByPlaceholderText('例：在最后加一个人工审批节点；把通知文案改成…');
+    fireEvent.change(input, { target: { value: '在最后加一个人工审批节点' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用修改' }));
+    await waitFor(() =>
+      expect(api.nlDraftChain).toHaveBeenCalledWith(
+        '在最后加一个人工审批节点',
+        undefined,
+        expect.stringContaining('slug: workflow/custom/demo'),
+      ),
+    );
+    expect((await screen.findAllByText('应用修改并覆盖画布？')).length).toBeGreaterThan(0);
+    const applyBtn = screen
+      .getAllByRole('button')
+      .find((b) => (b.textContent ?? '').replace(/\s+/g, '') === '应用');
+    expect(applyBtn).toBeTruthy();
+    fireEvent.click(applyBtn!);
+    await waitFor(() => expect(document.querySelectorAll('.dag-node').length).toBe(3));
   });
 
   it('YAML 模式实时校验：解析错误/结构问题/通过即时显形', async () => {

@@ -36,12 +36,15 @@ export function useNlDraft(opts: {
   spec: ChainSpecVM;
   name: string;
   slug: string;
+  /** 非空=编辑态 AI 修改：基于现有工作流 YAML 产出完整修改稿（保持原 slug，不做同名查重）。 */
+  baseYaml?: string;
   applySpec: (next: ChainSpecVM) => void;
   // 草稿整卡预填时的元信息/视图态回填（slug/名称/描述 + 清空选中/YAML 文本/切回画布），
   // 这些 state 住在主组件，由它注入；applySpec 之外的 spec 替换副作用全在此回调内。
   onFill: (parsed: ChainSpecVM) => void;
 }): NlDraft {
-  const { spec, name, slug, applySpec, onFill } = opts;
+  const { spec, name, slug, baseYaml, applySpec, onFill } = opts;
+  const editing = !!baseYaml;
   const { message, modal } = AntApp.useApp();
   const [nlText, setNlText] = useState('');
   const [nlLoading, setNlLoading] = useState(false);
@@ -67,13 +70,15 @@ export function useNlDraft(opts: {
       onFill(parsed);
       applySpec(parsed);
       setNlIssues(null);
-      message.success('草稿已预填画布——审阅修改后再保存');
+      message.success(editing ? 'AI 修改已应用到画布——审阅后可撤销/保存' : '草稿已预填画布——审阅修改后再保存');
     };
     if (touched) {
       modal.confirm({
-        title: '覆盖当前内容？',
-        content: '画布里已有手动编辑的内容，用生成的草稿替换会一并覆盖（含名称/slug/步骤）。',
-        okText: '覆盖',
+        title: editing ? '应用修改并覆盖画布？' : '覆盖当前内容？',
+        content: editing
+          ? '用 AI 修改稿替换当前画布的节点与边（可撤销；名称/slug 保持不变）。'
+          : '画布里已有手动编辑的内容，用生成的草稿替换会一并覆盖（含名称/slug/步骤）。',
+        okText: editing ? '应用' : '覆盖',
         cancelText: '取消',
         onOk: fill,
       });
@@ -85,13 +90,13 @@ export function useNlDraft(opts: {
   const generateDraft = (): void => {
     const trimmed = nlText.trim();
     if (!trimmed) {
-      message.warning('先用一句话描述要编排的工作流');
+      message.warning(editing ? '先用一句话描述要改什么' : '先用一句话描述要编排的工作流');
       return;
     }
     setNlLoading(true);
     setNlIssues(null);
     void chainsApi
-      .nlDraftChain(trimmed)
+      .nlDraftChain(trimmed, undefined, baseYaml)
       .then((r) => {
         if (!r.ok) {
           setNlIssues(r.issues?.length ? r.issues : [r.message || '生成的草稿未过校验，请调整描述重试']);

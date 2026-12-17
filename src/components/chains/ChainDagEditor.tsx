@@ -320,13 +320,16 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
     spec,
     name,
     slug,
+    baseYaml: creating ? undefined : mode === 'yaml' ? yamlText : dumpChainSpec(spec),
     applySpec,
     onFill: (parsed) => {
-      // NL 给出的 slug 视为「已定」：后续改名称不再自动派生覆盖它（批617）。
-      slugTouchedRef.current = true;
-      setSlug(parsed.slug || 'workflow/custom/');
-      setName(parsed.name ?? '');
-      setDescription(parsed.description ?? '');
+      if (creating) {
+        // NL 给出的 slug 视为「已定」：后续改名称不再自动派生覆盖它（批617）。
+        slugTouchedRef.current = true;
+        setSlug(parsed.slug || 'workflow/custom/');
+        setName(parsed.name ?? '');
+        setDescription(parsed.description ?? '');
+      }
       setYamlText('');
       setSelected(null);
       setSelectedEdge(null);
@@ -992,45 +995,49 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
           />
         ) : (
           <>
-        {creating && (
-          <div className="nl-ai-strip" ref={nlStripRef}>
-            <div className="nl-ai-strip-head">
-              <ThunderboltOutlined />
-              <Typography.Text strong style={{ fontSize: 12 }}>
-                用一句话创建
-              </Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                可跳过——生成草稿回填后可修改，人工确认后才保存；不满意可改话术重新生成
-              </Typography.Text>
-            </div>
-            <Input.Search
-              enterButton={nl.nlLoading ? '生成中…' : '生成草稿'}
-              disabled={nl.nlLoading}
-              value={nl.nlText}
-              onChange={(e) => nl.setNlText(e.target.value)}
-              onSearch={() => nl.generateDraft()}
-              maxLength={1000}
-              placeholder="例：先做内存分析，发现泄漏就通知我，最后生成一份处置建议"
-            />
-            {nl.nlIssues && (
-              <Alert
-                type="error"
-                showIcon
-                closable
-                onClose={() => nl.setNlIssues(null)}
-                style={{ margin: 0 }}
-                message="生成的草稿未过校验"
-                description={
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    {nl.nlIssues.map((iss, k) => (
-                      <li key={k}>{iss}</li>
-                    ))}
-                  </ul>
-                }
-              />
-            )}
+        <div className="nl-ai-strip" ref={nlStripRef}>
+          <div className="nl-ai-strip-head">
+            <ThunderboltOutlined />
+            <Typography.Text strong style={{ fontSize: 12 }}>
+              {creating ? '用一句话创建' : 'AI 修改工作流'}
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              {creating
+                ? '可跳过——生成草稿回填后可修改，人工确认后才保存；不满意可改话术重新生成'
+                : '用一句话描述要改什么，AI 基于当前 YAML 产出修改稿并替换画布（可撤销，人工审阅后保存）'}
+            </Typography.Text>
           </div>
-        )}
+          <Input.Search
+            enterButton={nl.nlLoading ? '生成中…' : creating ? '生成草稿' : '应用修改'}
+            disabled={nl.nlLoading}
+            value={nl.nlText}
+            onChange={(e) => nl.setNlText(e.target.value)}
+            onSearch={() => nl.generateDraft()}
+            maxLength={1000}
+            placeholder={
+              creating
+                ? '例：先做内存分析，发现泄漏就通知我，最后生成一份处置建议'
+                : '例：在最后加一个人工审批节点；把通知文案改成…'
+            }
+          />
+          {nl.nlIssues && (
+            <Alert
+              type="error"
+              showIcon
+              closable
+              onClose={() => nl.setNlIssues(null)}
+              style={{ margin: 0 }}
+              message={creating ? '生成的草稿未过校验' : '生成的修改稿未过校验'}
+              description={
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {nl.nlIssues.map((iss, k) => (
+                    <li key={k}>{iss}</li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
+        </div>
         {(!fullPage || settingsOpen) && (
         <div className="dag-meta">
           <div className="dag-field dag-field--slug">
