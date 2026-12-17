@@ -56,6 +56,8 @@ describe('角色预置库', () => {
       skills: ['skill-a'],
       targetScopeNone: false,
       approvalSubject: true,
+      dispatchAllow: ['specialists/a'],
+      spawnableBy: ['platform/orchestrator'],
     });
     expect(yaml).toContain('slug: "specialists/sre-engineer"');
     expect(yaml).toContain('kind: llm');
@@ -68,6 +70,8 @@ describe('角色预置库', () => {
     expect(yaml).toContain('symptoms: ["服务不稳"]');
     expect(yaml).not.toContain('target_scope: none');
     expect(yaml).toContain('approval_subject: true');
+    expect(yaml).toContain('dispatch_allow: ["specialists/a"]');
+    expect(yaml).toContain('spawnable_by: ["platform/orchestrator"]');
   });
 
   it('buildRoleCreateReq：默认平台级 _shared，targetScopeNone 落 target_scope: none', () => {
@@ -118,6 +122,8 @@ temperature: 0.4
 max_iterations: 30
 target_scope: none
 approval_subject: true
+dispatch_allow: [specialists/a, specialists/b]
+spawnable_by: [platform/orchestrator]
 `);
     expect(form).toEqual({
       name: '示例',
@@ -132,6 +138,8 @@ approval_subject: true
       ],
       targetScopeNone: true,
       approvalSubject: true,
+      dispatchAllow: ['specialists/a', 'specialists/b'],
+      spawnableBy: ['platform/orchestrator'],
       temperature: 0.4,
       maxIterations: 30,
     });
@@ -232,6 +240,28 @@ route_desc: 旧职责
       approvalSubject: false,
     });
     expect((load(approvalCleared) as Record<string, unknown>).approval_subject).toBeUndefined();
+    const collabSet = applyRoleFormToYAML(approvalCleared, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      dispatchAllow: ['specialists/a', ' '],
+      spawnableBy: ['platform/orchestrator'],
+    });
+    const docCollab = load(collabSet) as Record<string, unknown>;
+    expect(docCollab.dispatch_allow).toEqual(['specialists/a']);
+    expect(docCollab.spawnable_by).toEqual(['platform/orchestrator']);
+    const collabCleared = applyRoleFormToYAML(collabSet, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      dispatchAllow: [],
+      spawnableBy: [],
+    });
+    const docCollabCleared = load(collabCleared) as Record<string, unknown>;
+    expect(docCollabCleared.dispatch_allow).toBeUndefined();
+    expect(docCollabCleared.spawnable_by).toBeUndefined();
     expect(() =>
       applyRoleFormToYAML('[]', {
         name: 'x',

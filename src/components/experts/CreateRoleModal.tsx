@@ -56,6 +56,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   const { message, modal } = AntApp.useApp();
   const groups = useExpertsStore((s) => s.groups);
   const allSkills = useExpertsStore((s) => s.allSkills);
+  const experts = useExpertsStore((s) => s.experts);
   const loadExperts = useExpertsStore((s) => s.loadExperts);
   const editing = !!editingSlug;
   const cloning = !editing && !!cloneFromSlug;
@@ -73,6 +74,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   const [prompt, setPrompt] = useState('');
   const [targetScopeNone, setTargetScopeNone] = useState(false);
   const [approvalSubject, setApprovalSubject] = useState(false);
+  const [dispatchAllow, setDispatchAllow] = useState<string[]>([]);
+  const [spawnableBy, setSpawnableBy] = useState<string[]>([]);
   const [temperature, setTemperature] = useState(0.2);
   const [maxIterations, setMaxIterations] = useState(24);
   const [mcpServers, setMcpServers] = useState<McpServerView[]>([]);
@@ -103,6 +106,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setPrompt(p.prompt);
     setTargetScopeNone(!!p.targetScopeNone);
     setApprovalSubject(false);
+    setDispatchAllow([]);
+    setSpawnableBy([]);
     setTemperature(0.2);
     setMaxIterations(24);
     setToolGrants([]);
@@ -120,6 +125,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setPrompt('');
     setTargetScopeNone(true);
     setApprovalSubject(false);
+    setDispatchAllow([]);
+    setSpawnableBy([]);
     setTemperature(0.2);
     setMaxIterations(24);
     setToolGrants([]);
@@ -174,6 +181,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setSkills(form.skills);
             setTargetScopeNone(form.targetScopeNone);
             setApprovalSubject(form.approvalSubject);
+            setDispatchAllow(form.dispatchAllow);
+            setSpawnableBy(form.spawnableBy);
             setTemperature(form.temperature ?? 0.2);
             setMaxIterations(form.maxIterations ?? 24);
             setToolGrants(form.tools);
@@ -186,6 +195,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setSkills([]);
             setTargetScopeNone(false);
             setApprovalSubject(false);
+            setDispatchAllow([]);
+            setSpawnableBy([]);
             setTemperature(0.2);
             setMaxIterations(24);
             setToolGrants([]);
@@ -208,6 +219,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setSkills(form.skills);
           setTargetScopeNone(form.targetScopeNone);
           setApprovalSubject(form.approvalSubject);
+          setDispatchAllow(form.dispatchAllow);
+          setSpawnableBy(form.spawnableBy);
           setTemperature(form.temperature ?? 0.2);
           setMaxIterations(form.maxIterations ?? 24);
           setToolGrants(form.tools);
@@ -220,6 +233,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setSkills([]);
           setTargetScopeNone(false);
           setApprovalSubject(false);
+          setDispatchAllow([]);
+          setSpawnableBy([]);
           setTemperature(0.2);
           setMaxIterations(24);
           setToolGrants([]);
@@ -292,6 +307,13 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       return { value: name, label: srv && !srv.enabled ? `${name}（已禁用）` : name };
     });
   }, [mcpServers, toolGrants]);
+  // 协作授权候选：既有专家 slug（含当前值，防已引用但已下线的 slug 被静默丢弃）。
+  const expertOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const e of experts) map.set(e.slug, e.name ? `${e.name}（${e.slug}）` : e.slug);
+    for (const s of [...dispatchAllow, ...spawnableBy]) if (s && !map.has(s)) map.set(s, s);
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [experts, dispatchAllow, spawnableBy]);
 
   const submit = () => {
     if (!canSubmit) return;
@@ -308,6 +330,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           tools: toolGrants,
           targetScopeNone,
           approvalSubject,
+          dispatchAllow,
+          spawnableBy,
           temperature,
           maxIterations,
         });
@@ -341,6 +365,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           tools: toolGrants,
           targetScopeNone,
           approvalSubject,
+          dispatchAllow,
+          spawnableBy,
           temperature,
           maxIterations,
         });
@@ -373,6 +399,8 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       tools: toolGrants,
       targetScopeNone,
       approvalSubject,
+      dispatchAllow,
+      spawnableBy,
       temperature,
       maxIterations,
       prompt: prompt.trim(),
@@ -410,6 +438,9 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       setSkills(form.skills);
       setToolGrants(form.tools);
       setTargetScopeNone(form.targetScopeNone);
+      setApprovalSubject(form.approvalSubject);
+      setDispatchAllow(form.dispatchAllow);
+      setSpawnableBy(form.spawnableBy);
       setTemperature(form.temperature ?? 0.2);
       setMaxIterations(form.maxIterations ?? 24);
     }
@@ -731,6 +762,42 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
                   allow 留空=授予该 server 全部工具；写工具/破坏性工具受平台治理与审批闸门约束。
                 </small>
               </div>
+              <label className="role-field role-field--wide">
+                <span>协作授权：可委派对象（dispatch_allow，可选）</span>
+                <Select
+                  mode="multiple"
+                  value={dispatchAllow}
+                  options={expertOptions}
+                  onChange={(v) => setDispatchAllow(v.map(String))}
+                  showSearch
+                  optionFilterProp="label"
+                  maxTagCount="responsive"
+                  allowClear
+                  placeholder="本角色持有 dispatch_agent 时允许派发给哪些专家（留空=禁止委派）"
+                  style={{ width: '100%' }}
+                />
+                <small className="role-field-hint">
+                  缺省全拒：未列出的专家不能被本角色派发，防越权委派。
+                </small>
+              </label>
+              <label className="role-field role-field--wide">
+                <span>协作授权：可被谁派发（spawnable_by，可选）</span>
+                <Select
+                  mode="multiple"
+                  value={spawnableBy}
+                  options={expertOptions}
+                  onChange={(v) => setSpawnableBy(v.map(String))}
+                  showSearch
+                  optionFilterProp="label"
+                  maxTagCount="responsive"
+                  allowClear
+                  placeholder="允许这些专家通过 dispatch_agent 派生本角色（留空=不可被 spawn）"
+                  style={{ width: '100%' }}
+                />
+                <small className="role-field-hint">
+                  权限即拓扑：只授予确需调用本角色的编排型专家（如平台调度主节点）。
+                </small>
+              </label>
               <div className="role-field role-field--wide">
                 <Checkbox
                   checked={targetScopeNone}

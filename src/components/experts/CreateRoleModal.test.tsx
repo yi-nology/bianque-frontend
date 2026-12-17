@@ -127,6 +127,8 @@ route_group: system
 route_keywords: ["SRE 值班"]
 symptoms: ["线上抖动"]
 route_desc: "可靠性"
+dispatch_allow: ["specialists/a"]
+spawnable_by: ["platform/orchestrator"]
 `;
     getExpertContentMock.mockResolvedValue({
       slug: 'specialists/sre-engineer',
@@ -149,6 +151,7 @@ route_desc: "可靠性"
     expect(screen.getByDisplayValue('原始提示词。')).toBeTruthy();
     expect(screen.queryByText('从场景预置开始')).toBeNull();
     expect(screen.getByText('MCP 工具授权（可选）')).toBeTruthy();
+    expect(screen.getByText('协作授权：可委派对象（dispatch_allow，可选）')).toBeTruthy();
 
     fireEvent.change(screen.getByDisplayValue('SRE 运维工程师'), { target: { value: 'SRE 专家' } });
     fireEvent.change(screen.getByDisplayValue('原始提示词。'), { target: { value: '新提示词。' } });
@@ -168,6 +171,8 @@ route_desc: "可靠性"
     expect(doc.temperature).toBe(0.35);
     expect(doc.tools).toEqual([{ server: 'platform', allow: ['dispatch_agent'] }]);
     expect(doc.target_scope).toBeUndefined();
+    expect(doc.dispatch_allow).toEqual(['specialists/a']);
+    expect(doc.spawnable_by).toEqual(['platform/orchestrator']);
     await waitFor(() => expect(loadExpertsMock).toHaveBeenCalled());
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });

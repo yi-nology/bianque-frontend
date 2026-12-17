@@ -285,6 +285,8 @@ export interface RoleAgentInput {
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   approvalSubject?: boolean;
+  dispatchAllow?: string[];
+  spawnableBy?: string[];
   routePriority?: string;
   temperature?: number;
   maxIterations?: number;
@@ -322,6 +324,10 @@ export function buildRoleAgentYAML(d: RoleAgentInput): string {
   lines.push(`route_desc: ${yamlScalar(d.routeDesc)}`);
   if (d.targetScopeNone) lines.push('target_scope: none');
   if (d.approvalSubject) lines.push('approval_subject: true');
+  const dispatchAllow = (d.dispatchAllow ?? []).map((s) => s.trim()).filter(Boolean);
+  if (dispatchAllow.length > 0) lines.push(`dispatch_allow: [${dispatchAllow.map(yamlScalar).join(', ')}]`);
+  const spawnableBy = (d.spawnableBy ?? []).map((s) => s.trim()).filter(Boolean);
+  if (spawnableBy.length > 0) lines.push(`spawnable_by: [${spawnableBy.map(yamlScalar).join(', ')}]`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -356,6 +362,8 @@ export interface RoleYamlForm {
   tools: RoleToolGrant[];
   targetScopeNone: boolean;
   approvalSubject: boolean;
+  dispatchAllow: string[];
+  spawnableBy: string[];
   temperature: number | null;
   maxIterations: number | null;
 }
@@ -394,6 +402,8 @@ export function parseRoleYAMLForm(yamlText: string): RoleYamlForm | null {
     tools: yamlToolGrants(obj.tools),
     targetScopeNone: obj.target_scope === 'none',
     approvalSubject: obj.approval_subject === true,
+    dispatchAllow: yamlStringList(obj.dispatch_allow),
+    spawnableBy: yamlStringList(obj.spawnable_by),
     temperature: typeof obj.temperature === 'number' ? obj.temperature : null,
     maxIterations: typeof obj.max_iterations === 'number' ? obj.max_iterations : null,
   };
@@ -409,6 +419,8 @@ export interface RoleEditInput {
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   approvalSubject?: boolean;
+  dispatchAllow?: string[];
+  spawnableBy?: string[];
   temperature?: number;
   maxIterations?: number;
 }
@@ -451,6 +463,16 @@ export function applyRoleFormToYAML(originalYAML: string, input: RoleEditInput):
     if (input.approvalSubject) doc.approval_subject = true;
     else delete doc.approval_subject;
   }
+  if (input.dispatchAllow !== undefined) {
+    const allow = input.dispatchAllow.map((s) => s.trim()).filter(Boolean);
+    if (allow.length > 0) doc.dispatch_allow = allow;
+    else delete doc.dispatch_allow;
+  }
+  if (input.spawnableBy !== undefined) {
+    const spawners = input.spawnableBy.map((s) => s.trim()).filter(Boolean);
+    if (spawners.length > 0) doc.spawnable_by = spawners;
+    else delete doc.spawnable_by;
+  }
   if (input.temperature !== undefined && Number.isFinite(input.temperature)) {
     doc.temperature = input.temperature;
   }
@@ -490,6 +512,8 @@ export function buildRoleCreateReq(input: {
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
   approvalSubject?: boolean;
+  dispatchAllow?: string[];
+  spawnableBy?: string[];
   temperature?: number;
   maxIterations?: number;
   prompt: string;
@@ -508,6 +532,8 @@ export function buildRoleCreateReq(input: {
       tools: input.tools,
       targetScopeNone: input.targetScopeNone,
       approvalSubject: input.approvalSubject,
+      dispatchAllow: input.dispatchAllow,
+      spawnableBy: input.spawnableBy,
       temperature: input.temperature,
       maxIterations: input.maxIterations,
     }),
