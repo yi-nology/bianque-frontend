@@ -42,15 +42,21 @@ export function OneShotDrawer({
   open,
   onClose,
   onCreated,
+  initialType = 'skill',
+  initialPack = 'os-basics',
 }: {
   open: boolean;
   onClose: () => void;
   onCreated?: (msg: string) => void;
+  /** 打开时的默认资产类型（专家页「一句话创建」= expert）。 */
+  initialType?: AssetType;
+  /** 打开时的默认归属包（专家页入口默认 _shared 平台级）。 */
+  initialPack?: string;
 }) {
   const { message } = AntApp.useApp();
-  const [type, setType] = useState<AssetType>('skill');
+  const [type, setType] = useState<AssetType>(initialType);
   const [text, setText] = useState('');
-  const [pack, setPack] = useState('os-basics');
+  const [pack, setPack] = useState(initialPack);
   const [draft, setDraft] = useState<AssetNlDraftView | null>(null);
   const [generating, setGenerating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -65,10 +71,12 @@ export function OneShotDrawer({
 
   useEffect(() => {
     if (open) {
+      setType(initialType);
+      setPack(initialPack);
       setText('');
       setDraft(null);
     }
-  }, [open]);
+  }, [open, initialType, initialPack]);
 
   // 生成草稿：服务端只产草稿（不落盘）⇒ 这里不会产生任何资产。
   const generate = () => {

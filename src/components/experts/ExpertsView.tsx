@@ -3,7 +3,7 @@
 // 完整版规划 Phase E：重载影响面 Drawer（impact 分组+可跳转）、挂摘弹窗按 provides 分组、
 // 血缘跳转 focus 高亮。
 import { Alert, App as AntApp, Button, Checkbox, Collapse, Empty, Input, Modal, Segmented, Space, Spin, Tag, Typography } from 'antd';
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { MetricCards } from '../shared/MetricCards';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -23,6 +23,7 @@ import { useAssetFocus } from '../../hooks/useAssetFocus';
 import { GROUP_NAMES } from './registry';
 import { confirmOnDisable } from '../shared/confirmOnDisable';
 import { CreateRoleModal } from './CreateRoleModal';
+import { OneShotDrawer } from '../skills/OneShotDrawer';
 
 const GROUP_ORDER = [
   'security',
@@ -76,6 +77,8 @@ export function ExpertsView() {
   // 名册搜索/状态筛选（页面深度迭代：大量角色时定位更快）。
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  // 一句话创建资产抽屉（默认专家 + 平台级 _shared；草稿不落盘人工确认才落地）。
+  const [oneShotOpen, setOneShotOpen] = useState(false);
   const selectSession = useSessionStore((s) => s.selectSession);
   const navigate = useAssetNav((s) => s.navigate);
 
@@ -289,11 +292,14 @@ export function ExpertsView() {
       <Space orientation="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            专业角色（专家）定义外置于 experts/ 领域包（文件管定义、页面管启停与技能）；可从场景预置创建，或从技能页用一句话生成。
+            专业角色（专家）定义外置于 experts/ 领域包（文件管定义、页面管启停与技能）；可从场景预置创建，或用一句话生成。
           </Typography.Text>
           <Space size={6}>
             <Button type="primary" icon={<PlusOutlined />} size="small" onClick={() => setCreateOpen(true)}>
               新建专业角色
+            </Button>
+            <Button icon={<ThunderboltOutlined />} size="small" onClick={() => setOneShotOpen(true)}>
+              一句话创建
             </Button>
             <Button icon={<ReloadOutlined />} size="small" loading={loading} onClick={onReload}>
               重载专家包
@@ -503,6 +509,15 @@ export function ExpertsView() {
           setCreateOpen(false);
           setEditingSlug(null);
           setCloneSlug(null);
+        }}
+      />
+      <OneShotDrawer
+        open={oneShotOpen}
+        initialType="expert"
+        initialPack="_shared"
+        onClose={() => setOneShotOpen(false)}
+        onCreated={() => {
+          void loadExperts();
         }}
       />
     </div>

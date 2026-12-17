@@ -55,6 +55,7 @@ describe('角色预置库', () => {
       symptoms: ['服务不稳'],
       skills: ['skill-a'],
       targetScopeNone: false,
+      approvalSubject: true,
     });
     expect(yaml).toContain('slug: "specialists/sre-engineer"');
     expect(yaml).toContain('kind: llm');
@@ -66,6 +67,7 @@ describe('角色预置库', () => {
     expect(yaml).toContain('route_keywords: ["SRE 值班"]');
     expect(yaml).toContain('symptoms: ["服务不稳"]');
     expect(yaml).not.toContain('target_scope: none');
+    expect(yaml).toContain('approval_subject: true');
   });
 
   it('buildRoleCreateReq：默认平台级 _shared，targetScopeNone 落 target_scope: none', () => {
@@ -115,6 +117,7 @@ tools:
 temperature: 0.4
 max_iterations: 30
 target_scope: none
+approval_subject: true
 `);
     expect(form).toEqual({
       name: '示例',
@@ -128,6 +131,7 @@ target_scope: none
         { server: 'sysprobe', allow: [] },
       ],
       targetScopeNone: true,
+      approvalSubject: true,
       temperature: 0.4,
       maxIterations: 30,
     });
@@ -212,6 +216,22 @@ route_desc: 旧职责
       tools: [],
     });
     expect((load(toolCleared) as Record<string, unknown>).tools).toBeUndefined();
+    const approvalSet = applyRoleFormToYAML(toolCleared, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      approvalSubject: true,
+    });
+    expect((load(approvalSet) as Record<string, unknown>).approval_subject).toBe(true);
+    const approvalCleared = applyRoleFormToYAML(approvalSet, {
+      name: '新名',
+      routeGroup: 'consulting',
+      routeDesc: '新职责',
+      keywords: ['k1'],
+      approvalSubject: false,
+    });
+    expect((load(approvalCleared) as Record<string, unknown>).approval_subject).toBeUndefined();
     expect(() =>
       applyRoleFormToYAML('[]', {
         name: 'x',

@@ -72,6 +72,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
   const [skills, setSkills] = useState<string[]>([]);
   const [prompt, setPrompt] = useState('');
   const [targetScopeNone, setTargetScopeNone] = useState(false);
+  const [approvalSubject, setApprovalSubject] = useState(false);
   const [temperature, setTemperature] = useState(0.2);
   const [maxIterations, setMaxIterations] = useState(24);
   const [mcpServers, setMcpServers] = useState<McpServerView[]>([]);
@@ -101,6 +102,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setSkills(p.skills ?? []);
     setPrompt(p.prompt);
     setTargetScopeNone(!!p.targetScopeNone);
+    setApprovalSubject(false);
     setTemperature(0.2);
     setMaxIterations(24);
     setToolGrants([]);
@@ -117,6 +119,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
     setSkills([]);
     setPrompt('');
     setTargetScopeNone(true);
+    setApprovalSubject(false);
     setTemperature(0.2);
     setMaxIterations(24);
     setToolGrants([]);
@@ -170,6 +173,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setSymptomsText(form.symptoms.join('、'));
             setSkills(form.skills);
             setTargetScopeNone(form.targetScopeNone);
+            setApprovalSubject(form.approvalSubject);
             setTemperature(form.temperature ?? 0.2);
             setMaxIterations(form.maxIterations ?? 24);
             setToolGrants(form.tools);
@@ -181,6 +185,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
             setSymptomsText('');
             setSkills([]);
             setTargetScopeNone(false);
+            setApprovalSubject(false);
             setTemperature(0.2);
             setMaxIterations(24);
             setToolGrants([]);
@@ -202,6 +207,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setSymptomsText('');
           setSkills(form.skills);
           setTargetScopeNone(form.targetScopeNone);
+          setApprovalSubject(form.approvalSubject);
           setTemperature(form.temperature ?? 0.2);
           setMaxIterations(form.maxIterations ?? 24);
           setToolGrants(form.tools);
@@ -213,6 +219,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           setSymptomsText('');
           setSkills([]);
           setTargetScopeNone(false);
+          setApprovalSubject(false);
           setTemperature(0.2);
           setMaxIterations(24);
           setToolGrants([]);
@@ -300,6 +307,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           skills,
           tools: toolGrants,
           targetScopeNone,
+          approvalSubject,
           temperature,
           maxIterations,
         });
@@ -332,6 +340,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
           skills,
           tools: toolGrants,
           targetScopeNone,
+          approvalSubject,
           temperature,
           maxIterations,
         });
@@ -363,6 +372,7 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
       skills,
       tools: toolGrants,
       targetScopeNone,
+      approvalSubject,
       temperature,
       maxIterations,
       prompt: prompt.trim(),
@@ -727,6 +737,12 @@ export function CreateRoleModal({ open, onCancel, onCreated, editingSlug = null,
                   onChange={(e) => setTargetScopeNone(e.target.checked)}
                 >
                   不需要主机 / 集群目标（免目标确认反问，适合产品、数据、研发等非主机角色）
+                </Checkbox>
+                <Checkbox
+                  checked={approvalSubject}
+                  onChange={(e) => setApprovalSubject(e.target.checked)}
+                >
+                  人工介入：角色产出须进审批闸门（approval_subject，产出决定恒为待审批）
                 </Checkbox>
               </div>
               <label className="role-field role-field--wide">

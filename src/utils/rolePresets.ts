@@ -284,6 +284,7 @@ export interface RoleAgentInput {
   skills?: string[];
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
+  approvalSubject?: boolean;
   routePriority?: string;
   temperature?: number;
   maxIterations?: number;
@@ -320,6 +321,7 @@ export function buildRoleAgentYAML(d: RoleAgentInput): string {
   if (symptoms.length > 0) lines.push(`symptoms: [${symptoms.map(yamlScalar).join(', ')}]`);
   lines.push(`route_desc: ${yamlScalar(d.routeDesc)}`);
   if (d.targetScopeNone) lines.push('target_scope: none');
+  if (d.approvalSubject) lines.push('approval_subject: true');
   return `${lines.join('\n')}\n`;
 }
 
@@ -353,6 +355,7 @@ export interface RoleYamlForm {
   skills: string[];
   tools: RoleToolGrant[];
   targetScopeNone: boolean;
+  approvalSubject: boolean;
   temperature: number | null;
   maxIterations: number | null;
 }
@@ -390,6 +393,7 @@ export function parseRoleYAMLForm(yamlText: string): RoleYamlForm | null {
     skills: yamlStringList(obj.skills),
     tools: yamlToolGrants(obj.tools),
     targetScopeNone: obj.target_scope === 'none',
+    approvalSubject: obj.approval_subject === true,
     temperature: typeof obj.temperature === 'number' ? obj.temperature : null,
     maxIterations: typeof obj.max_iterations === 'number' ? obj.max_iterations : null,
   };
@@ -404,6 +408,7 @@ export interface RoleEditInput {
   skills?: string[];
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
+  approvalSubject?: boolean;
   temperature?: number;
   maxIterations?: number;
 }
@@ -442,6 +447,10 @@ export function applyRoleFormToYAML(originalYAML: string, input: RoleEditInput):
   }
   if (input.targetScopeNone) doc.target_scope = 'none';
   else delete doc.target_scope;
+  if (input.approvalSubject !== undefined) {
+    if (input.approvalSubject) doc.approval_subject = true;
+    else delete doc.approval_subject;
+  }
   if (input.temperature !== undefined && Number.isFinite(input.temperature)) {
     doc.temperature = input.temperature;
   }
@@ -480,6 +489,7 @@ export function buildRoleCreateReq(input: {
   skills?: string[];
   tools?: RoleToolGrant[];
   targetScopeNone?: boolean;
+  approvalSubject?: boolean;
   temperature?: number;
   maxIterations?: number;
   prompt: string;
@@ -497,6 +507,7 @@ export function buildRoleCreateReq(input: {
       skills: input.skills,
       tools: input.tools,
       targetScopeNone: input.targetScopeNone,
+      approvalSubject: input.approvalSubject,
       temperature: input.temperature,
       maxIterations: input.maxIterations,
     }),
