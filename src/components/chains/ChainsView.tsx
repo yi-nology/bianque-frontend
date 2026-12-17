@@ -27,7 +27,9 @@ import {
   CaretRightOutlined,
   ClockCircleOutlined,
   CodeOutlined,
+  CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   ExperimentOutlined,
   HistoryOutlined,
@@ -65,6 +67,8 @@ import { useListResource } from '../../hooks/useListResource';
 import { ChainVersionsDrawer } from './ChainVersionsDrawer';
 import { ChainDagEditor } from './ChainDagEditor';
 import { ChainCreateWizard } from './ChainCreateWizard';
+import { CloneChainModal } from './CloneChainModal';
+import { downloadChainYAML } from '../../utils/chainClone';
 import { ChainTopologyDrawer } from './ChainTopologyDrawer';
 import { RunDetailDrawer, type RunLike } from '../workflows/RunDetailDrawer';
 import { ChainTriggersDrawer } from './ChainTriggersDrawer';
@@ -141,6 +145,8 @@ export function ChainsView() {
   const [detailRun, setDetailRun] = useState<RunLike | null>(null);
   const [triggersFor, setTriggersFor] = useState<ChainTemplateView | null>(null);
   const [embedFor, setEmbedFor] = useState<ChainTemplateView | null>(null);
+  // 复制工作流（LoopForge cloneWorkflow 对齐）：源模板行 + 现有 slug 去重依据。
+  const [cloneFor, setCloneFor] = useState<ChainTemplateView | null>(null);
   const selectSession = useSessionStore((s) => s.selectSession);
   const openSession = useAssetNav((s) => s.openSession);
   const navigate = useAssetNav((s) => s.navigate);
@@ -163,6 +169,7 @@ export function ChainsView() {
     () => new Set(rows.filter((t) => isLegacyChainYaml(t.spec_yaml)).map((t) => t.id)),
     [rows],
   );
+  const existingSlugs = useMemo(() => rows.map((r) => r.slug), [rows]);
 
   // P2 卡片化（LF sops 资产列表图对位）：搜索+状态分段走客户端过滤（清单本就全量拉取）；
   // 统计行五卡自清单/触发器派生——零新接口、数字与下方卡片同源不会说两套话。
@@ -373,10 +380,27 @@ export function ChainsView() {
     }
   };
 
+  // 导出 YAML：直接落盘当前列表行携带的定义（包链同样可用，不需再查 DB）。
+  const exportChain = (t: ChainTemplateView): void => {
+    if (!t.spec_yaml?.trim()) {
+      message.warning('该工作流没有可导出的定义');
+      return;
+    }
+    try {
+      downloadChainYAML(t.slug, t.spec_yaml);
+      message.success(`已导出 ${t.name} 的 YAML`);
+    } catch (e) {
+      message.error(errMsg(e, '导出失败'));
+    }
+  };
+
   // 卡片头「更多」菜单（原表操作列同款语义，P2 卡片化后原样迁移）：主操作（运行/记录）
-  // 常驻卡底，二级操作（嵌入/版本/编辑/删除）收进菜单——删除仍走二次确认。
+  // 常驻卡底，二级操作（复制/导出/嵌入/版本/编辑/删除）收进菜单——删除仍走二次确认。
   const chainMenu = (t: ChainTemplateView): MenuProps => ({
     items: [
+      { key: 'clone', icon: <CopyOutlined />, label: '复制工作流' },
+      { key: 'export', icon: <DownloadOutlined />, label: '导出 YAML' },
+      { type: 'divider' },
       {
         key: 'embed',
         icon: <CodeOutlined />,
@@ -402,6 +426,14 @@ export function ChainsView() {
           ]),
     ],
     onClick: ({ key, domEvent }) => {
+      if (key === 'clone') {
+        setCloneFor(t);
+        return;
+      }
+      if (key === 'export') {
+        exportChain(t);
+        return;
+      }
       if (key === 'embed') {
         setEmbedFor(t);
         return;
@@ -806,6 +838,13 @@ export function ChainsView() {
         </Space>
       </Drawer>
       <ChainVersionsDrawer chainID={versionFor?.id ?? ''} open={!!versionFor} onClose={() => setVersionFor(null)} />
+      <CloneChainModal
+        open={!!cloneFor}
+        source={cloneFor}
+        existingSlugs={existingSlugs}
+        onCancel={() => setCloneFor(null)}
+        onCreated={() => fetchList()}
+      />
       <RunDetailDrawer open={!!detailRun} run={detailRun} onClose={() => setDetailRun(null)} />
     </div>
   );
