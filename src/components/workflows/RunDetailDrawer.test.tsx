@@ -349,3 +349,27 @@ describe('eventPreview / eventAgent', () => {
     expect(eventAgent({ type: 'x', payload: { agent: 1 } } as never)).toBe('');
   });
 });
+
+// 运行详情页签扩展（LoopForge run detail 产物/工作区对位）：五页签入口存在。
+describe('RunDetailDrawer 页签', () => {
+  it('主区提供 概览/节点/轨迹/产物/工作区 五页签', async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      session: {
+        session_id: 's1', case_id: 'c1', status: 'succeeded', title: '五页签', host: 'h1',
+        entry: 'chain', prompt_tokens: 0, completion_tokens: 0, llm_calls: 0, cost_usd: 0,
+      },
+      steps: [],
+    } as never);
+    vi.mocked(listEventsBefore).mockResolvedValue([] as never);
+    render(
+      <AntApp>
+        <RunDetailDrawer open run={{ session_id: 's1' }} onClose={() => {}} />
+      </AntApp>,
+    );
+    expect(await screen.findByText('五页签')).toBeTruthy();
+    expect(screen.getByText('概览')).toBeTruthy();
+    expect(screen.getByText('轨迹')).toBeTruthy();
+    expect(screen.getByText('产物')).toBeTruthy();
+    expect(screen.getByText('工作区')).toBeTruthy();
+  });
+});

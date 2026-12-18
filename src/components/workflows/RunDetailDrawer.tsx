@@ -19,6 +19,8 @@ import { costLabel } from '../../utils/usage';
 import { ChartBlock } from '../charts/ChartBlock';
 import { ChainTopologyDrawer } from '../chains/ChainTopologyDrawer';
 import { StatusBadge } from '../shared/StatusBadge';
+import { RunArtifactsTab } from './RunArtifactsTab';
+import { RunWorkspaceTab } from './RunWorkspaceTab';
 import type { SessionDetailView, SessionNodeView } from '../../types/api';
 import type { WireEvent } from '../../types/domain';
 
@@ -770,6 +772,17 @@ export function RunDetailDrawer({
                   })}
                 </div>
               ),
+          },
+          {
+            key: 'artifacts',
+            label: '产物',
+            // 懒挂载：未切到本页签不发请求（运行记录页/既有单测零额外流量）。
+            children: tab === 'artifacts' && sid ? <RunArtifactsTab sessionId={sid} /> : null,
+          },
+          {
+            key: 'workspace',
+            label: '工作区',
+            children: tab === 'workspace' && sid ? <RunWorkspaceTab sessionId={sid} /> : null,
           },
         ]}
       />
