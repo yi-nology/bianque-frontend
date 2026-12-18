@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ObsBubble, ObservationFeed } from './ObservationFeed';
+import { ObsBubble, ObservationFeed, RoundFeed } from './ObservationFeed';
 import type { ObservationVM } from '../../types/domain';
 
 const longOutput = Array.from({ length: 60 }, (_, i) => `line-${i}`).join('\n');
@@ -215,5 +215,66 @@ describe('cron 工具结果卡（批610）', () => {
     ];
     const { container } = render(<ObservationFeed items={items} />);
     expect(container.querySelectorAll('.chart-enter').length).toBe(0);
+  });
+});
+
+// 展示层对齐 LoopForge 活动面（activity.js）：人话动作 + 目标摘要 + 聚组动作摘要 + live 进行时。
+describe('活动面人话化展示（LoopForge 对话面对齐）', () => {
+  afterEach(() => cleanup());
+
+  it('通用工具行：动作短语 + 目标摘要 + 原始工具名（测试锚点保留）', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'web_search', callId: 'w1', args: '{"query":"磁盘告警"}' },
+      { type: 'tool-result', agent: 'a', tool: 'web_search', callId: 'w1', output: 'ok' },
+    ];
+    render(<ObservationFeed items={items} />);
+    expect(screen.getByText('已浏览')).toBeTruthy();
+    expect(screen.getByText('磁盘告警')).toBeTruthy();
+    // 原始工具名仍作为独立文本节点可查（排障/旧测试锚点）
+    expect(screen.getByText('web_search')).toBeTruthy();
+  });
+
+  it('live 且未回填结果 → 进行时（正在搜索）；回填后转完成时', () => {
+    const pending: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c1', args: '{"query":"oom"}' },
+    ];
+    const { rerender } = render(<ObservationFeed items={pending} live />);
+    expect(screen.getByText('正在搜索')).toBeTruthy();
+    expect(screen.queryByText('已搜索')).toBeNull();
+    const done: ObservationVM[] = [
+      ...pending,
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c1', output: '命中 2 条' },
+    ];
+    rerender(<ObservationFeed items={done} live />);
+    expect(screen.getByText('已搜索')).toBeTruthy();
+    expect(screen.queryByText('正在搜索')).toBeNull();
+  });
+
+  it('聚组组头给动作摘要（已运行命令、读取文件），live 未回填走进行时', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'run_shell', callId: 'c1', args: '{"command":"uptime"}' },
+      { type: 'tool-result', agent: 'a', tool: 'run_shell', callId: 'c1', output: 'up' },
+      { type: 'tool-call', agent: 'a', tool: 'read_file', callId: 'c2', args: '{"path":"/tmp/a.txt"}' },
+      { type: 'tool-result', agent: 'a', tool: 'read_file', callId: 'c2', output: 'x' },
+    ];
+    const { rerender } = render(<ObservationFeed items={items} />);
+    expect(screen.getByText('工具调用 ×2')).toBeTruthy();
+    expect(screen.getByText('已运行命令、读取文件')).toBeTruthy();
+    rerender(<ObservationFeed items={items.slice(0, 3)} live />);
+    expect(screen.getByText('正在运行命令、读取文件')).toBeTruthy();
+  });
+
+  it('轮次视图调用行：人话动作 + 目标 + 工具名；live 进行时；专用卡不重复目标', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c1', args: '{"query":"oom"}', iteration: 1 },
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c1', output: '命中' },
+    ];
+    const { rerender } = render(<RoundFeed items={items.slice(0, 1)} live />);
+    // 轮头摘要与调用行都走进行时（两处同词，断言存在即可）
+    expect(screen.getAllByText('正在搜索').length).toBeGreaterThan(0);
+    expect(screen.getByText('oom')).toBeTruthy();
+    rerender(<RoundFeed items={items} live={false} />);
+    expect(screen.getAllByText('已搜索').length).toBeGreaterThan(0);
+    expect(screen.getByText('kb_search')).toBeTruthy();
   });
 });

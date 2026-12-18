@@ -97,12 +97,38 @@ export function pairingLeakNotice(ev: WireEvent): NoticeView {
   };
 }
 
-// sessionFinishedNotice 会话终局通知：失败收敛红卡；成功收敛无卡（有终态气泡）。
+// Go context 取消/超时噪声不作原因展示（状态本身已说明一切）。
+const CTX_NOISE = /context (?:canceled|cancelled|deadline exceeded)/i;
+
+// sessionFinishedNotice 会话终局通知（对齐 LoopForge 对话停止留痕）：
+// - cancelled：warn + subtle 一行为「已停止，以上是停止前的内容」（带非噪声原因时补 · 原因；
+//   steered/continued 是接管续跑收尾旧轮，不发留痕）；
+// - timed_out：「本轮未完成 · 会话超时」（LoopForge unfinished 行同款）；
+// - failed/带 error：失败收敛红卡；succeeded 无卡（有终态报告）。
 export function sessionFinishedNotice(ev: WireEvent): NoticeView | null {
-  if (ev.level === 'error' || ev.payload?.error) {
+  const status = str(ev.payload?.status);
+  const error = str(ev.payload?.error);
+  if (status === 'cancelled') {
+    if (ev.payload?.steered === true || ev.payload?.continued === true) return null;
+    const reason = error && !CTX_NOISE.test(error) ? ` · ${error}` : '';
+    return {
+      level: 'warn',
+      subtle: true,
+      text: `已停止，以上是停止前的内容${reason}`,
+    };
+  }
+  if (status === 'timed_out') {
+    const reason = error && !CTX_NOISE.test(error) ? ` · ${error}` : '';
+    return {
+      level: 'warn',
+      subtle: false,
+      text: `本轮未完成 · 会话超时${reason}`,
+    };
+  }
+  if (ev.level === 'error' || error) {
     return {
       level: 'error',
-      text: `会话失败收敛：${str(ev.payload?.error) || '引擎异常终止'}`,
+      text: `会话失败收敛：${error || '引擎异常终止'}`,
       subtle: false,
     };
   }

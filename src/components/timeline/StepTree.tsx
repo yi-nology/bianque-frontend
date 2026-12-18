@@ -144,7 +144,7 @@ function TreeCard({
               {
                 key: 'obs',
                 label: `执行过程（${node.observations.length}）`,
-                children: <RoundFeed items={node.observations} roundUsage={node.roundUsage} />,
+                children: <RoundFeed items={node.observations} roundUsage={node.roundUsage} live={RUNNING.has(s.status)} />,
               },
             ]}
           />

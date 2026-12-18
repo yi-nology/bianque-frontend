@@ -95,7 +95,7 @@ export const StepNode = memo(function StepNode({ node }: { node: StepNodeVM }) {
     node.observations.length > 0 && {
       key: 'obs',
       label: `执行过程（${node.observations.length}）`,
-      children: <RoundFeed items={node.observations} roundUsage={node.roundUsage} />,
+      children: <RoundFeed items={node.observations} roundUsage={node.roundUsage} live={running} />,
     },
     s.report && {
       key: 'report',

@@ -3,7 +3,7 @@
 // 「操作审计：工具调用 policy_mode_switch → 未知」，此文件钉住不再回退。
 import { describe, expect, it } from 'vitest';
 import { turnNotice } from './noticeText';
-import { auditNotice } from './noticeText';
+import { auditNotice, sessionFinishedNotice } from './noticeText';
 import type { WireEvent } from '../types/domain';
 
 function ev(payload: Record<string, unknown>, level: WireEvent['level'] = 'info'): WireEvent {
@@ -97,5 +97,41 @@ describe('turnNotice 轮次括号（批三百零一显形）', () => {
     const n = turnNotice(tev('turn_ended', { status: 'failed', closed_by: 'boot-reconcile' }));
     expect(n.level).toBe('warn');
     expect(n.text).toContain('启动对账补记');
+  });
+});
+
+// 会话终局留痕（LoopForge 对话停止面「已停止，以上是停止前的内容」/「本轮未完成 · reason」）。
+describe('sessionFinishedNotice 终局留痕', () => {
+  const sev = (payload: Record<string, unknown>, level: WireEvent['level'] = 'warn'): WireEvent => ({
+    id: 1, type: 'session_finished', level, session_id: 's1', occurred_at: '2026-12-18T00:00:00Z', payload,
+  });
+
+  it('取消：subtle 一行「已停止，以上是停止前的内容」；go context 噪声原因不展示', () => {
+    const plain = sessionFinishedNotice(sev({ status: 'cancelled' }));
+    expect(plain).toEqual({ level: 'warn', subtle: true, text: '已停止，以上是停止前的内容' });
+    const noisy = sessionFinishedNotice(sev({ status: 'cancelled', error: 'context canceled' }));
+    expect(noisy?.text).toBe('已停止，以上是停止前的内容');
+    // 非噪声原因（如尚未开始编排的取消说明）括注在短横后
+    const reason = sessionFinishedNotice(sev({ status: 'cancelled', error: '用户取消会话（尚未开始编排）' }));
+    expect(reason?.text).toBe('已停止，以上是停止前的内容 · 用户取消会话（尚未开始编排）');
+  });
+
+  it('接管续跑收尾（steered/continued）不发停止留痕', () => {
+    expect(sessionFinishedNotice(sev({ status: 'cancelled', steered: true, continued: true }, 'info'))).toBeNull();
+    expect(sessionFinishedNotice(sev({ status: 'cancelled', continued: true }, 'info'))).toBeNull();
+  });
+
+  it('超时：「本轮未完成 · 会话超时」，context deadline 噪声不展示', () => {
+    const n = sessionFinishedNotice(sev({ status: 'timed_out', error: 'context deadline exceeded' }));
+    expect(n).toMatchObject({ level: 'warn', subtle: false });
+    expect(n?.text).toBe('本轮未完成 · 会话超时');
+  });
+
+  it('失败/带 error 仍是红色失败收敛卡；成功无卡', () => {
+    expect(sessionFinishedNotice(sev({ status: 'failed', error: 'boom' }, 'error'))).toEqual({
+      level: 'error', subtle: false, text: '会话失败收敛：boom',
+    });
+    expect(sessionFinishedNotice(sev({ status: 'succeeded' }, 'info'))).toBeNull();
+    expect(sessionFinishedNotice(sev({ error: '预算已耗尽' }, 'error'))?.text).toBe('会话失败收敛：预算已耗尽');
   });
 });

@@ -114,7 +114,7 @@ export function SpecialistGroup(props: { title: string; steps: StepNodeVM[]; obs
               <Typography.Text type="secondary" style={{ fontSize: 11 }}>
                 {agent ? agentName(agent) : agent} · {items.length} 条
               </Typography.Text>
-              <RoundFeed items={items} roundUsage={roundUsageByAgent.get(agent)} />
+              <RoundFeed items={items} roundUsage={roundUsageByAgent.get(agent)} live={anyRunning} />
             </div>
           ))}
         </Space>

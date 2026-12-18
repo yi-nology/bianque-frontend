@@ -3,12 +3,37 @@
 // RoundFeed 是 DeepSeek 式"LLM 轮次"视图（思考→工具→答复为一轮），StepNode 专用。
 // 行组件带值相等 memo：每条 SSE 事件都会全量重建时间线 VM（行对象引用全变），
 // 按字段值比较跳过未变行——高频观测流下这是长会话渲染卡顿的主要缓解。
+// 展示层对齐 LoopForge 活动面（activityFace/activityTarget/activityGroupSummary）：
+// 工具调用行显示人话动作（正在搜索/已读取/已运行）+ 目标摘要 + 原始工具名；相邻聚组
+// 组头给折叠摘要（已搜索代码、读取文件）；live 时未回填结果的调用走进行时态。
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { Tag, Tooltip, Typography } from 'antd';
-import { BulbOutlined, CodeOutlined, MessageOutlined, ToolOutlined } from '@ant-design/icons';
+import {
+  ApartmentOutlined,
+  BulbOutlined,
+  CodeOutlined,
+  EditOutlined,
+  GlobalOutlined,
+  MessageOutlined,
+  PictureOutlined,
+  ReadOutlined,
+  SafetyCertificateOutlined,
+  ScheduleOutlined,
+  SearchOutlined,
+  TeamOutlined,
+  ToolOutlined,
+} from '@ant-design/icons';
 import type { ObservationVM, RoundVM } from '../../types/domain';
 import { buildRounds } from '../../runtime/projections/observationRounds';
 import { formatTokens } from '../../utils/usage';
+import {
+  activityFace,
+  activityGroupKind,
+  activityGroupSummary,
+  activityLabel,
+  activityTarget,
+  type ActivityKind,
+} from '../../utils/activityFace';
 import { SpillViewer } from './SpillViewer';
 import { ChartBlock } from '../charts/ChartBlock';
 import { normalizeCharts } from '../../utils/charts';
@@ -123,19 +148,75 @@ export function ToolCharts({ charts }: { charts?: unknown[] }) {
   );
 }
 
-function ToolCallRow({ obs }: { obs: ToolCallObs }) {
+// 活动面图标：与 LoopForge Step 同款按动作 kind 分型（命令/读取/编辑/搜索/浏览/委派…），
+// 一眼区分行的性质而不是所有工具一个扳手。
+function ActivityIcon({ kind, style }: { kind: ActivityKind; style?: React.CSSProperties }) {
+  switch (kind) {
+    case 'command':
+    case 'program':
+      return <CodeOutlined style={style} />;
+    case 'read':
+    case 'skill':
+      return <ReadOutlined style={style} />;
+    case 'edit':
+      return <EditOutlined style={style} />;
+    case 'search':
+      return <SearchOutlined style={style} />;
+    case 'web':
+      return <GlobalOutlined style={style} />;
+    case 'role':
+      return <TeamOutlined style={style} />;
+    case 'plan':
+      return <ScheduleOutlined style={style} />;
+    case 'workflow':
+      return <ApartmentOutlined style={style} />;
+    case 'verify':
+      return <SafetyCertificateOutlined style={style} />;
+    case 'image':
+      return <PictureOutlined style={style} />;
+    default:
+      return <ToolOutlined style={style} />;
+  }
+}
+
+// 目标摘要（文件名/命令首行/查询词）单行省略，完整值走 title 兜底。
+const ACTIVITY_TARGET_STYLE: React.CSSProperties = {
+  color: 'var(--text-secondary)',
+  marginLeft: 6,
+  maxWidth: 360,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  display: 'inline-block',
+  verticalAlign: 'bottom',
+};
+
+function ToolCallRow({ obs, pending }: { obs: ToolCallObs; pending?: boolean }) {
   const card = resolveToolCard(obs.tool);
   if (card.Call && (!card.callWhen || card.callWhen(obs))) {
     const Call = card.Call;
     return <Call obs={obs} />;
   }
+  const face = activityFace(obs.tool);
+  const target = activityTarget(obs.tool, obs.args);
+  const label = pending ? face.busy : face.done;
   return (
     <div>
-      <Typography.Text className="mono" style={{ fontSize: 12 }}>
-        <ToolOutlined style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
-        {obs.tool || 'tool'}
-        {obs.agent && <span style={{ color: 'var(--text-secondary)' }}> · {obs.agent}</span>}
-      </Typography.Text>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+        <Typography.Text className="mono" style={{ fontSize: 12 }}>
+          <ActivityIcon kind={face.kind} style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
+          <span>{label}</span>
+          {target && (
+            <span className="mono" title={target} style={ACTIVITY_TARGET_STYLE}>
+              {target}
+            </span>
+          )}
+        </Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+          <span className="mono">{obs.tool || 'tool'}</span>
+          {obs.agent && <span> · {obs.agent}</span>}
+        </Typography.Text>
+      </div>
       {obs.args && <ArgsPre args={obs.args} />}
     </div>
   );
@@ -213,14 +294,14 @@ function ExecutionRow({ obs }: { obs: Extract<ObservationVM, { type: 'execution'
   );
 }
 
-function ObservationRow({ obs }: { obs: ObservationVM }) {
+function ObservationRow({ obs, pending }: { obs: ObservationVM; pending?: boolean }) {
   switch (obs.type) {
     case 'thought':
       return <ThoughtRow obs={obs} />;
     case 'reply':
       return <ReplyRow obs={obs} />;
     case 'tool-call':
-      return <ToolCallRow obs={obs} />;
+      return <ToolCallRow obs={obs} pending={pending} />;
     case 'tool-result':
       return <ToolResultRow obs={obs} />;
     case 'execution':
@@ -251,7 +332,10 @@ export function obsEqual(x: ObservationVM, y: ObservationVM): boolean {
   return false;
 }
 
-const ObservationRowMemo = memo(ObservationRow, (a, b) => obsEqual(a.obs, b.obs));
+const ObservationRowMemo = memo(
+  ObservationRow,
+  (a, b) => !!a.pending === !!b.pending && obsEqual(a.obs, b.obs),
+);
 
 // 观测行入场：SSE 新行挂载时淡入一次（历史回放首次渲染整批淡入，250ms 内完成不拖沓）。
 function FadeRow({ children }: { children: React.ReactNode }) {
@@ -265,19 +349,25 @@ function FadeRow({ children }: { children: React.ReactNode }) {
 // 稳定 key 取值统一走本守卫，消费面不再各自收窄。
 const callIdOf = (o?: ObservationVM): string | undefined => (o && 'callId' in o ? o.callId : undefined);
 
-function ToolGroup({ pairs }: { pairs: { call: ObservationVM; result?: ObservationVM }[] }) {
+function ToolGroup({ pairs, live }: { pairs: { call: ObservationVM; result?: ObservationVM }[]; live?: boolean }) {
   const [open, setOpen] = useState(false);
   const latest = pairs[pairs.length - 1].call as Extract<ObservationVM, { type: 'tool-call' }>;
+  const tools = pairs.map((p) => (p.call as Extract<ObservationVM, { type: 'tool-call' }>).tool);
+  const active = !!live && pairs[pairs.length - 1].result === undefined;
+  const summary = activityGroupSummary(tools, { active });
+  const kind = activityGroupKind(tools);
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '6px 10px' }}>
       <div
         style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}
         onClick={() => setOpen((o) => !o)}
       >
-        <ToolOutlined style={{ color: 'var(--fn-color-brand)', fontSize: 12 }} />
+        <ActivityIcon kind={kind} style={{ color: 'var(--fn-color-brand)', fontSize: 12 }} />
         <Typography.Text style={{ fontSize: 12 }}>
           工具调用 ×{pairs.length}
         </Typography.Text>
+        {/* 类 Codex 折叠摘要：按动作去重（已搜索代码、读取文件 / 正在进行时） */}
+        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{summary}</span>
         {/* 最新工具换条：key 变化触发淡入（fade-up 复用），不打扰已读内容 */}
         <span key={latest.tool} className="fade-up" style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           最新 {latest.tool}
@@ -291,7 +381,7 @@ function ToolGroup({ pairs }: { pairs: { call: ObservationVM; result?: Observati
           {pairs.map((p, i) => (
             // 行键=工具调用 callId（服务端事件原生唯一 ID）；旧事件缺 callId 才退位置
             <FadeRow key={callIdOf(p.call) ?? `pair-${i}`}>
-              <ObservationRowMemo obs={p.call} />
+              <ObservationRowMemo obs={p.call} pending={!!live && p.result === undefined} />
               {p.result && (
                 <div style={{ marginTop: 4 }}>
                   <ObservationRowMemo obs={p.result} />
@@ -306,18 +396,18 @@ function ToolGroup({ pairs }: { pairs: { call: ObservationVM; result?: Observati
 }
 
 // 聚组扫描：tool-call 开run，配对 result（callId）归入当前对；连续 ≥2 对成组，否则散排。
-function groupObservations(items: ObservationVM[]): React.ReactNode[] {
+function groupObservations(items: ObservationVM[], live = false): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let run: { call: ObservationVM; result?: ObservationVM }[] = [];
   const flushRun = (): void => {
     if (run.length >= 2) {
       // 组键=组内首调用 callId（无则位置兜底）：同一事件流重投影时组身份不随序号漂移。
-      out.push(<ToolGroup key={`tg-${callIdOf(run[0]?.call) ?? out.length}`} pairs={run} />);
+      out.push(<ToolGroup key={`tg-${callIdOf(run[0]?.call) ?? out.length}`} pairs={run} live={live} />);
     } else {
       run.forEach((p) => {
         out.push(
           <FadeRow key={`t-${out.length}`}>
-            <ObservationRowMemo obs={p.call} />
+            <ObservationRowMemo obs={p.call} pending={live && p.result === undefined} />
             {p.result && (
               <div style={{ marginTop: 4 }}>
                 <ObservationRowMemo obs={p.result} />
@@ -352,8 +442,8 @@ function groupObservations(items: ObservationVM[]): React.ReactNode[] {
   return out;
 }
 
-export function ObservationFeed({ items }: { items: ObservationVM[] }) {
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{groupObservations(items)}</div>;
+export function ObservationFeed({ items, live = false }: { items: ObservationVM[]; live?: boolean }) {
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{groupObservations(items, live)}</div>;
 }
 
 // ── 轮次视图（DeepSeek 思维链形态）：思考 → 工具调用/返回 → 中间答复 为一轮 ──
@@ -363,7 +453,7 @@ function formatLatency(ms?: number): string | null {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
 }
 
-function RoundBlock({ round }: { round: RoundVM }) {
+function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '8px 10px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: round.thought || round.calls.length > 0 || round.reply ? 6 : 0 }}>
@@ -376,6 +466,13 @@ function RoundBlock({ round }: { round: RoundVM }) {
             {round.calls.length} 次工具
           </Typography.Text>
         )}
+        {round.calls.length > 0 && (
+          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            {activityGroupSummary(round.calls.map((c) => c.tool), {
+              active: !!live && round.calls.some((c) => c.output === undefined),
+            })}
+          </Typography.Text>
+        )}
         {round.usage && (
           <Typography.Text type="secondary" style={{ fontSize: 11 }} className="mono">
             {formatTokens(round.usage.prompt)}+{formatTokens(round.usage.completion)} tok
@@ -385,30 +482,40 @@ function RoundBlock({ round }: { round: RoundVM }) {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {round.thought && <ThoughtRow obs={{ type: 'thought', agent: '', text: round.thought }} />}
-        {round.calls.map((c, i) => (
-          <div key={c.callId ?? `call-${i}`}>
-            <Typography.Text className="mono" style={{ fontSize: 12 }}>
-              <ToolOutlined style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
-              {c.tool}
-              {c.latencyMs !== undefined && (
-                <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}> · {formatLatency(c.latencyMs)}</span>
+        {round.calls.map((c, i) => {
+          const callObs = { type: 'tool-call', agent: '', tool: c.tool, args: c.args ?? '' } as ToolCallObs;
+          const card = resolveToolCard(c.tool);
+          const CallCard = card.Call && (!card.callWhen || card.callWhen(callObs)) ? card.Call : null;
+          const face = activityFace(c.tool);
+          // 专用调用卡（exec 终端/技能行/程序卡）自带目标展示，不再重复行内目标
+          const target = CallCard ? '' : activityTarget(c.tool, c.args);
+          const pending = !!live && c.output === undefined;
+          const label = activityLabel(c.tool, { pending, latencyMs: c.latencyMs });
+          return (
+            <div key={c.callId ?? `call-${i}`}>
+              <Typography.Text className="mono" style={{ fontSize: 12 }}>
+                <ActivityIcon kind={face.kind} style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
+                <span>{label}</span>
+                {target && (
+                  <span className="mono" title={target} style={ACTIVITY_TARGET_STYLE}>
+                    {target}
+                  </span>
+                )}
+                <span className="mono" style={{ color: 'var(--text-secondary)', fontSize: 11, marginLeft: 6 }}>
+                  {c.tool}
+                </span>
+                {c.latencyMs !== undefined && (
+                  <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}> · {formatLatency(c.latencyMs)}</span>
+                )}
+              </Typography.Text>
+              {CallCard ? <CallCard obs={callObs} /> : c.args ? <ArgsPre args={c.args} /> : null}
+              {c.output && (
+                classifyToolOutput(c.output) === 'json' ? <JsonCard text={c.output} /> : <OutputPre text={c.output} />
               )}
-            </Typography.Text>
-            {(() => {
-              const callObs = { type: 'tool-call', agent: '', tool: c.tool, args: c.args ?? '' } as ToolCallObs;
-              const { Call, callWhen } = resolveToolCard(c.tool);
-              if (Call && (!callWhen || callWhen(callObs))) {
-                const CallCard = Call;
-                return <CallCard obs={callObs} />;
-              }
-              return c.args ? <ArgsPre args={c.args} /> : null;
-            })()}
-            {c.output && (
-              classifyToolOutput(c.output) === 'json' ? <JsonCard text={c.output} /> : <OutputPre text={c.output} />
-            )}
-            <ToolCharts charts={c.charts} />
-          </div>
-        ))}
+              <ToolCharts charts={c.charts} />
+            </div>
+          );
+        })}
         {round.reply && <ReplyRow obs={{ type: 'reply', agent: '', text: round.reply }} />}
       </div>
     </div>
@@ -418,21 +525,23 @@ function RoundBlock({ round }: { round: RoundVM }) {
 export function RoundFeed({
   items,
   roundUsage,
+  live = false,
 }: {
   items: ObservationVM[];
   roundUsage?: Record<number, { prompt: number; completion: number; calls: number }>;
+  live?: boolean;
 }) {
   const { rounds, others } = useMemo(() => buildRounds(items, roundUsage), [items, roundUsage]);
   if (rounds.length === 0) {
     // 无轮次语义（纯执行器观测/老事件）：退回平铺流
-    return <ObservationFeed items={items} />;
+    return <ObservationFeed items={items} live={live} />;
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {rounds.map((r) => (
-        <RoundBlock key={r.iteration} round={r} />
+        <RoundBlock key={r.iteration} round={r} live={live} />
       ))}
-      {others.length > 0 && <ObservationFeed items={others} />}
+      {others.length > 0 && <ObservationFeed items={others} live={live} />}
     </div>
   );
 }
