@@ -38,3 +38,37 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
 export function isArrayOfRecords(v: unknown): v is Record<string, unknown>[] {
   return Array.isArray(v) && v.length > 0 && v.every(isRecord);
 }
+
+// 纯错误信封允许的顶层键：只有这些键时才把 `error` 字符串当作工具失败
+// （带 rows/data/result 等数据键的形态可能只是部分告警，不冒认失败）。
+const ERROR_ENVELOPE_KEYS = new Set([
+  'ok', 'error', 'error_kind', 'error_code', 'code', 'message', 'msg', 'detail', 'retryable', 'hint',
+]);
+
+// toolResultFailed 工具失败判定（LoopForge failed step 对齐）：扁鹊工具失败统一是结果
+// 字段而非传输错误——主契约 {"ok":false,"error":...}（toolFailJSON/run_program）；
+// 兼容旧裸错误信封 {"error":"..."}（仅当无任何数据键）。保守判据：只认明确失败标记
+// 或纯错误信封；纯文本错误不硬猜（可能正常日志里带 error 字样）。
+export function toolResultFailed(output: string): boolean {
+  const t = (output || '').trim();
+  if (!t.startsWith('{')) return false;
+  let v: unknown;
+  try {
+    v = JSON.parse(t);
+  } catch {
+    return false;
+  }
+  if (!isRecord(v)) return false;
+  if (v.ok === false) return true;
+  if (v.is_error === true || v.isError === true) return true;
+  if (typeof v.error_kind === 'string' && v.error_kind.trim() !== '') return true;
+  if (
+    v.ok !== true &&
+    typeof v.error === 'string' &&
+    v.error.trim() !== '' &&
+    Object.keys(v).every((k) => ERROR_ENVELOPE_KEYS.has(k))
+  ) {
+    return true;
+  }
+  return false;
+}

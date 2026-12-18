@@ -5,6 +5,7 @@ import {
   isArrayOfRecords,
   isRecord,
   JSON_CARD_MAX_CHARS,
+  toolResultFailed,
 } from './toolResultDisplay';
 
 describe('classifyToolOutput 保守判据', () => {
@@ -39,5 +40,30 @@ describe('形状判定', () => {
     expect(isArrayOfRecords([{ a: 1 }])).toBe(true);
     expect(isArrayOfRecords([{ a: 1 }, 'str'])).toBe(false); // 混型成员不进迷你表
     expect(isArrayOfRecords([])).toBe(false);
+  });
+});
+
+describe('toolResultFailed 工具失败判定（保守判据）', () => {
+  it('主契约 {"ok":false,"error":...} / run_program error_kind / MCP isError → 失败', () => {
+    expect(toolResultFailed('{"ok":false,"error":"配额已达上限"}')).toBe(true);
+    expect(toolResultFailed('{"ok":false,"error_kind":"runtime","error":"kaboom"}')).toBe(true);
+    expect(toolResultFailed('{"is_error":true,"content":"denied"}')).toBe(true);
+    expect(toolResultFailed('{"isError":true}')).toBe(true);
+    expect(toolResultFailed('{"error_kind":"runtime"}')).toBe(true);
+  });
+
+  it('旧裸错误信封 {"error":"..."} 仅在无数据键时算失败', () => {
+    expect(toolResultFailed('{"error":"配额已达上限"}')).toBe(true);
+    expect(toolResultFailed('{"error":"x","ok":true}')).toBe(false); // ok:true 显式成功
+    expect(toolResultFailed('{"error":"partial","rows":[1,2]}')).toBe(false); // 带数据键不冒认
+  });
+
+  it('正常结果/数组/纯文本/坏 JSON → 非失败', () => {
+    expect(toolResultFailed('{"ok":true}')).toBe(false);
+    expect(toolResultFailed('{"ok":true,"error":""}')).toBe(false);
+    expect(toolResultFailed('[{"error":"row-level"}]')).toBe(false);
+    expect(toolResultFailed('plain error log text')).toBe(false);
+    expect(toolResultFailed('{"broken')).toBe(false);
+    expect(toolResultFailed('')).toBe(false);
   });
 });

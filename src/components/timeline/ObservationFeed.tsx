@@ -6,7 +6,9 @@
 // 展示层对齐 LoopForge 活动面（activityFace/activityTarget/activityGroupSummary）：
 // 工具调用行显示人话动作（正在搜索/已读取/已运行）+ 目标摘要 + 原始工具名；相邻聚组
 // 组头给折叠摘要（已搜索代码、读取文件）；live 时未回填结果的调用走进行时态。
-import { lazy, memo, Suspense, useMemo, useState } from 'react';
+// 活动聚组行为对齐 LoopForge ActivityGroup：运行中的组自动展开列步骤、完成后自动折叠；
+// 失败工具调用（toolFailJSON 等）行标「执行失败」、组头计失败数、折叠后失败行仍可见。
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { Tag, Tooltip, Typography } from 'antd';
 import {
   ApartmentOutlined,
@@ -40,7 +42,7 @@ import { normalizeCharts } from '../../utils/charts';
 import { ArgsPre, OutputPre } from './toolCards/parts';
 import { resolveToolCard } from './toolCards/registry';
 import { JsonCard } from './toolCards/JsonCard';
-import { classifyToolOutput } from '../../utils/toolResultDisplay';
+import { classifyToolOutput, toolResultFailed } from '../../utils/toolResultDisplay';
 import type { ToolCallObs } from './toolCards/cards';
 
 // Markdown 渲染（与报告卡共用同一懒加载 chunk，不新增包体）：ObsBubble 展开态才挂载——
@@ -191,21 +193,31 @@ const ACTIVITY_TARGET_STYLE: React.CSSProperties = {
   verticalAlign: 'bottom',
 };
 
-function ToolCallRow({ obs, pending }: { obs: ToolCallObs; pending?: boolean }) {
+function ToolCallRow({ obs, pending, failed }: { obs: ToolCallObs; pending?: boolean; failed?: boolean }) {
   const card = resolveToolCard(obs.tool);
   if (card.Call && (!card.callWhen || card.callWhen(obs))) {
     const Call = card.Call;
-    return <Call obs={obs} />;
+    return (
+      <div>
+        {failed && (
+          <Typography.Text type="danger" className="mono" style={{ fontSize: 11, display: 'inline-block' }}>
+            ✘ 执行失败
+          </Typography.Text>
+        )}
+        <Call obs={obs} />
+      </div>
+    );
   }
   const face = activityFace(obs.tool);
   const target = activityTarget(obs.tool, obs.args);
-  const label = pending ? face.busy : face.done;
+  const label = failed ? '执行失败' : pending ? face.busy : face.done;
+  const tone = failed ? 'var(--fn-color-danger)' : 'var(--fn-color-brand)';
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
         <Typography.Text className="mono" style={{ fontSize: 12 }}>
-          <ActivityIcon kind={face.kind} style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
-          <span>{label}</span>
+          <ActivityIcon kind={face.kind} style={{ color: tone, marginRight: 4 }} />
+          <span style={failed ? { color: 'var(--fn-color-danger)' } : undefined}>{label}</span>
           {target && (
             <span className="mono" title={target} style={ACTIVITY_TARGET_STYLE}>
               {target}
@@ -225,9 +237,10 @@ function ToolCallRow({ obs, pending }: { obs: ToolCallObs; pending?: boolean }) 
 function ToolResultRow({ obs }: { obs: Extract<ObservationVM, { type: 'tool-result' }> }) {
   const [viewerOpen, setViewerOpen] = useState(false);
   if (!obs.output) return null;
+  const failed = toolResultFailed(obs.output);
   return (
     <div>
-      <Typography.Text type="secondary" className="mono" style={{ fontSize: 11 }}>
+      <Typography.Text type={failed ? 'danger' : 'secondary'} className="mono" style={{ fontSize: 11 }}>
         ↳ {obs.tool || 'result'}
         {obs.latencyMs !== undefined && Number.isFinite(obs.latencyMs) && obs.latencyMs >= 0 && (
           <span> · {formatLatency(obs.latencyMs)}</span>
@@ -294,14 +307,14 @@ function ExecutionRow({ obs }: { obs: Extract<ObservationVM, { type: 'execution'
   );
 }
 
-function ObservationRow({ obs, pending }: { obs: ObservationVM; pending?: boolean }) {
+function ObservationRow({ obs, pending, failed }: { obs: ObservationVM; pending?: boolean; failed?: boolean }) {
   switch (obs.type) {
     case 'thought':
       return <ThoughtRow obs={obs} />;
     case 'reply':
       return <ReplyRow obs={obs} />;
     case 'tool-call':
-      return <ToolCallRow obs={obs} pending={pending} />;
+      return <ToolCallRow obs={obs} pending={pending} failed={failed} />;
     case 'tool-result':
       return <ToolResultRow obs={obs} />;
     case 'execution':
@@ -334,7 +347,7 @@ export function obsEqual(x: ObservationVM, y: ObservationVM): boolean {
 
 const ObservationRowMemo = memo(
   ObservationRow,
-  (a, b) => !!a.pending === !!b.pending && obsEqual(a.obs, b.obs),
+  (a, b) => !!a.pending === !!b.pending && !!a.failed === !!b.failed && obsEqual(a.obs, b.obs),
 );
 
 // 观测行入场：SSE 新行挂载时淡入一次（历史回放首次渲染整批淡入，250ms 内完成不拖沓）。
@@ -349,13 +362,24 @@ function FadeRow({ children }: { children: React.ReactNode }) {
 // 稳定 key 取值统一走本守卫，消费面不再各自收窄。
 const callIdOf = (o?: ObservationVM): string | undefined => (o && 'callId' in o ? o.callId : undefined);
 
+function pairFailed(p: { result?: ObservationVM }): boolean {
+  return p.result?.type === 'tool-result' && toolResultFailed(p.result.output);
+}
+
 function ToolGroup({ pairs, live }: { pairs: { call: ObservationVM; result?: ObservationVM }[]; live?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const active = !!live && pairs[pairs.length - 1].result === undefined;
+  // LoopForge ActivityGroup：活动轮（live 且最新调用未回填）自动展开循序展示，
+  // 完成即自动折叠成摘要行（用户仍可手动开合；active 翻转时才重置）。
+  const [open, setOpen] = useState(active);
+  useEffect(() => {
+    setOpen(active);
+  }, [active]);
   const latest = pairs[pairs.length - 1].call as Extract<ObservationVM, { type: 'tool-call' }>;
   const tools = pairs.map((p) => (p.call as Extract<ObservationVM, { type: 'tool-call' }>).tool);
-  const active = !!live && pairs[pairs.length - 1].result === undefined;
   const summary = activityGroupSummary(tools, { active });
   const kind = activityGroupKind(tools);
+  const failedPairs = pairs.filter(pairFailed);
+  const failedCount = failedPairs.length;
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '6px 10px' }}>
       <div
@@ -368,6 +392,9 @@ function ToolGroup({ pairs, live }: { pairs: { call: ObservationVM; result?: Obs
         </Typography.Text>
         {/* 类 Codex 折叠摘要：按动作去重（已搜索代码、读取文件 / 正在进行时） */}
         <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{summary}</span>
+        {failedCount > 0 && (
+          <span style={{ fontSize: 11, color: 'var(--fn-color-danger)' }}>{failedCount} 次失败</span>
+        )}
         {/* 最新工具换条：key 变化触发淡入（fade-up 复用），不打扰已读内容 */}
         <span key={latest.tool} className="fade-up" style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           最新 {latest.tool}
@@ -376,12 +403,16 @@ function ToolGroup({ pairs, live }: { pairs: { call: ObservationVM; result?: Obs
           {open ? '收起' : '展开'}
         </Typography.Text>
       </div>
-      {open && (
+      {open ? (
         <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {pairs.map((p, i) => (
             // 行键=工具调用 callId（服务端事件原生唯一 ID）；旧事件缺 callId 才退位置
             <FadeRow key={callIdOf(p.call) ?? `pair-${i}`}>
-              <ObservationRowMemo obs={p.call} pending={!!live && p.result === undefined} />
+              <ObservationRowMemo
+                obs={p.call}
+                pending={!!live && p.result === undefined}
+                failed={pairFailed(p)}
+              />
               {p.result && (
                 <div style={{ marginTop: 4 }}>
                   <ObservationRowMemo obs={p.result} />
@@ -390,7 +421,21 @@ function ToolGroup({ pairs, live }: { pairs: { call: ObservationVM; result?: Obs
             </FadeRow>
           ))}
         </div>
-      )}
+      ) : failedCount > 0 ? (
+        // 折叠态失败步骤不被藏掉（LoopForge「Failed steps stay visible under the fold」）
+        <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {failedPairs.map((p, i) => (
+            <FadeRow key={callIdOf(p.call) ?? `fail-${i}`}>
+              <ObservationRowMemo obs={p.call} pending={false} failed />
+              {p.result && (
+                <div style={{ marginTop: 4 }}>
+                  <ObservationRowMemo obs={p.result} />
+                </div>
+              )}
+            </FadeRow>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -407,7 +452,7 @@ function groupObservations(items: ObservationVM[], live = false): React.ReactNod
       run.forEach((p) => {
         out.push(
           <FadeRow key={`t-${out.length}`}>
-            <ObservationRowMemo obs={p.call} pending={live && p.result === undefined} />
+            <ObservationRowMemo obs={p.call} pending={live && p.result === undefined} failed={pairFailed(p)} />
             {p.result && (
               <div style={{ marginTop: 4 }}>
                 <ObservationRowMemo obs={p.result} />
@@ -454,6 +499,7 @@ function formatLatency(ms?: number): string | null {
 }
 
 function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
+  const failedCount = round.calls.filter((c) => c.output !== undefined && toolResultFailed(c.output)).length;
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '8px 10px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: round.thought || round.calls.length > 0 || round.reply ? 6 : 0 }}>
@@ -473,6 +519,11 @@ function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
             })}
           </Typography.Text>
         )}
+        {failedCount > 0 && (
+          <Typography.Text type="danger" style={{ fontSize: 11 }}>
+            {failedCount} 次失败
+          </Typography.Text>
+        )}
         {round.usage && (
           <Typography.Text type="secondary" style={{ fontSize: 11 }} className="mono">
             {formatTokens(round.usage.prompt)}+{formatTokens(round.usage.completion)} tok
@@ -490,12 +541,14 @@ function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
           // 专用调用卡（exec 终端/技能行/程序卡）自带目标展示，不再重复行内目标
           const target = CallCard ? '' : activityTarget(c.tool, c.args);
           const pending = !!live && c.output === undefined;
-          const label = activityLabel(c.tool, { pending, latencyMs: c.latencyMs });
+          const failed = c.output !== undefined && toolResultFailed(c.output);
+          const label = failed ? '执行失败' : activityLabel(c.tool, { pending, latencyMs: c.latencyMs });
+          const tone = failed ? 'var(--fn-color-danger)' : 'var(--fn-color-brand)';
           return (
             <div key={c.callId ?? `call-${i}`}>
               <Typography.Text className="mono" style={{ fontSize: 12 }}>
-                <ActivityIcon kind={face.kind} style={{ color: 'var(--fn-color-brand)', marginRight: 4 }} />
-                <span>{label}</span>
+                <ActivityIcon kind={face.kind} style={{ color: tone, marginRight: 4 }} />
+                <span style={failed ? { color: 'var(--fn-color-danger)' } : undefined}>{label}</span>
                 {target && (
                   <span className="mono" title={target} style={ACTIVITY_TARGET_STYLE}>
                     {target}

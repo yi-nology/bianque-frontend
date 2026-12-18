@@ -278,3 +278,58 @@ describe('活动面人话化展示（LoopForge 对话面对齐）', () => {
     expect(screen.getByText('kb_search')).toBeTruthy();
   });
 });
+
+// LoopForge ActivityGroup 行为对齐：活动聚组自动展开→完成折叠；失败步骤折叠下仍可见。
+describe('活动聚组自动开合与失败显性化（LoopForge ActivityGroup 对齐）', () => {
+  afterEach(() => cleanup());
+
+  it('活动聚组（live 未回填）自动展开列步骤；结果回填后自动折叠成摘要行', () => {
+    const pending: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c1', args: '{"query":"a"}' },
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c1', output: 'ok' },
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c2', args: '{"query":"b"}' },
+    ];
+    const { rerender } = render(<ObservationFeed items={pending} live />);
+    // 运行中自动展开：组内行目标 b 可见（折叠态只剩组头，不渲染目标）
+    expect(screen.getByText('b')).toBeTruthy();
+    expect(screen.getByText('正在搜索代码')).toBeTruthy();
+    const done: ObservationVM[] = [
+      ...pending,
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c2', output: 'ok2' },
+    ];
+    rerender(<ObservationFeed items={done} live />);
+    // 完成自动折叠：组内行隐藏、摘要换成完成时
+    expect(screen.queryByText('b')).toBeNull();
+    expect(screen.getByText('工具调用 ×2')).toBeTruthy();
+    expect(screen.getByText('已搜索代码')).toBeTruthy();
+  });
+
+  it('失败工具调用行标「执行失败」；组折叠时失败行仍外露且组头计失败数', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c1', args: '{"query":"ok"}' },
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c1', output: '{"ok":true}' },
+      { type: 'tool-call', agent: 'a', tool: 'read_file', callId: 'c2', args: '{"path":"/tmp/a.txt"}' },
+      { type: 'tool-result', agent: 'a', tool: 'read_file', callId: 'c2', output: '{"ok":false,"error":"file not found"}' },
+    ];
+    render(<ObservationFeed items={items} />);
+    expect(screen.getByText('1 次失败')).toBeTruthy();
+    expect(screen.getByText('执行失败')).toBeTruthy();
+    // 失败对（行 + 错误输出）折叠下仍外露；非失败行仍隐藏（kb_search 只在组头 latest/tool 中不出现）
+    expect(screen.getByText('a.txt')).toBeTruthy();
+    expect(screen.queryByText('kb_search')).toBeNull();
+    // 展开后全量行回来
+    fireEvent.click(screen.getByText('工具调用 ×2'));
+    expect(screen.getByText('kb_search')).toBeTruthy();
+  });
+
+  it('轮次视图失败调用行标「执行失败」+ 轮头计失败数', () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'cron_create', callId: 'c1', args: '{"title":"巡检"}', iteration: 1 },
+      { type: 'tool-result', agent: 'a', tool: 'cron_create', callId: 'c1', output: '{"ok":false,"error":"配额已达上限"}' },
+    ];
+    render(<RoundFeed items={items} />);
+    expect(screen.getByText('执行失败')).toBeTruthy();
+    expect(screen.getByText('1 次失败')).toBeTruthy();
+    expect(screen.getByText('配额已达上限')).toBeTruthy();
+  });
+});
