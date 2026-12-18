@@ -76,11 +76,14 @@ export function activityFace(tool?: string): ActivityFace {
   if (/todo/.test(tail)) {
     return { kind: 'plan', busy: '正在更新计划', done: '已更新计划' };
   }
-  if (
-    tail === 'task' || tail === 'agent' || tail === 'dispatch_agent' ||
-    tail === 'spawn_expert' || tail === 'spawn_subagent'
-  ) {
+  if (/^(task|agent|dispatch_.*|spawn_.*)$/.test(tail)) {
     return { kind: 'role', busy: '正在委派子任务', done: '已委派子任务' };
+  }
+  if (tail === 'ask_user' || tail === 'ask_question') {
+    return { kind: 'role', busy: '正在等待你的回答', done: '已收到你的回答' };
+  }
+  if (/script_validate|validate_script/.test(tail)) {
+    return { kind: 'verify', busy: '正在校验脚本', done: '已校验脚本' };
   }
   if (/toolsearch|search_tools|tools_search/.test(tail)) {
     return { kind: 'search', busy: '正在查找工具', done: '已查找工具' };
@@ -193,6 +196,11 @@ const TARGET_KEYS = [
   'pattern',
   'path',
   'body',
+  'target',
+  'question',
+  'aspects',
+  'script',
+  'args',
   'url',
   'host',
   'hosts',
@@ -215,6 +223,12 @@ function pickTarget(args: Record<string, unknown>): string {
     const list = commands.filter((c): c is string => typeof c === 'string' && c.trim() !== '');
     if (list.length === 1) return list[0];
     if (list.length > 1) return `${list.length} 条命令`;
+  }
+  // sandbox_exec 的 argv（["bash","-lc","…"]）：拼成一行命令展示而非只给首段
+  if (Array.isArray(args.args)) {
+    const argv = args.args.filter((a): a is string => typeof a === 'string' && a.trim() !== '');
+    if (argv.length === 1) return argv[0];
+    if (argv.length > 1) return argv.join(' ');
   }
   for (const key of TARGET_KEYS) {
     const value = args[key];

@@ -32,6 +32,9 @@ describe('activityFace 工具分型', () => {
     expect(activityFace('cron_create')).toMatchObject({ kind: 'workflow', done: '已更新定时任务' });
     expect(activityFace('ask-ops.cron_delete')).toMatchObject({ kind: 'workflow', done: '已更新定时任务' });
     expect(activityFace('dispatch_agent')).toMatchObject({ kind: 'role', done: '已委派子任务' });
+    expect(activityFace('dispatch_explore')).toMatchObject({ kind: 'role', busy: '正在委派子任务', done: '已委派子任务' });
+    expect(activityFace('ask_user')).toMatchObject({ kind: 'role', busy: '正在等待你的回答', done: '已收到你的回答' });
+    expect(activityFace('script_validate')).toMatchObject({ kind: 'verify', busy: '正在校验脚本', done: '已校验脚本' });
     expect(activityFace('todo_write')).toMatchObject({ kind: 'plan', done: '已更新计划' });
     expect(activityFace('verification')).toMatchObject({ kind: 'verify', done: '已验证' });
     expect(activityFace('web_search')).toMatchObject({ kind: 'web', busy: '正在浏览', done: '已浏览' });
@@ -55,6 +58,10 @@ describe('activityTarget 目标摘要', () => {
     expect(activityTarget('web_search', '{"query":"磁盘告警"}')).toBe('磁盘告警');
     expect(activityTarget('probe_host', '{"host":"web-01"}')).toBe('web-01');
     expect(activityTarget('use_skill', '{"name":"brainstorming"}')).toBe('brainstorming');
+    expect(activityTarget('dispatch_agent', '{"target":"k8s-expert","instruction":"查 pod"}')).toBe('k8s-expert');
+    expect(activityTarget('dispatch_explore', '{"aspects":["GPU 驱动兼容","CSI 影响"]}')).toBe('GPU 驱动兼容');
+    expect(activityTarget('ask_user', '{"question":"确认目标主机？","assumption":"localhost"}')).toBe('确认目标主机？');
+    expect(activityTarget('sandbox_exec', '{"args":["bash","-lc","df -h"],"work_dir":"/tmp"}')).toBe('bash -lc df -h');
     expect(activityTarget('run_shell', '{"command":"df -h | head -5\\nsecond line"}')).toBe('df -h | head -5');
   });
 
