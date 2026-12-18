@@ -32,6 +32,7 @@ export * from './requirements';
 export * from './resourcegraph';
 export * from './rsi';
 export * from './runners';
+export * from './sandbox';
 export * from './sessions';
 export * from './settings';
 export * from './skills';

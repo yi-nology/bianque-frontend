@@ -37,6 +37,7 @@ const EvalsView = lazy(() => import('./components/admin/EvalsView').then((m) => 
 const FeedbackView = lazy(() => import('./components/admin/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 const RequirementsView = lazy(() => import('./components/requirements/RequirementsView').then((m) => ({ default: m.RequirementsView })));
 const RunnersView = lazy(() => import('./components/runners/RunnersView').then((m) => ({ default: m.RunnersView })));
+const SandboxView = lazy(() => import('./components/sandbox/SandboxView').then((m) => ({ default: m.SandboxView })));
 const RSIView = lazy(() => import('./components/rsi/RSIView').then((m) => ({ default: m.RSIView })));
 const AccessKeysView = lazy(() => import('./components/access/AccessKeysView').then((m) => ({ default: m.AccessKeysView })));
 const RunDetailPage = lazy(() => import('./components/workflows/RunDetailPage').then((m) => ({ default: m.RunDetailPage })));
@@ -48,6 +49,7 @@ export const PANES: Record<Exclude<AssetView, 'sessions'>, ComponentType> = {
   requirements: RequirementsView,
   rundetail: RunDetailPage,
   runners: RunnersView,
+  sandbox: SandboxView,
   rsi: RSIView,
   experts: ExpertsView,
   skills: SkillsView,

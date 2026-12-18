@@ -10,6 +10,7 @@ import {
   BookOutlined,
   ClusterOutlined,
   CloudServerOutlined,
+  CodeSandboxOutlined,
   ClockCircleOutlined,
   CommentOutlined,
   CustomerServiceOutlined,
@@ -74,6 +75,7 @@ export const NAV_ICONS: Record<AssetView | 'sessions' | 'settings', ReactNode> =
   feedback: <CommentOutlined />,
   diagnostics: <FileSearchOutlined />,
   runners: <DeploymentUnitOutlined />,
+  sandbox: <CodeSandboxOutlined />, // LoopForge 沙箱管理对齐（状态/自检/会话回收）
   rsi: <ExperimentOutlined />, // M5-C2 改进任务（生命周期：问题→验证→发布/回滚）
   settings: <SettingOutlined />,
 };

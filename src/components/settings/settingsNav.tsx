@@ -33,7 +33,7 @@ export const SETTINGS_NAV_GROUPS: { key: string; label: string; keys: string[] }
   { key: 'personal', label: '个人', keys: ['appearance', 'account', 'assistant'] },
   { key: 'platform', label: '平台', keys: ['model', 'governance', 'notify', 'evals', 'feedback'] },
   { key: 'agent', label: 'Agent 能力', keys: ['experts', 'plugins', 'myplugins', 'memory', 'rsi'] },
-  { key: 'flow', label: '运行与任务', keys: ['schedules', 'runners'] },
+  { key: 'flow', label: '运行与任务', keys: ['schedules', 'runners', 'sandbox'] },
   { key: 'project', label: '项目与团队', keys: ['credentials', 'teams', 'users', 'invites'] },
   {
     key: 'open',
