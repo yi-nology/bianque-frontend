@@ -181,3 +181,76 @@ export interface DeliveryAnalyticsView {
   details: DeliveryDetailRowView[];
 }
 
+// ── 需求自动派发触发（LoopForge 定时任务「LOOP 触发」对齐，spec §6.3）──
+// 按 cron 扫描选定状态、尚无关联会话（未跑过 LOOP）的需求，优先用需求绑定模板、
+// 兜底用配置默认模板派发一次 chain 运行；每作用域（全局/团队）一份配置。
+export interface RequirementTriggerView {
+  id: number;
+  // ''=全局（admin 管理）；非空=团队
+  team_id: string;
+  enabled: boolean;
+  cron_expr: string;
+  // open|in_progress
+  statuses: string[];
+  // 默认模板（需求绑定优先）
+  chain_slug: string;
+  // 单次最多派发 1..10
+  max_dispatch: number;
+  // RFC3339；空=未计算
+  next_run_at: string;
+  last_run_at: string;
+  // success|failed|partial（空=从未运行）
+  last_status: string;
+  last_error: string;
+  last_scanned: number;
+  last_dispatched: number;
+  // 最后保存人（到点以该身份执行）
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RequirementTriggerList {
+  items: RequirementTriggerView[];
+}
+
+export interface UpsertRequirementTriggerReq {
+  // ''=全局（仅 admin）；非空=团队 slug
+  team_id: string;
+  enabled: boolean;
+  // 5 字段或 @daily/@every 简语
+  cron_expr: string;
+  // open|in_progress；空=open
+  statuses: string[];
+  // 默认模板（可空=仅派发已绑定模板需求）
+  chain_slug?: string;
+  // 1..10；缺省 10
+  max_dispatch?: number;
+}
+
+export interface RunRequirementTriggerReq {
+  id: number;
+}
+
+export interface DeleteRequirementTriggerReq {
+  id: number;
+}
+
+export interface RequirementTriggerDispatchedView {
+  requirement_id: number;
+  title: string;
+  chain_slug: string;
+  session_id: string;
+}
+
+export interface RequirementTriggerRunView {
+  trigger: RequirementTriggerView;
+  scanned: number;
+  dispatched: number;
+  skipped: number;
+  // success|failed|partial
+  status: string;
+  error: string;
+  items: RequirementTriggerDispatchedView[];
+}
+

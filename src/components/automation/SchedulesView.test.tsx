@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 定时任务一级页：双 Tab 路由（#/schedules / #/schedules?tab=executions）+ 页头槽发布。
+// 定时任务一级页：三 Tab 路由（#/schedules / ?tab=triggers / ?tab=executions）+ 页头槽发布。
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,9 @@ vi.mock('../automation/AutomationsView', () => ({
 }));
 vi.mock('../automation/AutomationExecutionsPanel', () => ({
   AutomationExecutionsPanel: () => <div>executions-panel</div>,
+}));
+vi.mock('../automation/RequirementTriggersPanel', () => ({
+  RequirementTriggersPanel: () => <div>triggers-panel</div>,
 }));
 
 import { SchedulesView } from './SchedulesView';
@@ -42,6 +45,12 @@ describe('SchedulesView', () => {
     const state = usePageHeaderStore.getState();
     expect(state.owner).toBe('schedules');
     expect(state.actions).toBeTruthy();
+  });
+
+  it('?tab=triggers 渲染 LOOP 触发面（需求自动派发触发配置）', () => {
+    window.location.hash = '#/schedules?tab=triggers';
+    render(<SchedulesView />);
+    expect(screen.getByText('triggers-panel')).toBeTruthy();
   });
 
   it('?tab=executions 渲染执行记录面', () => {

@@ -1,26 +1,30 @@
 // 定时任务一级页（LoopForge「流程与任务 · 定时任务」对位）：
 // 从工作流页的第三个 Tab 升为独立路由 #/schedules，设置二级侧栏直达。
-// 两个真实数据面：
+// 三个真实数据面：
 //   ① 定时任务——现有 AutomationsView（状态筛选/卡片/编辑/运行历史/模板）；
-//   ② 执行记录——全局拍级簿记（AutomationExecutionsPanel）。
-// LF 的「LOOP 触发 / 共享任务市场」在扁鹊尚无可对齐的数据面（链触发器在单链详情
-// 内维护），不伪造空 Tab；等后端有全局触发配置与共享版本时再补。
+//   ② LOOP 触发——需求自动派发触发（RequirementTriggersPanel：按 cron 扫描待处理需求
+//      自动派发绑定工作流模板；LoopForge「LOOP 触发」对齐，每作用域一份配置）；
+//   ③ 执行记录——全局拍级簿记（AutomationExecutionsPanel）。
+// LF 的「共享任务市场」在扁鹊尚无可对齐的数据面，不伪造空 Tab。
 import { App as AntApp, Segmented } from 'antd';
-import { ClockCircleOutlined, HistoryOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AutomationsView } from '../automation/AutomationsView';
 import { AutomationExecutionsPanel } from '../automation/AutomationExecutionsPanel';
+import { RequirementTriggersPanel } from '../automation/RequirementTriggersPanel';
 import { usePageHeaderStore } from '../../store/pageHeaderStore';
 import { useAutomationEditDirty } from '../../store/automationEditDirtyStore';
 
-type ScheduleTab = 'jobs' | 'executions';
+type ScheduleTab = 'jobs' | 'triggers' | 'executions';
 
 const HEADER_OWNER = 'schedules';
 
 function readTab(): ScheduleTab {
   try {
     const m = window.location.hash.match(/[?&]tab=([a-z]+)/);
-    return m?.[1] === 'executions' ? 'executions' : 'jobs';
+    if (m?.[1] === 'executions') return 'executions';
+    if (m?.[1] === 'triggers') return 'triggers';
+    return 'jobs';
   } catch {
     return 'jobs';
   }
@@ -43,7 +47,7 @@ export function SchedulesView() {
 
   const changeTab = useCallback((next: ScheduleTab) => {
     const apply = () => {
-      const target = next === 'executions' ? '#/schedules?tab=executions' : '#/schedules';
+      const target = next === 'jobs' ? '#/schedules' : `#/schedules?tab=${next}`;
       if (window.location.hash !== target) window.location.hash = target;
       setTab(next);
     };
@@ -70,6 +74,7 @@ export function SchedulesView() {
         onChange={(v) => changeTab(v as ScheduleTab)}
         options={[
           { label: '定时任务', value: 'jobs', icon: <ClockCircleOutlined /> },
+          { label: 'LOOP 触发', value: 'triggers', icon: <ThunderboltOutlined /> },
           { label: '执行记录', value: 'executions', icon: <HistoryOutlined /> },
         ]}
       />,
@@ -80,7 +85,13 @@ export function SchedulesView() {
   return (
     <div className="page page--column">
       <div className="page--column-body">
-        {tab === 'jobs' ? <AutomationsView /> : <AutomationExecutionsPanel />}
+        {tab === 'jobs' ? (
+          <AutomationsView />
+        ) : tab === 'triggers' ? (
+          <RequirementTriggersPanel />
+        ) : (
+          <AutomationExecutionsPanel />
+        )}
       </div>
     </div>
   );
