@@ -89,4 +89,20 @@ describe('conversationItems 输出等价（对照搬迁前金标准）', () => {
     });
     expect(neu).toEqual([]);
   });
+
+  it('user_input.author 落 item.author（LoopForge 参与者对齐）；无 author 旧事件不产生键', () => {
+    const items = conversationItems({
+      session,
+      steps: [],
+      events: [
+        ev(1, 'user_input', { payload: { text: '查磁盘', author: 'bob' } }),
+        ev(2, 'user_input', { payload: { text: '旧事件' } }),
+      ],
+      approvals: {},
+      report: null,
+    });
+    const msgs = items.filter((i) => i.kind === 'user-msg');
+    expect(msgs[0].author).toBe('bob');
+    expect('author' in msgs[1]).toBe(false);
+  });
 });

@@ -53,6 +53,7 @@ export type TimelineFlat = {
   texts: string[];
   roles: RowRole[];
   avatars: boolean[];
+  authors: (string | undefined)[]; // 用户行发言人（LoopForge 消息作者对齐；头像/悬停取它）
 };
 
 export interface TimelineFeedOptions {
@@ -282,6 +283,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
     // 各自切成独立段（实弹：一次提问产出 4 段）⇒ 按段判会变成每段一个头像 ⇒ 等于没做。
     // ⇒ 判据：遇到用户行即开新回合，回合内第一行引擎内容带头像，其余不带。
     const avatars: boolean[] = [];
+    const authors: (string | undefined)[] = [];
     let turnAvatarUsed = false;
     const push = (
       p: BianqueTimelineProps,
@@ -289,11 +291,13 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
       jump?: string,
       role: RowRole = 'engine',
       avatar = true,
+      author?: string,
     ) => {
       const idx = props.length;
       texts.push(text);
       roles.push(role);
       avatars.push(role === 'user' ? false : avatar);
+      authors.push(author);
       props.push({ ...p, content: <div data-find={idx} data-jump={jump}>{p.content}</div> });
     };
     // 回合内引擎行的头像闸：首行放行，之后关掉。
@@ -319,6 +323,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
         texts.push('');
         roles.push('engine');
         avatars.push(engineRow(true)); // 折叠态整轮只剩摘要行+外露结论 ⇒ 头像归摘要行
+        authors.push(undefined);
         continue;
       }
       if (row.kind === 'collapse') {
@@ -328,6 +333,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
         texts.push('');
         roles.push('engine');
         avatars.push(false); // 收尾行不重复头像
+        authors.push(undefined);
         continue;
       }
       const item = row.item;
@@ -341,6 +347,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
         jumpKeyOf(item),
         role,
         role === 'user' ? false : engineRow(true),
+        item.kind === 'user-msg' ? item.author : undefined,
       );
     }
     // 实况报告卡（SSE 真打字机）：delta 流到达即开卡，边收边渲染；权威报告到达后
@@ -368,7 +375,7 @@ export function useTimelineFeed({ view, findOpen, readonly }: TimelineFeedOption
     if (pendingReport && !liveMarkdown) {
       push({ ...pendingReport, eventId: 'synthetic-pending-report' }, report ?? '', undefined, 'engine', engineRow(true));
     }
-    return { props, texts, roles, avatars };
+    return { props, texts, roles, avatars, authors };
   }, [rounds, verdicts, roundExpanded, awaitingTail, diagnosingNode, pendingStartNode, pendingReport, report, liveMarkdown, reportCharts, session?.session_id, readonly]);
 
   // memo 包一层：条件三元每次 render 造新数组会让 findMatches 的依赖恒变（每次都重算）

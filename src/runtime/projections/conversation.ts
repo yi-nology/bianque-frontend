@@ -182,6 +182,8 @@ export function conversationItems(input: ConversationInput): TimelineItem[] {
           removed: q.removed,
           goalContinuation: ev.payload?.goal_continuation === true && goalIter !== undefined ? goalIter : undefined,
           sessionCreator: session.creator, // 批610定时来源徽标（automation: 前缀 → 「由定时任务发送」）
+          // 发言人身份（LoopForge 消息作者/参与者对齐）：旧事件无 author 键（键缺席不污染金标准）。
+          ...(str(ev.payload?.author) ? { author: str(ev.payload?.author) } : {}),
           ev,
         });
         break;

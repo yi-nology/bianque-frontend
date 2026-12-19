@@ -347,6 +347,7 @@ function toTimelineItemBase(
             readonly={readonly}
             ev={item.ev}
             sessionCreator={item.sessionCreator}
+            author={item.author}
           />,
         ),
       };

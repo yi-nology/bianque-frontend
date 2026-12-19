@@ -140,6 +140,8 @@ export function StreamTimelineView(props: {
       {flat.props.map((p, i) => {
         const role = flat.roles[i] ?? 'engine';
         const showAvatar = flat.avatars[i] !== false;
+        // 用户行头像取该条消息的发言人（LoopForge 消息作者对齐；旧事件回落当前身份）
+        const author = role === 'user' ? (flat.authors?.[i] || identity) : identity;
         return (
           /* 批G3：行 key=底层身份（事件 id / 环节 id / 合成锚点），不再用数组序——
              「加载更早」上方补页时行索引整体错位，key={i} 会让 React 复用旧 DOM 装
@@ -148,8 +150,8 @@ export function StreamTimelineView(props: {
             {role === 'user' ? (
               <>
                 <div className="chat-msg-body">{p.content}</div>
-                <div className="chat-msg-avatar chat-msg-avatar--user" aria-hidden title={identity}>
-                  {(identity || '?').slice(0, 1).toUpperCase()}
+                <div className="chat-msg-avatar chat-msg-avatar--user" aria-hidden title={author}>
+                  {(author || '?').slice(0, 1).toUpperCase()}
                 </div>
               </>
             ) : (

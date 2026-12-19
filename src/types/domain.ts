@@ -288,6 +288,7 @@ export type TimelineItem =
       removed: boolean; // 排队消息被用户从队列移除（queue_removed 按文本前缀关联）
       goalContinuation?: number; // 目标续跑合成消息（payload.iteration；>0 时按系统续跑卡渲染）
       sessionCreator?: string; // 会话创建者身份（批610定时来源徽标；conversationItems 从 session.creator 投影）
+      author?: string; // 人类发言人登录身份（LoopForge 消息作者/参与者对齐；空=旧事件/机器/匿名）
       ev: WireEvent;
     }
   | {

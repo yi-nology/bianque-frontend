@@ -1382,6 +1382,16 @@ html[data-theme='dark'] .chat-assistant-text {
   color: var(--fn-text-secondary);
 }
 
+/* 发言人（LoopForge 消息作者对齐）：登录身份名，弱化展示在时间前 */
+.user-msg-author {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--fn-text-secondary);
+}
+
 .composer-dock {
   flex: none;
   width: 100%;
@@ -1728,6 +1738,38 @@ html[data-theme='dark'] .chat-assistant-text {
 
 .session-topbar-meta > * {
   flex-shrink: 0;
+}
+
+/* 会话参与者（LoopForge Participants 对齐）：堆叠头像 + 人数角标 */
+.session-people {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.session-person-face {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fn-color-brand);
+  background: color-mix(in srgb, var(--fn-color-brand) 14%, var(--surface, #fff));
+  border: 1px solid color-mix(in srgb, var(--fn-color-brand) 35%, transparent);
+  box-sizing: border-box;
+}
+
+.session-people .is-stacked {
+  margin-left: -6px;
+}
+
+.session-person-count {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
 /* 欢迎台（无选中会话空态）：居中品牌 + 大标题 + 入口 chips + 直发输入框。

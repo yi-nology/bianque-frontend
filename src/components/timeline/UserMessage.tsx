@@ -79,6 +79,7 @@ export const UserMessage = memo(function UserMessage({
   readonly = false,
   ev,
   sessionCreator,
+  author,
 }: {
   text: string;
   queued: boolean;
@@ -91,6 +92,8 @@ export const UserMessage = memo(function UserMessage({
   ev: WireEvent;
   // 会话创建者身份（批610定时来源徽标；creator=automation: 前缀的执行轮显示「由定时任务发送」）。
   sessionCreator?: string;
+  // 人类发言人登录身份（LoopForge 消息作者对齐；空=旧事件/机器/匿名，不显示）。
+  author?: string;
 }) {
   const time = fmtClock(ev.occurred_at);
   const attachments = evAttachments(ev);
@@ -145,6 +148,11 @@ export const UserMessage = memo(function UserMessage({
             </Tooltip>
           )}
           {stateTag}
+          {author && (
+            <span className="user-msg-author" title={`发送人：${author}`}>
+              {author}
+            </span>
+          )}
           {time && <span>{time}</span>}
           {!readonly && (
             <span className="user-msg-actions">

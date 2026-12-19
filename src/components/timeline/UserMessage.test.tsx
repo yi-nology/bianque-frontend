@@ -113,4 +113,13 @@ describe('UserMessage 长消息折叠', () => {
     render(<UserMessage text="带日志" {...base} ev={attEv} readonly />);
     expect(screen.queryByLabelText('重新生成')).toBeNull();
   });
+
+  it('发言人（LoopForge 消息作者对齐）：author 渲染为发言人名；缺省不渲染作者位', () => {
+    const { container } = render(<UserMessage text="看看磁盘" {...base} author="alice" />);
+    expect(screen.getByText('alice')).toBeTruthy();
+    expect(container.querySelector('.user-msg-author')).not.toBeNull();
+    cleanup();
+    const { container: c2 } = render(<UserMessage text="看看磁盘" {...base} />);
+    expect(c2.querySelector('.user-msg-author')).toBeNull();
+  });
 });
