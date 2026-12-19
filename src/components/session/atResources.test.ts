@@ -14,6 +14,8 @@ vi.mock('../../api/knowledge', () => ({ listKnowledgeDocs: vi.fn() }));
 vi.mock('../../api/automations', () => ({ listAutomations: vi.fn() }));
 vi.mock('../../api/experts', () => ({ listExperts: vi.fn() }));
 vi.mock('../../api/inventory', () => ({ listSkills: vi.fn() }));
+vi.mock('../../api/requirements', () => ({ listRequirements: vi.fn() }));
+vi.mock('../../api/sessions', () => ({ listSessions: vi.fn() }));
 
 import { suggestHosts } from '../../api/hosts';
 import { listChains } from '../../api/chains';
@@ -21,6 +23,8 @@ import { listKnowledgeDocs } from '../../api/knowledge';
 import { listAutomations } from '../../api/automations';
 import { listExperts } from '../../api/experts';
 import { listSkills } from '../../api/inventory';
+import { listRequirements } from '../../api/requirements';
+import { listSessions } from '../../api/sessions';
 import {
   AT_TOKEN_RE,
   buildAtGroups,
@@ -36,6 +40,8 @@ const mockListKnowledge = vi.mocked(listKnowledgeDocs);
 const mockListAutomations = vi.mocked(listAutomations);
 const mockListExperts = vi.mocked(listExperts);
 const mockListSkills = vi.mocked(listSkills);
+const mockListRequirements = vi.mocked(listRequirements);
+const mockListSessions = vi.mocked(listSessions);
 
 // 标准种子数据：五源各 ≥2 条、专家含停用与可用面关停样例（过滤判据见分组用例）。
 function seedHappyPath(): void {
@@ -100,6 +106,22 @@ function seedHappyPath(): void {
       { name: 'nginx-reload', description: 'nginx 热重载', mode: 'static', source: '_shared', used_by: [], version: '1.0.0', maturity: 'stable', requires_mcp: [], deprecated: {}, provides: [] },
     ] as never,
   });
+  // 需求/运行（LoopForge @ 搜索对齐）：atResources 只消费 id/title/status/priority 与
+  // session_id/title/case_id/status/host 最小面。
+  mockListRequirements.mockResolvedValue({
+    items: [
+      { requirement_id: 7, title: '支付网关升级', status: 'in_progress', priority: 'high' },
+      { requirement_id: 8, title: '磁盘告警治理', status: 'open', priority: 'medium' },
+    ] as never,
+    next_cursor: '',
+  });
+  mockListSessions.mockResolvedValue({
+    items: [
+      { session_id: 'sess-1225-abcd', case_id: 'C-abcd', title: '磁盘满排查', status: 'succeeded', host: 'node-1' },
+      { session_id: 'sess-1225-efgh', case_id: 'C-efgh', title: '网络时延排查', status: 'running', host: 'node-2' },
+    ] as never,
+    next_cursor: '',
+  });
 }
 
 beforeEach(() => {
@@ -146,6 +168,9 @@ describe('injectAtToken 剥 @query 插标记', () => {
     expect(injectAtToken('看 @prod', { type: 'cluster', name: 'prod-cluster', label: 'prod-cluster' })).toBe('看 [@cluster:prod-cluster]');
     // M2b：技能标记（与后端 mention 词表 skill 对齐——Library.Get 全文注入）
     expect(injectAtToken('用 @disk', { type: 'skill', name: 'disk-triage', label: 'disk-triage' })).toBe('用 [@skill:disk-triage]');
+    // LoopForge @ 需求/运行对齐（后端 requirement/run 注入摘要）
+    expect(injectAtToken('看 @支付', { type: 'requirement', name: '7', label: '支付网关升级' })).toBe('看 [@requirement:7]');
+    expect(injectAtToken('参 @磁盘', { type: 'run', name: 'sess-1225-abcd', label: '磁盘满排查' })).toBe('参 [@run:sess-1225-abcd]');
   });
 
   it('边界：不安全名（空格/括号/@）不注入，原文返回（宁窄勿吞）', () => {
@@ -188,10 +213,24 @@ describe('AT_TOKEN_RE 反解（回显 chip 用）', () => {
 });
 
 describe('buildAtGroups 分组/过滤/封顶', () => {
-  it('惰性加载后七组齐出，组序稳定（专家在上，其余按 主机/集群/故障链/知识/技能/自动化）', async () => {
+  it('惰性加载后九组齐出，组序稳定（专家在上，其余按 主机/集群/故障链/知识/技能/自动化/需求/运行）', async () => {
     await ensureAtResources();
     const groups = buildAtGroups('');
-    expect(groups.map((g) => g.type)).toEqual(['expert', 'host', 'cluster', 'chain', 'knowledge', 'skill', 'automation']);
+    expect(groups.map((g) => g.type)).toEqual(['expert', 'host', 'cluster', 'chain', 'knowledge', 'skill', 'automation', 'requirement', 'run']);
+  });
+
+  it('需求/运行候选（LoopForge @ 搜索对齐）：标签/hint 与 query 过滤', async () => {
+    await ensureAtResources();
+    const reqGroup = buildAtGroups('').find((g) => g.type === 'requirement');
+    expect(reqGroup?.label).toBe('需求');
+    expect(reqGroup?.items[0]).toMatchObject({ type: 'requirement', name: '7', label: '支付网关升级' });
+    expect(reqGroup?.items[0].hint).toContain('#7');
+    const runGroup = buildAtGroups('').find((g) => g.type === 'run');
+    expect(runGroup?.label).toBe('运行');
+    expect(runGroup?.items[0]).toMatchObject({ type: 'run', name: 'sess-1225-abcd', label: '磁盘满排查' });
+    expect(runGroup?.items[0].hint).toContain('succeeded');
+    const hit = buildAtGroups('支付').find((g) => g.type === 'requirement');
+    expect(hit?.items.map((i) => i.name)).toEqual(['7']);
   });
 
   it('query 过滤：node 只留命中项（name 或 label 包含）', async () => {
@@ -260,6 +299,8 @@ describe('数据源纪律：缓存 + 失败静默降级', () => {
     expect(mockListKnowledge).toHaveBeenCalledTimes(1);
     expect(mockListAutomations).toHaveBeenCalledTimes(1);
     expect(mockListExperts).toHaveBeenCalledTimes(1);
+    expect(mockListRequirements).toHaveBeenCalledTimes(1);
+    expect(mockListSessions).toHaveBeenCalledTimes(1);
   });
 
   it('非专家源全挂 ⇒ 仅剩专家候选（沿用现名册降级纪律），ensure 不抛', async () => {
@@ -269,6 +310,8 @@ describe('数据源纪律：缓存 + 失败静默降级', () => {
     mockListKnowledge.mockRejectedValue(new Error('boom'));
     mockListAutomations.mockRejectedValue(new Error('boom'));
     mockListSkills.mockRejectedValue(new Error('boom'));
+    mockListRequirements.mockRejectedValue(new Error('boom'));
+    mockListSessions.mockRejectedValue(new Error('boom'));
     await expect(ensureAtResources()).resolves.toBeUndefined();
     expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert']);
   });
@@ -287,17 +330,19 @@ describe('数据源纪律：缓存 + 失败静默降级', () => {
     expect(buildAtGroups('').map((g) => g.type)).toContain('chain');
   });
 
-  it('首载全挂后重试全补（批D2 fix I-1）：五源重试成功 → 七组恢复', async () => {
+  it('首载全挂后重试全补（批D2 fix I-1）：全源重试成功 → 九组恢复', async () => {
     resetAtResourcesForTest();
     mockSuggestHosts.mockRejectedValueOnce(new Error('boom'));
     mockListChains.mockRejectedValueOnce(new Error('boom'));
     mockListKnowledge.mockRejectedValueOnce(new Error('boom'));
     mockListAutomations.mockRejectedValueOnce(new Error('boom'));
     mockListSkills.mockRejectedValueOnce(new Error('boom'));
+    mockListRequirements.mockRejectedValueOnce(new Error('boom'));
+    mockListSessions.mockRejectedValueOnce(new Error('boom'));
     await expect(ensureAtResources()).resolves.toBeUndefined();
     expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert']);
     await expect(ensureAtResources()).resolves.toBeUndefined();
-    expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert', 'host', 'cluster', 'chain', 'knowledge', 'skill', 'automation']);
+    expect(buildAtGroups('').map((g) => g.type)).toEqual(['expert', 'host', 'cluster', 'chain', 'knowledge', 'skill', 'automation', 'requirement', 'run']);
   });
 
   it('未加载（尚未 ensure）时 buildAtGroups 返回空——面板不闪错', () => {

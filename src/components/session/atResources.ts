@@ -1,9 +1,9 @@
-// @ 资源引用单源（批D2，对标 spec dialog-zcode-alignment §3.2）：五类资源候选的
-// 数据组装、分组过滤与 [@type:name] 纯文本标记的注入/反解都在这里维护，Composer 只
-// 补 UI 面（分组 listbox + 键盘导航 + 专家钉扎分派）。
+// @ 资源引用单源（批D2，对标 spec dialog-zcode-alignment §3.2 + LoopForge @ 搜索对齐）：
+// 多类资源候选的数据组装、分组过滤与 [@type:name] 纯文本标记的注入/反解都在这里维护，
+// Composer 只补 UI 面（分组 listbox + 键盘导航 + 专家钉扎分派）。
 //
 // 数据纪律（沿用现名册底账）：
-// · 惰性加载——首次 @ 才取数（ensureAtResources），五端点并行打一次进模块缓存；
+// · 惰性加载——首次 @ 才取数（ensureAtResources），各端点并行打一次进模块缓存；
 // · 失败静默降级——任一源挂掉只少一组候选（专家名册照常），不炸输入台；失败源
 //   不落缓存，下次 ensure（用户再 @ 即触发）只重试失败部分，成功源不重复拉取
 //   （批D2 fix I-1：首载撞瞬时抖动不许把空清单永久化）；
@@ -21,10 +21,14 @@ import { listKnowledgeDocs } from '../../api/knowledge';
 import { listAutomations } from '../../api/automations';
 import { listExperts, type ExpertView } from '../../api/experts';
 import { listSkills } from '../../api/inventory';
+import { listRequirements } from '../../api/requirements';
+import { listSessions } from '../../api/sessions';
 import { useAssetScopeStore } from '../../store/assetScopeStore';
 
 // 资源类型：expert 保留在联合里（AtRef/分组面统一形态），但专家不走 chip 注入。
-export type AtRefType = 'host' | 'cluster' | 'chain' | 'knowledge' | 'automation' | 'skill' | 'expert';
+export type AtRefType =
+  | 'host' | 'cluster' | 'chain' | 'knowledge' | 'automation' | 'skill' | 'expert'
+  | 'requirement' | 'run';
 
 // 单条候选：name=标记名段（写入 [@type:name]），label=展示名，hint=辅助文案（可省）。
 export interface AtRef {
@@ -51,6 +55,9 @@ const AT_GROUP_ORDER: { type: AtRefType; label: string }[] = [
   { type: 'knowledge', label: '知识文档' },
   { type: 'skill', label: '技能' },
   { type: 'automation', label: '定时任务' },
+  // LoopForge @ 搜索对齐：需求 / 运行（后端 mention 词表 requirement|run 注入摘要）
+  { type: 'requirement', label: '需求' },
+  { type: 'run', label: '运行' },
 ];
 
 // 每组候选封顶（沿用现名册 ≤8 纪律）。
@@ -80,6 +87,8 @@ interface AtResourceIndex {
   knowledge?: { path: string; name: string; title: string; source: string }[];
   automations?: { id: string; title: string; host: string; cluster: string }[];
   skills?: { name: string; description: string; source: string; mode: string }[];
+  requirements?: { id: number; title: string; status: string; priority: string }[];
+  runs?: { sessionId: string; title: string; caseId: string; status: string; host: string }[];
   experts?: ExpertView[];
 }
 let index: AtResourceIndex = {};
@@ -141,6 +150,24 @@ export function ensureAtResources(): Promise<void> {
               }));
             })
             .catch(() => undefined),
+      index.requirements
+        ? Promise.resolve()
+        : listRequirements({ limit: 50 })
+            .then((v) => {
+              index.requirements = (v?.items ?? []).map((r) => ({
+                id: r.requirement_id, title: r.title, status: r.status, priority: r.priority,
+              }));
+            })
+            .catch(() => undefined),
+      index.runs
+        ? Promise.resolve()
+        : listSessions({ limit: 50 })
+            .then((v) => {
+              index.runs = (v?.items ?? []).map((s) => ({
+                sessionId: s.session_id, title: s.title, caseId: s.case_id, status: s.status, host: s.host,
+              }));
+            })
+            .catch(() => undefined),
     ]).then(() => {
       inflight = null; // 结算即解锁：下次 ensure 只重试缺失/失败源
     });
@@ -182,8 +209,8 @@ function refsOfType(type: AtRefType): AtRef[] {
     case 'knowledge':
       return (index.knowledge ?? []).map((d) => ({ type, name: d.path, label: d.title, hint: d.source }));
     case 'skill':
-      // 技能组（M2b，与后端 mention 词表 skill|knowledge|file 对齐；file/知识自由
-      // 查询靠手输标记）：name=技能 slug（后端 Library.Get 全文注入）。
+      // 技能组（M2b，与后端 mention 词表 skill|knowledge|file|requirement|run 对齐；
+      // file/知识自由查询靠手输标记）：name=技能 slug（后端 Library.Get 全文注入）。
       return (index.skills ?? []).map((sk) => ({
         type,
         name: sk.name,
@@ -196,6 +223,20 @@ function refsOfType(type: AtRefType): AtRef[] {
         name: a.id,
         label: a.title,
         hint: a.host || a.cluster || undefined,
+      }));
+    case 'requirement':
+      return (index.requirements ?? []).map((r) => ({
+        type,
+        name: String(r.id),
+        label: r.title,
+        hint: `#${r.id} · ${r.status} · ${r.priority}`,
+      }));
+    case 'run':
+      return (index.runs ?? []).map((s) => ({
+        type,
+        name: s.sessionId,
+        label: s.title || s.caseId || s.sessionId,
+        hint: `${s.status}${s.host ? ` · ${s.host}` : ''}`,
       }));
   }
 }

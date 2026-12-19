@@ -40,6 +40,8 @@ vi.mock('../../api/sessions', () => ({
   renameSession: vi.fn(() => Promise.resolve(undefined)),
   forkSession: vi.fn(() => Promise.resolve({ session_id: 's2', case_id: 'c2' })),
   createSessionShare: vi.fn(() => Promise.resolve({ token: 'tok', session_id: 's1', created_at: '' })),
+  // @ 候选新增「运行」源（LoopForge @ 搜索对齐）：listSessions 必须存在，否则 @ 首载同步抛错。
+  listSessions: vi.fn(() => Promise.resolve({ items: [], next_cursor: '' })),
 }));
 
 vi.mock('../../api/experts', () => ({
@@ -68,6 +70,13 @@ vi.mock('../../api/knowledge', () => ({
 }));
 vi.mock('../../api/automations', () => ({
   listAutomations: vi.fn(() => Promise.resolve({ automations: [] })),
+}));
+// @ 候选新增「需求 / 技能」源（LoopForge @ 搜索对齐）：给空种子防真网。
+vi.mock('../../api/requirements', () => ({
+  listRequirements: vi.fn(() => Promise.resolve({ items: [], next_cursor: '' })),
+}));
+vi.mock('../../api/inventory', () => ({
+  listSkills: vi.fn(() => Promise.resolve({ skills: [] })),
 }));
 
 vi.mock('../../api/files', () => ({
