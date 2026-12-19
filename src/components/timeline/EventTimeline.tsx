@@ -333,7 +333,7 @@ export function EventTimeline({ readonly = false }: { readonly?: boolean }) {
             否则 ⇒ 活动胶囊条。旧实现这里是 GeneratingSlot + 尾随 LiveOutputStream 两条
             通道，「正在诊断」与「正在输出」同屏双写。树形视图的流式卡内嵌在环节卡里
             （StepTree），此处只播相位词不重复建卡。 */}
-        {feed.sessionRunning && items.length > 0 && (
+        {(feed.sessionRunning || sessionStatus === 'waiting_approval') && items.length > 0 && (
           <LiveActivity since={feed.waitingSince} showPanel={view === 'stream'} />
         )}
         {/* 失败终态独立成框（octop errorMessageBox）：此前失败只混在时间线里，

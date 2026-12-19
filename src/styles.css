@@ -4080,6 +4080,16 @@ details[open] .round-report-preview {
   font-weight: 500;
 }
 
+/* 待审批条（LoopForge 对齐）：停止跑动扫光，转琥珀色静态提醒（不是引擎在工作） */
+.chat-waiting::after {
+  animation: none;
+  opacity: 0.25;
+  background: var(--fn-color-warning-text, #d48806);
+}
+.chat-waiting .chat-activity-phase {
+  color: var(--fn-color-warning-text, #d48806);
+}
+
 /* 计时 chip：等宽数字防逐秒抖动（11s → 10m02s 宽度变化不挤动相位词） */
 .chat-activity-elapsed {
   flex: 0 0 auto;

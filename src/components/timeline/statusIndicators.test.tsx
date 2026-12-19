@@ -37,6 +37,7 @@ describe('LiveActivity 单一状态出口（本次）', () => {
       events: [],
       deltas: {},
       steps: [],
+      approvals: {},
     });
   });
   afterEach(() => cleanup());
@@ -82,6 +83,32 @@ describe('LiveActivity 单一状态出口（本次）', () => {
 
   it('非运行态：活动面整体不渲染', () => {
     useSessionStore.setState({ session: { session_id: 's1', status: 'succeeded' } as never });
+    const { container } = render(<LiveActivity since={Date.now()} showPanel />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('待审批态（LoopForge 对齐）：显示「待审批 · N 项」+ 本轮耗时，不出活动扫光条', () => {
+    useSessionStore.setState({
+      session: { session_id: 's1', status: 'waiting_approval' } as never,
+      approvals: {
+        a1: { approval_id: 'a1', session_id: 's1', status: 'pending' } as never,
+        a2: { approval_id: 'a2', session_id: 's1', status: 'pending' } as never,
+        a3: { approval_id: 'a3', session_id: 's1', status: 'approved' } as never,
+        other: { approval_id: 'other', session_id: 's2', status: 'pending' } as never,
+      },
+    });
+    const { container } = render(<LiveActivity since={Date.now() - 12_000} showPanel />);
+    const bar = container.querySelector('[data-testid="chat-waiting"]');
+    expect(bar?.textContent).toContain('待审批 · 2 项');
+    expect(bar?.textContent).toMatch(/1[0-9]s/);
+    expect(container.querySelector('[data-testid="chat-activity"]')).toBeNull();
+  });
+
+  it('待审批态但无本会话 pending 单：不渲染', () => {
+    useSessionStore.setState({
+      session: { session_id: 's1', status: 'waiting_approval' } as never,
+      approvals: { a1: { approval_id: 'a1', session_id: 's1', status: 'approved' } as never },
+    });
     const { container } = render(<LiveActivity since={Date.now()} showPanel />);
     expect(container.textContent).toBe('');
   });

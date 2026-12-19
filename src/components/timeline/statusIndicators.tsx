@@ -7,7 +7,7 @@
 // 拆出来的理由：这些块都**自持计时状态**（useState + setInterval），与「装配三视图」
 // 的状态无关 ⇒ 同簇自洽、且单独可测（不必渲染整个时间线）。
 import { Button, Skeleton, Typography } from 'antd';
-import { SyncOutlined } from '@ant-design/icons';
+import { ExclamationCircleOutlined, SyncOutlined } from '@ant-design/icons';
 import type { TimelineEntryProps } from './timelineItems';
 import { useEffect, useState } from 'react';
 import { BianqueEmpty } from '../shared/BianqueEmpty';
@@ -77,12 +77,36 @@ export function ActivityBar({ phase, since }: { phase: string; since: number }) 
 // 计时口径两条（不同量，别合并）：活动条 = 会话已运行多久（since=会话起点，
 // 与「卡住了吗」相关）；流式卡 = 这一路输出已生成多久（挂载计时，按桶键重挂载，
 // 与「这次流卡住了吗」相关）。卡身换一路输出即重挂载 ⇒ 计时跟着归零。
+// 待审批状态条（LoopForge「待审批 · N 项 · 已用 Ns」对齐）：审批等待不是引擎在跑，
+// 停止扫光/心电跳，改用琥珀提醒图标 + 待审批项数 + 本轮耗时；无 pending 单不渲染。
+export function WaitingBar({ count, since }: { count: number; since: number }) {
+  const elapsed = useElapsedText(since);
+  return (
+    <div className="chat-activity chat-waiting" role="status" data-testid="chat-waiting">
+      <ExclamationCircleOutlined style={{ color: 'var(--fn-color-warning-text, #d48806)' }} />
+      <span className="chat-activity-phase">待审批{count > 1 ? ` · ${count} 项` : ''}</span>
+      <span className="chat-activity-elapsed mono">{elapsed}</span>
+    </div>
+  );
+}
+
 export function LiveActivity({ since, showPanel }: { since: number; showPanel?: boolean }) {
-  const running = useSessionStore((s) => s.session?.status);
+  const status = useSessionStore((s) => s.session?.status);
+  const sessionId = useSessionStore((s) => s.session?.session_id);
+  const approvals = useSessionStore((s) => s.approvals);
   const live = useActiveLive();
+  // waiting_approval：待审批单挂起期间底部仍给唯一状态出口（LoopForge 同款），
+  // 显示待审批项数 + 本轮已用时间；无 pending 单不渲染。
+  if (status === 'waiting_approval') {
+    const pending = Object.values(approvals ?? {}).filter(
+      (a) => a.status === 'pending' && (!a.session_id || !sessionId || a.session_id === sessionId),
+    );
+    if (pending.length === 0) return null;
+    return <WaitingBar count={pending.length} since={since} />;
+  }
   // created（待开轮骨架）不渲染「正在诊断」活动条——那会话还没开轮，扫光+计时是
   // 误导（批671 实弹：骨架 fork 显示「正在诊断 35m13s」）。
-  if (running !== 'running') return null;
+  if (status !== 'running') return null;
   if (live && showPanel) return <LiveStreamPanel key={live.key} live={live} />;
   return <ActivityBar phase={live ? livePhaseOf(live) : '正在诊断'} since={since} />;
 }
