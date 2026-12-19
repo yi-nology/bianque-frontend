@@ -60,6 +60,8 @@ export interface SessionView {
   cost_status?: string;
   // 项目空间归属（0.23；空=未归属）
   project_id?: string;
+  // 主需求回链（需求 ID 十进制串；空=未关联；LoopForge 会话主需求对齐）
+  requirement_id?: string;
 }
 
 // ── 会话对话模式（批次四十，对标 ZCode runtime_mode）──
@@ -77,7 +79,7 @@ export interface SetSessionModeView {
 // ── 会话级自定义设定（批次二百三十五「灵魂设定」）──
 export interface SetSessionInstructionReq {
   session_id: string;
-  // 自由文本（≤2000 字）；空串=清除
+  // 自由文本（≤4000 字）；空串=清除
   instruction: string;
 }
 

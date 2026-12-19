@@ -16,6 +16,7 @@ import { useSessionStore } from '../../store/sessionStore';
 import { useConnectionGrace } from '../../hooks/useConnectionGrace';
 import { useSessionArtifacts } from '../../hooks/useSessionArtifacts';
 import { SessionElapsedChip } from './SessionElapsedChip';
+import { SessionRequirementTag } from './SessionRequirementTag';
 import { useAuthStore } from '../../store/authStore';
 import { useAssetNav } from '../../store/assetNavStore';
 import { useExpertsStore } from '../../store/expertsStore';
@@ -471,6 +472,8 @@ export function SessionHeader({ session, readonly = false }: { session: SessionV
           <AnswererTag session={session} readonly={readonly} onEditInstruction={() => setInstrOpen(true)} />
           <InstructionTag session={session} readonly={readonly} onEdit={() => setInstrOpen(true)} />
           <TeamTag session={session} readonly={readonly} />
+          {/* 主需求关联（LoopForge 会话主需求对齐）：已关联显示标题可更换/解除，未关联给弱入口 */}
+          <SessionRequirementTag session={session} readonly={readonly} />
           {/* 执行策略/对话模式徽标（批次623 移除）：输入台动作行已逐轮显示同一组值
               （「智能分诊 · 低风险自动执行」），头部重复一遍 = 同一事实两处维护。 */}
           <MemoryTag session={session} readonly={readonly} />
@@ -738,7 +741,7 @@ function InstructionModal({ open, session, onClose }: { open: boolean; session: 
         rows={5}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        maxLength={2000}
+        maxLength={4000}
         showCount
         placeholder="例：结论先给一句话摘要；不要建议重启生产服务；引用日志保留原文。"
       />

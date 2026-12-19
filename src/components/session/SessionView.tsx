@@ -11,6 +11,7 @@ import { isErrorCode, errMsg } from '../../api/client';
 import { useInjectInput } from '../../hooks/useInjectInput';
 import { useSessionStore } from '../../store/sessionStore';
 import { useAuthStore } from '../../store/authStore';
+import { useAssistantPrefStore } from '../../store/assistantPrefStore';
 import { useCreateSessionStore } from '../../store/createSessionStore';
 import { BianqueMark } from '../shared/BianqueMark';
 import { ErrorPanel, ErrorPanelActions } from '../shared/ErrorPanel';
@@ -32,8 +33,21 @@ export function SessionView() {
   const selectSession = useSessionStore((s) => s.selectSession);
   const refreshSessions = useSessionStore((s) => s.refreshSessions);
   const anonymous = useAuthStore((s) => s.role === 'anonymous');
+  const identity = useAuthStore((s) => s.identity);
   const setLoginOpen = useAuthStore((s) => s.setLoginOpen);
   const openCreate = useCreateSessionStore((s) => s.openWith);
+  // 助手偏好（LoopForge「AI 助手设置」对齐）：生成中发送按 steer_on_send 决定
+  // 排队（缺省）还是立即发送/引导（takeover）；登录后加载一次，设置页保存即时回写。
+  const steerOnSend = useAssistantPrefStore((s) => s.pref?.steer_on_send === true);
+  const loadAssistantPref = useAssistantPrefStore((s) => s.load);
+  const resetAssistantPref = useAssistantPrefStore((s) => s.reset);
+  useEffect(() => {
+    if (anonymous) {
+      resetAssistantPref();
+      return;
+    }
+    void loadAssistantPref(identity);
+  }, [anonymous, identity, loadAssistantPref, resetAssistantPref]);
 
   // 注入+反馈通道下沉 useInjectInput 单源（批三百）；批E1：注入受理成功即刷排队面。
   const inject = useInjectInput();
@@ -182,7 +196,7 @@ export function SessionView() {
         paused={session.status === 'paused'}
         canPause={session.entry === 'chain'}
         targetPending={session.target_pending ?? false}
-        onSubmit={(t, fids) => void submitInput(t, false, fids)}
+        onSubmit={(t, fids) => void submitInput(t, session.status === 'running' && steerOnSend, fids)}
         onTakeover={(t, fids) => void submitInput(t, true, fids)}
         onStop={() => void stopSession()}
         onPause={() => void pauseRun()}

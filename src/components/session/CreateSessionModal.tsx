@@ -156,7 +156,7 @@ export function CreateSessionModal(props: {
             >
               <Input.TextArea
                 rows={3}
-                maxLength={2000}
+                maxLength={4000}
                 showCount
                 placeholder="例：结论先给一句话摘要；引用日志保留原文；不要建议重启生产服务。"
               />

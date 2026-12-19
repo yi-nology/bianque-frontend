@@ -298,7 +298,7 @@ export function listModels(): Promise<ModelsView> {
   return get(`${BASE}/models`);
 }
 
-// 会话级自定义设定（批次二百三十五「灵魂设定」；自由文本 ≤2000 字，空串=清除；下一轮生效）
+// 会话级自定义设定（批次二百三十五「灵魂设定」；自由文本 ≤4000 字，空串=清除；下一轮生效）
 export function setSessionInstruction(sessionID: string, instruction: string): Promise<SetSessionInstructionView> {
   return post(`${BASE}/sessions/${encodeURIComponent(sessionID)}/instruction`, {
     session_id: sessionID,
