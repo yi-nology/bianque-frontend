@@ -69,6 +69,10 @@ export function KnowledgeView() {
 
   // 召回测试面
   const [q, setQ] = useState('');
+  // 检索历史（LoopForge 知识中心「Agent 最近检索」对齐）：最近 8 条查询 chips，localStorage 持久化。
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('bq-kb-search-history') ?? '[]') as string[]; } catch { return []; }
+  });
   const [topK, setTopK] = useState(8);
   // 检索路选择（批三百一十五 R10 对拍）：同题双路取样比 Top3 重合度——mode_used
   // 回显实有路（请求 vector 但向量面缺席=回退实有路，标签不冒充）。
@@ -170,9 +174,16 @@ export function KnowledgeView() {
   }, [page, pageSize, filter, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const runSearch = (query: string, k: number, m: string = mode) => {
-    if (!query.trim()) return;
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    // 检索历史入账：去重前置 + 封顶 8（与 @ 候选 ≤8 同款节奏）；失败也记（查询意图有价值）。
+    setSearchHistory((prev) => {
+      const next = [trimmed, ...prev.filter((h) => h !== trimmed)].slice(0, 8);
+      try { localStorage.setItem('bq-kb-search-history', JSON.stringify(next)); } catch { /* 隐私模式等 */ }
+      return next;
+    });
     setSearching(true);
-    void searchKnowledge(query, k, m)
+    void searchKnowledge(trimmed, k, m)
       .then(setData)
       .catch((e) => message.error(errMsg(e, '检索失败')))
       .finally(() => setSearching(false));
@@ -429,6 +440,35 @@ export function KnowledgeView() {
                 分值为后端内部口径（hybrid=RRF 融合分），跨后端不可横比
               </Typography.Text>
             </Space>
+            {searchHistory.length > 0 && (
+              <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                  最近检索
+                </Typography.Text>
+                {searchHistory.map((h) => (
+                  <Tag
+                    key={h}
+                    style={{ cursor: 'pointer', marginInlineEnd: 0, fontSize: 11, borderRadius: 4, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    onClick={() => { setQ(h); runSearch(h, topK); }}
+                    title={`点击重查「${h}」`}
+                  >
+                    {h}
+                  </Tag>
+                ))}
+                <Button
+                  size="small"
+                  type="text"
+                  style={{ padding: '0 4px', height: 18, fontSize: 10, color: 'var(--text-tertiary)' }}
+                  onClick={() => {
+                    setSearchHistory([]);
+                    try { localStorage.removeItem('bq-kb-search-history'); } catch { /* 隐私模式 */ }
+                  }}
+                  aria-label="清除检索历史"
+                >
+                  清除
+                </Button>
+              </div>
+            )}
           </Card>
 
           {data && !data.enabled && (

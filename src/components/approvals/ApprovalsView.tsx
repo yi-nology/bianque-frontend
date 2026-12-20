@@ -25,8 +25,10 @@ import { usePolling } from '../../hooks/usePolling';
 import { requestTypePlain } from '../../utils/vocab';
 import { parsePlanReport } from '../../utils/planReport';
 import { parseApprovedSteps } from '../../utils/approvedSteps';
+import { expiryUrgency } from '../../utils/approvalUrgency';
 
 const POLL_MS = 10_000;
+
 // 卡片视图每页卡数（扫描面节奏：12 张 ≈ 3 屏内可扫完）
 const CARD_PAGE_SIZE = 12;
 
@@ -309,6 +311,7 @@ export function ApprovalsView() {
                 {cardRows.map((r) => {
                   const expanded = openCard === r.approval_id;
                   const plan = planActionSummary(r.plan_report);
+                  const urgency = r.status === 'pending' ? expiryUrgency(r.expires_at) : null;
                   return (
                     <div
                       key={r.approval_id}
@@ -318,6 +321,7 @@ export function ApprovalsView() {
                       <div className="approval-card-head">
                         <RiskTag level={r.risk_level} />
                         {r.request_type ? <Tag style={{ marginRight: 0 }}>{requestTypePlain(r.request_type)}</Tag> : null}
+                        {urgency && <Tag color={urgency.color} style={{ marginInlineEnd: 0 }}>{urgency.label}</Tag>}
                         <span style={{ flex: 1 }} />
                         {r.status === 'pending' && r.l4_first_at ? (
                           <Tooltip title="L4 首次批准已受理，展开完成第二次确认">
@@ -492,7 +496,13 @@ export function ApprovalsView() {
                   </Tooltip>
                 );
               }
-              return <ApprovalStatusTag status={v} />;
+              const urg = v === 'pending' ? expiryUrgency(r.expires_at) : null;
+              return (
+                <Space size={4}>
+                  <ApprovalStatusTag status={v} />
+                  {urg && <Tag color={urg.color} style={{ marginInlineEnd: 0, fontSize: 10 }}>{urg.label}</Tag>}
+                </Space>
+              );
             },
           },
           {

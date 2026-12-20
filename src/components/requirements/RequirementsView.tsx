@@ -740,6 +740,7 @@ export function RequirementsView() {
                       key={r.requirement_id}
                       type="button"
                       className="kanban-card"
+                      data-priority={r.priority}
                       draggable
                       disabled={moving === r.requirement_id}
                       onDragStart={() => { dragRef.current = r; }}

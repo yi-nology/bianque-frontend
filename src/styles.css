@@ -6269,6 +6269,14 @@ details[open] .round-report-preview {
   transition: background-color var(--fn-transition), color var(--fn-transition), border-color var(--fn-transition);
 }
 
+/* 优先级左边缘色带（LoopForge 需求列表信号格对齐）：紧急红/高橙一眼区分 */
+.kanban-card[data-priority='urgent'] {
+  border-left: 3px solid var(--fn-color-danger);
+}
+.kanban-card[data-priority='high'] {
+  border-left: 3px solid var(--fn-color-warning);
+}
+
 /* 悬停只改色（交互公约 §1：不改布局） */
 .kanban-card:hover {
   border-color: var(--fn-color-brand);

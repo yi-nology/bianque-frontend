@@ -9,8 +9,8 @@
 // 报告净化（批次一百五十七）：多轮接力模型会把组装 prompt 脚手架（system-reminder
 // 块/【调度上下文】等）复述进报告字段——打字机/复制/导出全走净化后文本；证据要点
 // 段折叠默认收起（技术噪声墙不顶在主流里）。
-import { App as AntApp, Button, Card, Collapse, Segmented, Space, Tag, Typography } from 'antd';
-import { ApartmentOutlined, DownOutlined, FileSearchOutlined, ForkOutlined, PrinterOutlined, RightOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Card, Collapse, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
+import { ApartmentOutlined, DownOutlined, DownloadOutlined, FileSearchOutlined, ForkOutlined, PrinterOutlined, RightOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Sources } from '@ant-design/x';
 import { Suspense, lazy, memo, useMemo, useState } from 'react';
 import { useTypewriter } from '../../hooks/useTypewriter';
@@ -120,6 +120,18 @@ export const ReportCard = memo(function ReportCard({
       .finally(() => setExporting(false));
   };
 
+  // Markdown 文件直下载（LoopForge Artifact download 对齐）：浏览器端 Blob → a[download]
+  // 触发另存，不走后端产物登记——用户要的是「拿到 .md 文件」，不是版本化入库。
+  const downloadMarkdown = () => {
+    const blob = new Blob([clean], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `report-${sessionID ?? Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <Card
       size="small"
@@ -161,6 +173,9 @@ export const ReportCard = memo(function ReportCard({
           <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
             打印/PDF
           </Button>
+          <Tooltip title="下载报告 Markdown 文件">
+            <Button size="small" icon={<DownloadOutlined />} onClick={downloadMarkdown} aria-label="下载报告 Markdown" />
+          </Tooltip>
           <CopyButton text={clean} tip="复制报告 Markdown">
             复制
           </CopyButton>
