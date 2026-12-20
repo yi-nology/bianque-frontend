@@ -332,4 +332,28 @@ describe('活动聚组自动开合与失败显性化（LoopForge ActivityGroup �
     expect(screen.getByText('1 次失败')).toBeTruthy();
     expect(screen.getByText('配额已达上限')).toBeTruthy();
   });
+
+  it('轮次统计信息弹层（LoopForge MessageInfo 对齐）：点击轮头用量展开明细', async () => {
+    const items: ObservationVM[] = [
+      { type: 'tool-call', agent: 'a', tool: 'kb_search', callId: 'c1', args: '{"query":"x"}', iteration: 1 },
+      { type: 'tool-result', agent: 'a', tool: 'kb_search', callId: 'c1', output: 'ok' },
+    ];
+    render(
+      <RoundFeed
+        items={items}
+        roundUsage={{ 1: { prompt: 1200, completion: 300, calls: 2, cached: 500, reasoning: 80, costUsd: 0.0123, unpricedCalls: 1 } }}
+      />,
+    );
+    fireEvent.click(screen.getByText('1.2k+300 tok · ≈$0.0123'));
+    expect(await screen.findByText('第 1 轮统计信息')).toBeTruthy();
+    expect(screen.getByText('总 Tokens')).toBeTruthy();
+    expect(screen.getByText('缓存命中')).toBeTruthy();
+    expect(screen.getByText('500')).toBeTruthy();
+    expect(screen.getByText('推理')).toBeTruthy();
+    expect(screen.getByText('80')).toBeTruthy();
+    expect(screen.getByText('LLM 调用')).toBeTruthy();
+    expect(screen.getByText('2 次')).toBeTruthy();
+    expect(screen.getByText('未配价')).toBeTruthy();
+    expect(screen.getByText('1 次调用')).toBeTruthy();
+  });
 });

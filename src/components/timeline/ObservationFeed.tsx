@@ -9,7 +9,7 @@
 // 活动聚组行为对齐 LoopForge ActivityGroup：运行中的组自动展开列步骤、完成后自动折叠；
 // 失败工具调用（toolFailJSON 等）行标「执行失败」、组头计失败数、折叠后失败行仍可见。
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
-import { Tag, Tooltip, Typography } from 'antd';
+import { Popover, Tag, Tooltip, Typography } from 'antd';
 import {
   ApartmentOutlined,
   BulbOutlined,
@@ -25,7 +25,7 @@ import {
   TeamOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import type { ObservationVM, RoundVM } from '../../types/domain';
+import type { ObservationVM, RoundVM, UsageDigest } from '../../types/domain';
 import { buildRounds } from '../../runtime/projections/observationRounds';
 import { formatTokens } from '../../utils/usage';
 import {
@@ -498,6 +498,38 @@ function formatLatency(ms?: number): string | null {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
 }
 
+// 轮次统计信息弹层（LoopForge MessageInfo 对齐）：轮头只露一行摘要，点开看
+// 输入/输出/缓存/推理/调用次数/成本 + 未配价提示（数据源=llm_usage 按 iteration 累加）。
+function RoundUsageInfo({ iteration, usage }: { iteration: number; usage: UsageDigest }) {
+  const total = usage.prompt + usage.completion;
+  const row = (label: string, value: string, warn = false) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, color: warn ? 'var(--fn-color-warning-text)' : undefined }}>
+      <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+  const detail = (
+    <div className="mono" style={{ minWidth: 190, display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11 }}>
+      {row('总 Tokens', total.toLocaleString())}
+      {row('输入', usage.prompt.toLocaleString())}
+      {row('输出', usage.completion.toLocaleString())}
+      {usage.cached !== undefined && usage.cached > 0 && row('缓存命中', usage.cached.toLocaleString())}
+      {usage.reasoning !== undefined && usage.reasoning > 0 && row('推理', usage.reasoning.toLocaleString())}
+      {row('LLM 调用', `${usage.calls} 次`)}
+      {usage.costUsd !== undefined && usage.costUsd > 0 && row('成本', `≈$${usage.costUsd.toFixed(4)}`)}
+      {(usage.unpricedCalls ?? 0) > 0 && row('未配价', `${usage.unpricedCalls} 次调用`, true)}
+    </div>
+  );
+  return (
+    <Popover trigger="click" placement="bottomLeft" title={<span style={{ fontSize: 12 }}>第 {iteration} 轮统计信息</span>} content={detail}>
+      <Typography.Text type="secondary" style={{ fontSize: 11, cursor: 'pointer' }} className="mono">
+        {formatTokens(usage.prompt)}+{formatTokens(usage.completion)} tok
+        {usage.costUsd !== undefined && usage.costUsd > 0 && ` · ≈$${usage.costUsd.toFixed(4)}`}
+      </Typography.Text>
+    </Popover>
+  );
+}
+
 function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
   const failedCount = round.calls.filter((c) => c.output !== undefined && toolResultFailed(c.output)).length;
   return (
@@ -524,12 +556,7 @@ function RoundBlock({ round, live }: { round: RoundVM; live?: boolean }) {
             {failedCount} 次失败
           </Typography.Text>
         )}
-        {round.usage && (
-          <Typography.Text type="secondary" style={{ fontSize: 11 }} className="mono">
-            {formatTokens(round.usage.prompt)}+{formatTokens(round.usage.completion)} tok
-            {round.usage.costUsd !== undefined && round.usage.costUsd > 0 && ` · ≈$${round.usage.costUsd.toFixed(4)}`}
-          </Typography.Text>
-        )}
+        {round.usage && <RoundUsageInfo iteration={round.iteration} usage={round.usage} />}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {round.thought && <ThoughtRow obs={{ type: 'thought', agent: '', text: round.thought }} />}
@@ -581,7 +608,7 @@ export function RoundFeed({
   live = false,
 }: {
   items: ObservationVM[];
-  roundUsage?: Record<number, { prompt: number; completion: number; calls: number }>;
+  roundUsage?: Record<number, UsageDigest>;
   live?: boolean;
 }) {
   const { rounds, others } = useMemo(() => buildRounds(items, roundUsage), [items, roundUsage]);
