@@ -28,7 +28,7 @@ import { useSessionStore } from '../../store/sessionStore';
 import { listRequirements } from '../../api/requirements';
 import { listChains } from '../../api/chains';
 import { listAutomations } from '../../api/automations';
-import { FileDoneOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { FileDoneOutlined } from '@ant-design/icons';
 import type { SessionSummaryView } from '../../types/api';
 import { lsGetJSON, lsRemove, lsSetJSON } from '../../utils/localStorage';
 import { isTerminalStatus } from '../../utils/sessionStatus';
