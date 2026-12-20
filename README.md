@@ -87,3 +87,16 @@ ts 契约漂移拦截：`src/types/api/` 由 IDL 生成；后端改 IDL 后在 b
 - `src/types/api/`（除 envelope.ts）**禁手编**——IDL 生成件；
 - 全量测试走 `pnpm test`（输出落文件不过管道，超时看门狗内建）；
 - HTTP 只经 `src/api` 客户端（SSE 流式两文件豁免面：useSessionEvents/useOverviewActivity）。
+
+## 前端单源消费契约（2026-12-20 R1-R15 轮新增）
+
+| 单源 | 用途 | 关键契约 |
+|---|---|---|
+| `hooks/usePersistedState` | 视图/筛选 localStorage 持久化 | key 约定 `bq.<域>.<名>`；取值域校验兜底 fallback；**消费它的测试文件必须模块级 `beforeEach(() => localStorage.clear())`**（jsdom 同文件共享，describe 内清只救一个块） |
+| `components/overview/CardExpandModal` | 统计卡「放大查看」 | 放 Card `extra` 位；render 工厂重渲染自身；可点卡的 extra 按钮 onClick 必须 `stopPropagation` |
+| `components/overview/LazyMount` | 重卡懒挂载 | 内置 `ErrorBoundary(scope=timeline)`——单卡崩溃降级本卡；IO 缺席自动降级全量挂载；minHeight 按卡高估 |
+| `hooks/useHotkeys` | 键盘注册制快捷键 | `mod+x` 组合（Mod=⌘/Ctrl）；`skipInputs:false` 才在输入框聚焦时触发；注册走 ref 镜像不重挂（ChainDagEditor hotkeyStateRef 范式） |
+| `utils/runTraceExport` | 运行轨迹 .txt 导出 | 输入=已投影行模型（TraceExportRow）；多行摘要自动缩进续行 |
+| `utils/overview.ts buildUsageReportHTML` | 用量 HTML 报告 | 自包含单文件；内容经 escHtml 转义，新增列**必须走 cells 数组**不裸拼 |
+
+命令面板「数据」段（⌘K）：需求/工作流/定时任务三实体，**有搜索词才参战**（空查询不灌数据行）；取数静默失败=隐藏该段。
