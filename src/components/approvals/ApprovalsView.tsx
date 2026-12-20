@@ -12,6 +12,7 @@ import { Alert, App as AntApp, Button, Input, Modal, Pagination, Segmented, Spac
 import { fmtDateTime } from '../../utils/datetime';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useMemo, useState, useRef } from 'react';
+import { usePersistedState } from '../../hooks/usePersistedState';
 import { decide, listApprovals } from '../../api/approvals';
 import { cancelSession } from '../../api/sessions';
 import type { ApprovalView } from '../../types/api';
@@ -71,14 +72,15 @@ export function batchApproveEligible(r: ApprovalView): boolean {
 export function ApprovalsView() {
   const { message, modal } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
-  const [tab, setTab] = useState('pending');
+  // 页签/视图/风险滤落 localStorage（LoopForge obsTab 持久化对齐）——重载保持。
+  const [tab, setTab] = usePersistedState<string>('bq.approvals.tab', 'pending', TABS.map((t) => t.key));
   const [rows, setRows] = useState<ApprovalView[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   // 批六五十：客户端搜索词 + 风险速滤（'all' | 'high'）。搜索纯客户端（服务端
   // listApprovals 无搜索参数），AND 多词命中单号/case_id/决策人/方案摘要/决策备注。
   const [query, setQuery] = useState('');
-  const [riskFilter, setRiskFilter] = useState<'all' | 'high'>('all');
+  const [riskFilter, setRiskFilter] = usePersistedState<'all' | 'high'>('bq.approvals.riskFilter', 'all', ['all', 'high'] as const);
   // 失败面独立成框（M2d 三态组件构造满足）：首载失败且无存量行时渲染 ErrorState
   // （可重试），不再把「服务挂了」渲染成「当前没有待审批」——两者界面必须可分辨。
   // 轮询期存量行仍在时不抢页面（toast 已提示，下一拍成功自动清位）。
@@ -87,7 +89,7 @@ export function ApprovalsView() {
   // 会话/单号/时间一眼收），展开内嵌 ApprovalCard 处置；表格保留列对比与分页形态。
   // LF 对齐：审批是逐单决策场景，默认卡片（每卡一个主操作）；批量/历史对比一键切表格。
   // 两视图共用同一 visibleRows/决策回调，状态收敛零分叉。
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('cards');
+  const [viewMode, setViewMode] = usePersistedState<'table' | 'cards'>('bq.approvals.viewMode', 'cards', ['table', 'cards'] as const);
   const [cardPage, setCardPage] = useState(1);
   const [openCard, setOpenCard] = useState<string | null>(null);
   // 批量决策（LoopForge 审批面板对齐）：逐单调用同一 decide 端点（权限/L4/方案单

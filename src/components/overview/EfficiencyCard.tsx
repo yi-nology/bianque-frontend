@@ -11,6 +11,7 @@ import { getEfficiencyReport, getEfficiencySVG } from '../../api/usage';
 import type { EfficiencyBucketView, EfficiencyReportView, ModeCountView } from '../../types/api';
 import { EmptyState, ErrorState, LoadingState } from '../shared/StateViews';
 import { efficiencySVG } from '../../utils/efficiencySvg';
+import { CardExpandModal } from './CardExpandModal';
 
 const UNIT_OPTIONS = [
   { value: 'day', label: '日' },
@@ -117,6 +118,7 @@ export function EfficiencyCard({ isAdmin }: { isAdmin: boolean }) {
         }
         extra={
           <Space size={8}>
+            <CardExpandModal title="效能" render={() => <EfficiencyCard isAdmin={isAdmin} />} />
             <Segmented size="small" value={days} onChange={(v) => setDays(Number(v))} options={[7, 30, 90].map((d) => ({ value: d, label: `${d}天` }))} />
             <Segmented size="small" value={unit} onChange={(v) => setUnit(v as 'day' | 'week' | 'month')} options={[...UNIT_OPTIONS]} />
             <Button size="small" onClick={() => void doExport()} disabled={!rep}>导出 SVG</Button>

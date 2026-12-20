@@ -670,6 +670,7 @@ function GraphIdField({ node, onRename }: { node: GraphNodeVM; onRename: (id: st
     <Space.Compact block>
       <Space.Addon status={status}>id</Space.Addon>
       <Input
+        className="dag-node-id-input"
         value={draft}
         status={status}
         style={{ flex: 1, minWidth: 0 }}

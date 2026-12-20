@@ -1,6 +1,7 @@
 // ApprovalsView 组件测试（jsdom）：mock 列表 API，验证状态 Tab、行渲染、会话短码列与空态。
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import type { ApprovalListView } from '../../types/api';
@@ -48,6 +49,10 @@ const pendingMixed: ApprovalListView = {
   ],
   total: 2,
 };
+
+// usePersistedState（页签/视图/风险滤落 localStorage）跨用例残留——夹具级清场
+//（模块级：对全文件所有 describe 生效；jsdom localStorage 同文件共享）。
+beforeEach(() => localStorage.clear());
 
 describe('批六五十：搜索/风险过滤/方案摘要', () => {
   beforeAll(() => {

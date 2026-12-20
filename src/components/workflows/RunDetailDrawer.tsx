@@ -15,6 +15,8 @@ import { fmtDateTime } from '../../utils/datetime';
 import { copyText } from '../../utils/clipboard';
 import { normalizeCharts } from '../../utils/charts';
 import { chainSlugOf } from '../../utils/chainRuntime';
+import { downloadTrace, type TraceExportRow } from '../../utils/runTraceExport';
+import { DownloadOutlined } from '@ant-design/icons';
 import { costLabel } from '../../utils/usage';
 import { ChartBlock } from '../charts/ChartBlock';
 import { ChainTopologyDrawer } from '../chains/ChainTopologyDrawer';
@@ -354,6 +356,18 @@ export function RunDetailDrawer({
     const rows = events.filter((e) => e.type !== 'text_delta' && e.type !== 'reasoning_delta');
     return rows.slice(-300).reverse();
   }, [events]);
+
+  // 轨迹导出（LoopForge downloadRunLogs 对齐）：当前窗口内 traceRows → 投影行 → .txt 另存。
+  const exportTrace = () => {
+    const rows: TraceExportRow[] = traceRows.map((e) => ({
+      at: fmtDateTime(e.occurred_at),
+      type: e.type,
+      level: e.level,
+      agent: eventAgent(e),
+      text: eventPreview(e),
+    }));
+    downloadTrace(rows, `bianque-run-${sid || 'run'}-trace.txt`);
+  };
 
   const rerun = async (nodeID: string) => {
     if (!sid) return;
@@ -753,8 +767,17 @@ export function RunDetailDrawer({
           {
             key: 'trace',
             label: '轨迹',
-            children:
-              traceRows.length === 0 ? (
+            children: (
+              <div>
+                <Space size={8} style={{ marginBottom: 8 }}>
+                  <Button size="small" icon={<DownloadOutlined />} onClick={exportTrace} disabled={!traceRows.length}>
+                    导出轨迹
+                  </Button>
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    当前窗口 {traceRows.length} 条（最多回溯 300 条事件）
+                  </Typography.Text>
+                </Space>
+                {traceRows.length === 0 ? (
                 <Alert type="info" showIcon title="事件窗口内没有可展示的轨迹" description="该运行可能是刚创建，或事件总线丢帧。打开会话可看完整时间线。" />
               ) : (
                 <div className="run-trace" role="list">
@@ -771,7 +794,9 @@ export function RunDetailDrawer({
                     );
                   })}
                 </div>
-              ),
+                )}
+              </div>
+            ),
           },
           {
             key: 'artifacts',

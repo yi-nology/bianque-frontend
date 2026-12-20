@@ -5,6 +5,7 @@
 // delivered 取 requirement.delivery_state（与需求看板同源）。
 import { App as AntApp, Button, Card, Empty, Segmented, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { CardExpandModal } from './CardExpandModal';
 import { useCallback, useEffect, useState } from 'react';
 import { getDeliveryAnalytics } from '../../api/requirements';
 import type {
@@ -117,6 +118,7 @@ export function DeliveryAnalyticsCard() {
       loading={loading}
       extra={
         <Space size={8}>
+          <CardExpandModal title="交付分析" render={() => <DeliveryAnalyticsCard />} />
           <Segmented
             size="small"
             value={days}

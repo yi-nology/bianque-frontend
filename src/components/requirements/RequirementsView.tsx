@@ -22,6 +22,7 @@ import {
 import { listChains } from '../../api/chains';
 import type { ChainTemplateView } from '../../types/api';
 import { fmtDateTime } from '../../utils/datetime';
+import { usePersistedState } from '../../hooks/usePersistedState';
 import { EmptyState, ErrorState } from '../shared/StateViews';
 import { SessionStatusTag } from '../shared/StatusTag';
 import { useAssetNav } from '../../store/assetNavStore';
@@ -105,7 +106,10 @@ export function RequirementsView() {
   // 自行解释——assetNav 的 parseViewHash 只认 #/<key> 单段，三段式不冲突）。
   const detailIDRef = useRef<number | null>(null);
   // 视图切换（M2c 列式看板；拖动卡片跨列改状态，点击开详情抽屉）。
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  // 视图模式落 localStorage（LoopForge issueView 对齐）——重载保持上次的 list/kanban。
+  const [viewMode, setViewMode] = usePersistedState<'list' | 'kanban'>(
+    'bq.requirements.viewMode', 'list', ['list', 'kanban'] as const,
+  );
   const [kanban, setKanban] = useState<Record<string, RequirementView[]>>({});
   const [kanbanLoading, setKanbanLoading] = useState(false);
   // 看板拖动改状态（M2c 挂账）：HTML5 DnD 只做「挑卡片→落列」，合法性一律交后端

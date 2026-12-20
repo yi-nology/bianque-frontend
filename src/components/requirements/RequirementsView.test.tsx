@@ -65,6 +65,10 @@ const row = (over: Partial<Record<string, unknown>> = {}) => ({
 
 afterEach(() => cleanup());
 
+// usePersistedState（视图模式落 localStorage）使组件状态跨用例残留——夹具级清场
+//（jsdom localStorage 同文件共享；不清则前序用例切的看板污染后续用例的挂载形态）。
+beforeEach(() => localStorage.clear());
+
 beforeEach(() => {
   vi.clearAllMocks();
   useSessionStore.setState({ sessions: [] });

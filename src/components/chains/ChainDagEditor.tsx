@@ -565,6 +565,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
   const multiSelectedRef = useRef<string[]>([]);
   multiSelectedRef.current = multiSelected;
   const undoRedoRef = useRef<{ undo: () => void; redo: () => void }>({ undo: () => {}, redo: () => {} });
+  // 画布操作缝（快捷键经 ref 调后段定义的 handler——ref 镜像不触发重挂，见 undoRedoRef 范式）
+  //   save=保存草稿 / zoomIn·zoomOut=缩放 / duplicate=复制选中节点 / focusRename=F2 聚焦 id 输入框
+  const canvasOpsRef = useRef({
+    save: () => {},
+    zoomIn: () => {},
+    zoomOut: () => {},
+    duplicate: () => {},
+    focusRename: () => {},
+  });
   useHotkeys(
     {
       id: 'ChainDagEditor',
@@ -606,6 +615,53 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
       handler: (e: KeyboardEvent) => {
         if (e.shiftKey) undoRedoRef.current.redo();
         else undoRedoRef.current.undo();
+      },
+    },
+    {
+      id: 'ChainDagEditor',
+      // 保存：⌘S。输入框聚焦时**不让位**（skipInputs=false）——保存是全局动作，
+      // 用户在 slug/指令输入框里敲一半也该能 ⌘S。
+      keys: ['mod+s'],
+      desc: '保存画布草稿',
+      when: () => hotkeyStateRef.current.open && hotkeyStateRef.current.mode === 'canvas',
+      skipInputs: false,
+      handler: (e: KeyboardEvent) => {
+        e.preventDefault();
+        canvasOpsRef.current.save();
+      },
+    },
+    {
+      id: 'ChainDagEditor',
+      // 缩放：⌘+/⌘-（+/= 同键位；+- 两形都注册）。画布 zoomAt 自带 K_MIN/K_MAX 钳制，
+      // 这里 0.4~2 与 onMouseWheel 档距一致（1.12 步进 ⇒ setZoomPct 步进 0.1 近似同档）。
+      keys: ['mod+=', 'mod+-'],
+      desc: '画布放大/缩小',
+      when: () => hotkeyStateRef.current.open && hotkeyStateRef.current.mode === 'canvas',
+      handler: (e: KeyboardEvent) => {
+        e.preventDefault();
+        if (e.key === '=') canvasOpsRef.current.zoomIn();
+        else canvasOpsRef.current.zoomOut();
+      },
+    },
+    {
+      id: 'ChainDagEditor',
+      keys: ['mod+d'],
+      desc: '复制选中节点',
+      when: () => hotkeyStateRef.current.open && hotkeyStateRef.current.mode === 'canvas',
+      handler: (e: KeyboardEvent) => {
+        e.preventDefault();
+        canvasOpsRef.current.duplicate();
+      },
+    },
+    {
+      id: 'ChainDagEditor',
+      // 重命名：F2 聚焦属性面板 id 输入框（GraphIdField；选中节点才渲染该面板）。
+      keys: ['f2'],
+      desc: '重命名选中节点',
+      when: () => hotkeyStateRef.current.open && hotkeyStateRef.current.mode === 'canvas',
+      handler: (e: KeyboardEvent) => {
+        e.preventDefault();
+        canvasOpsRef.current.focusRename();
       },
     },
   );
@@ -661,6 +717,15 @@ export function ChainDagEditor({ open, creating, chain, initialSpec, autoFocusNl
     setHistory((h) => (historyCanRedo(h) ? redoHistory(h) : h));
   };
   undoRedoRef.current = { undo: undoSpec, redo: redoSpec };
+  canvasOpsRef.current = {
+    save: () => { if (canSave) void saveDraft(); },
+    // 缩放走 canvasRef.zoom(factor)（与滚轮 1.12 档距一致）；zoomAt 内部按
+    // K_MIN/K_MAX(0.35~1.6) 钳制。zoomPct 是 onViewChange 上报的显示值，不能直接 set。
+    zoomIn: () => canvasRef.current?.zoom(1.12),
+    zoomOut: () => canvasRef.current?.zoom(1 / 1.12),
+    duplicate: () => { const id = selectedRef.current; if (id) graphEdit.duplicateGraphNodeById(id); },
+    focusRename: () => document.querySelector<HTMLInputElement>('.dag-node-id-input')?.focus(),
+  };
 
   // 选中态自愈：撤销/删节点后，选中的节点/边可能已不存在 ⇒ 清除悬空选中。
   useSelectionHeal({

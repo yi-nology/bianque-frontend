@@ -14,17 +14,47 @@ import type { ReactNode } from 'react';
 import { BianqueEmpty } from './BianqueEmpty';
 import { ErrorPanel, ErrorPanelActions } from './ErrorPanel';
 
-/** 空态：真空列表（服务成功返回但确实没数据）。compact 插画 + 引导文案。 */
-export function EmptyState(props: { title: string; hint?: string; size?: 'default' | 'compact'; children?: ReactNode }) {
-  const { title, hint, size = 'compact', children } = props;
+/** 分步引导项（LoopForge botGuideHTML 对齐）：序号自排，标题 + 一句说明。 */
+export interface EmptyStep {
+  title: string;
+  text: string;
+}
+
+/** 空态：真空列表（服务成功返回但确实没数据）。compact 插画 + 引导文案；
+ *  steps 给出时升级为分步引导形态（①②③ 步骤栈 + CTA 槽），配置型页面
+ *  「从零到可用」的路径一眼收——不只是「没有数据」。 */
+export function EmptyState(props: {
+  title: string;
+  hint?: string;
+  size?: 'default' | 'compact';
+  /** 分步引导（配置型空态；与 hint 二选一，同时给时 steps 优先渲染） */
+  steps?: EmptyStep[];
+  children?: ReactNode;
+}) {
+  const { title, hint, size = 'compact', steps, children } = props;
   return (
     <div className="bq-table-empty">
       <BianqueEmpty size={size} />
       <Typography.Text strong>{title}</Typography.Text>
-      {hint && (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {hint}
-        </Typography.Text>
+      {steps ? (
+        <ol className="bq-empty-steps" style={{ textAlign: 'left', margin: '8px 0 0', paddingLeft: 18, maxWidth: 420 }}>
+          {steps.map((s, i) => (
+            <li key={s.title} style={{ marginBottom: 6 }}>
+              <Typography.Text strong style={{ fontSize: 13 }}>
+                {`${i + 1}. ${s.title}`}
+              </Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                {s.text}
+              </Typography.Text>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        hint && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {hint}
+          </Typography.Text>
+        )
       )}
       {children}
     </div>

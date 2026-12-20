@@ -42,6 +42,7 @@ import { AlertsCard } from './AlertsCard';
 import { RegionLoadCard } from './RegionLoadCard';
 import { AssetHealthCard } from './AssetHealthCard';
 import { ResourceGraphCard } from './ResourceGraphCard';
+import { LazyMount } from './LazyMount';
 import { AuditCollapse } from './AuditCollapse';
 
 const POLL_MS = 30_000;
@@ -446,11 +447,11 @@ export function OverviewView() {
           ⇒ flex + flex-wrap：末行卡片用 flex-grow 自动撑满整行（无空隙），
              卡片数变化时排布自适应。 */}
       <div className="bq-insight-grid">
-        {failures && <FailureAttributionCard failures={failures} onOpenSessions={() => navigate('sessions')} />}
+        {failures && <LazyMount minHeight={240}><FailureAttributionCard failures={failures} onOpenSessions={() => navigate('sessions')} /></LazyMount>}
         <ActivityFeed items={activity} connected={activityConnected} onOpen={openSession} />
-        {quality && <QualityCard quality={quality} />}
-        {followups && <FollowupCard followups={followups} />}
-        {route && <RouteObserveCard route={route} />}
+        {quality && <LazyMount minHeight={220}><QualityCard quality={quality} /></LazyMount>}
+        {followups && <LazyMount minHeight={220}><FollowupCard followups={followups} /></LazyMount>}
+        {route && <LazyMount minHeight={240}><RouteObserveCard route={route} /></LazyMount>}
       </div>
 
       {data.agent_dist && data.agent_dist.length > 0 && (
@@ -474,20 +475,22 @@ export function OverviewView() {
       )}
 
       {isAdmin && (
-        <div style={{ marginTop: 12 }}>
-          <UsageReportCard isAdmin />
-        </div>
+        <LazyMount minHeight={360}>
+          <div style={{ marginTop: 12 }}>
+            <UsageReportCard isAdmin />
+          </div>
+        </LazyMount>
       )}
 
-      {isAdmin && alerts && <AlertsCard alerts={alerts} days={days} onOpenSession={openSession} />}
+      {isAdmin && alerts && <LazyMount minHeight={280}><AlertsCard alerts={alerts} days={days} onOpenSession={openSession} /></LazyMount>}
 
-      {isAdmin && data.brain && <RegionLoadCard brain={data.brain} />}
+      {isAdmin && data.brain && <LazyMount minHeight={220}><RegionLoadCard brain={data.brain} /></LazyMount>}
 
-      {isAdmin && <AssetHealthCard assets={a} degradedFaces={a.degraded ?? []} onOpenAsset={(v, t) => navigate(v, undefined, t)} />}
+      {isAdmin && <LazyMount minHeight={260}><AssetHealthCard assets={a} degradedFaces={a.degraded ?? []} onOpenAsset={(v, t) => navigate(v, undefined, t)} /></LazyMount>}
 
       {/* 被诊断资源图谱（批次四百四十八）：机器/集群大盘 + 「谁诊断过它」——
           admin 视角（非 admin 的资源图谱按本人会话口径，留在会话列表侧更合适）。 */}
-      {isAdmin && <ResourceGraphCard days={days} />}
+      {isAdmin && <LazyMount minHeight={320}><ResourceGraphCard days={days} /></LazyMount>}
 
       {isAdmin && (
         <AuditCollapse
@@ -503,8 +506,8 @@ export function OverviewView() {
         </>
       ) : (
         <>
-          <DeliveryAnalyticsCard />
-          {isAdmin && <EfficiencyCard isAdmin={isAdmin} />}
+          <LazyMount minHeight={400}><DeliveryAnalyticsCard /></LazyMount>
+          {isAdmin && <LazyMount minHeight={420}><EfficiencyCard isAdmin={isAdmin} /></LazyMount>}
         </>
       )}
     </div>

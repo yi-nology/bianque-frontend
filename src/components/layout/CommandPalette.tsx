@@ -25,6 +25,10 @@ import { useHotkeys } from '../../hooks/useHotkeys';
 import { useAssetNav } from '../../store/assetNavStore';
 import type { AssetView } from '../../store/assetNavStore';
 import { useSessionStore } from '../../store/sessionStore';
+import { listRequirements } from '../../api/requirements';
+import { listChains } from '../../api/chains';
+import { listAutomations } from '../../api/automations';
+import { FileDoneOutlined, ScheduleOutlined } from '@ant-design/icons';
 import type { SessionSummaryView } from '../../types/api';
 import { lsGetJSON, lsRemove, lsSetJSON } from '../../utils/localStorage';
 import { isTerminalStatus } from '../../utils/sessionStatus';
@@ -36,8 +40,8 @@ const HISTORY_MAX = 12;
 type Scope = 'all' | 'commands' | 'sessions';
 
 // 段 id（批六四八段式）：导航=页面跳转、操作=即时动作；会话独立段（含最近会话）。
-type SectionId = 'nav' | 'action' | 'sessions';
-const SECTION_LABELS: Record<SectionId, string> = { nav: '导航', action: '操作', sessions: '会话' };
+type SectionId = 'nav' | 'action' | 'data' | 'sessions';
+const SECTION_LABELS: Record<SectionId, string> = { nav: '导航', action: '操作', data: '数据', sessions: '会话' };
 // 每段限量（ZCode COMMAND_CENTER_SECTION_LIMIT=3 同款形态）：空查询分区直列只显 3 条，
 // 「更多」行展开全量；有查询词时不限量（搜索语义下藏结果=伤害）。
 const SECTION_LIMIT = 3;
@@ -131,6 +135,73 @@ export function CommandPalette() {
 
   const close = () => setOpen(false);
 
+  // 数据实体检索（LoopForge commandCatalog 对齐）：面板打开时拉一次轻列表
+  // （需求 open/in_progress + 工作流 + 定时任务），搜索词命中行直达深链/列表。
+  // 静默失败=隐藏该段（检索面是加速器不是依赖，取数失败不弹错误打扰）。
+  const [dataCmds, setDataCmds] = useState<Cmd[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let dead = false;
+    void (async () => {
+      const [reqs, chains, autos] = await Promise.allSettled([
+        listRequirements({ status: 'open,in_progress', limit: 50 }),
+        listChains(),
+        listAutomations(),
+      ]);
+      if (dead) return;
+      const cmds: Cmd[] = [];
+      if (reqs.status === 'fulfilled') {
+        for (const r of reqs.value.items) {
+          cmds.push({
+            id: `data:req:${r.requirement_id}`,
+            title: r.title,
+            keywords: `requirement 需求 ${r.status}`,
+            icon: <FileDoneOutlined />,
+            section: 'data',
+            run: () => {
+              window.location.hash = `#/requirements/${r.requirement_id}`;
+              close();
+            },
+          });
+        }
+      }
+      if (chains.status === 'fulfilled') {
+        for (const c of chains.value.chains) {
+          cmds.push({
+            id: `data:chain:${c.id}`,
+            title: c.name,
+            keywords: 'workflow 工作流 chain 链 编排',
+            icon: <ApartmentOutlined />,
+            section: 'data',
+            run: () => {
+              navigate('workflows');
+              close();
+            },
+          });
+        }
+      }
+      if (autos.status === 'fulfilled') {
+        for (const a of autos.value.automations) {
+          cmds.push({
+            id: `data:auto:${a.id}`,
+            title: a.title,
+            keywords: 'schedule 定时任务 automation 自动化 cron',
+            icon: <ClockCircleOutlined />,
+            section: 'data',
+            run: () => {
+              navigate('schedules');
+              close();
+            },
+          });
+        }
+      }
+      setDataCmds(cmds);
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [open, navigate]);
+
   const commands: Cmd[] = useMemo(() => {
     const nav = (v: AssetView, title: string, icon: React.ReactNode, keywords = ''): Cmd => ({
       id: `nav:${v}`,
@@ -192,7 +263,10 @@ export function CommandPalette() {
   // 会话仍需搜索词（侧栏已有常驻列表，空查询灌 40 条会话是噪声）。
   const hitCmds = scope === 'sessions'
     ? []
-    : commands.filter((c) => {
+    : [...commands, ...dataCmds].filter((c) => {
+        // 数据段只在有搜索词时参战（空查询灌 50+ 条数据实体是噪声；LoopForge 同款：
+        // commandCatalog 命中随查询出现）
+        if (c.section === 'data' && !words.length) return false;
         if (!words.length) return true;
         const hay = `${c.title} ${c.keywords}`.toLowerCase();
         return words.every((w) => hay.includes(w));
@@ -221,7 +295,7 @@ export function CommandPalette() {
   const sections: RenderedSection[] = (() => {
     const out: RenderedSection[] = [];
     if (scope !== 'sessions') {
-      for (const id of ['nav', 'action'] as SectionId[]) {
+      for (const id of ['nav', 'action', 'data'] as SectionId[]) {
         const items = hitCmds.filter((c) => c.section === id);
         if (!items.length) continue;
         const isEmptyQuery = !words.length;

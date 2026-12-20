@@ -2,6 +2,7 @@
 // 批次一百五十八扩四段（+按团队）+按日失败/时长列+模型均耗时/成本列+CSV 导出
 // （当前段已加载数据客户端直出，零后端）。数据源 /overview/usage-report。
 import { DownloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { CardExpandModal } from './CardExpandModal';
 import { Button, Card, Input, Progress, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +10,7 @@ import {
   getUsageReport, humanSize,
   type UsageCreatorRowView, type UsageDailyRowView, type UsageModelRowView, type UsageReportView, type UsageTeamRowView,
 } from '../../api/usage';
-import { downloadCSV, fmtDurMin, toCSV } from '../../utils/overview';
+import { buildUsageReportHTML, downloadCSV, fmtDurMin, toCSV } from '../../utils/overview';
 import { useAuthStore } from '../../store/authStore';
 import { toTeamOptions, useTeamInfos } from '../../hooks/useTeamInfos';
 
@@ -58,6 +59,18 @@ function exportCSV(seg: ReportSeg, report: UsageReportView): void {
       ),
     );
   }
+}
+
+// HTML 报告导出（LoopForge exportObsReport 对齐）：整窗报表 → 自包含单文件 HTML。
+// 面向「分发给无平台账号的人」（邮件/归档）——CSV 面向二次加工，两种载体各管一边。
+function exportReportHTML(report: UsageReportView): void {
+  const blob = new Blob([buildUsageReportHTML(report)], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `扁鹊用量报告-${new Date().toISOString().slice(0, 10)}.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
@@ -187,11 +200,17 @@ export function UsageReportCard({ isAdmin: adminProp }: { isAdmin: boolean }) {
       title={title}
       extra={
         <Space size={8}>
+          <CardExpandModal title="用量与成本" render={() => <UsageReportCard isAdmin={isAdmin} />} />
           {teams.length > 0 && teamSelector}
           {report && (
-            <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCSV(active, report)}>
-              导出 CSV
-            </Button>
+            <>
+              <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCSV(active, report)}>
+                导出 CSV
+              </Button>
+              <Button size="small" icon={<DownloadOutlined />} onClick={() => exportReportHTML(report)}>
+                导出 HTML 报告
+              </Button>
+            </>
           )}
         </Space>
       }

@@ -17,6 +17,7 @@
 // 本仓语义里=节点不可用，而「有失败」≠「机器坏了」）。
 import { useEffect, useMemo, useState } from 'react';
 import { Card, Empty, Space, Spin, Statistic, Tag, Typography } from 'antd';
+import { CardExpandModal } from './CardExpandModal';
 import { errMsg } from '../../api/client';
 import { getResourceGraph } from '../../api/resourceGraph';
 import type { ResourceGraphView } from '../../types/api';
@@ -76,6 +77,7 @@ export function ResourceGraphCard({ days = 7 }: { days?: number }) {
       style={{ marginTop: 12 }}
       extra={
         <Space size={16}>
+          <CardExpandModal title="被诊断资源" render={() => <ResourceGraphCard days={days} />} />
           <Statistic title="资源" value={resources} styles={{ content: { fontSize: 16 } }} />
           <Statistic title="诊断组合" value={sessions} styles={{ content: { fontSize: 16 } }} />
           <Tag>近 {data?.window_days ?? days} 天</Tag>

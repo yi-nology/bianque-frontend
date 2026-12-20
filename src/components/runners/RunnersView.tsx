@@ -254,7 +254,19 @@ export function RunnersView() {
       {loadError && rows.length === 0 ? (
         <ErrorState title="执行机器加载失败" error={loadError} onRetry={() => void load()} />
       ) : rows.length === 0 && !loading ? (
-        <EmptyState title="暂无执行机器" hint="登记后机器以一次性令牌接入（dial-out 心跳），未登记时任务回落本机执行" />
+        <EmptyState
+          title="暂无执行机器"
+          hint="登记后机器以一次性令牌接入（dial-out 心跳），未登记时任务回落本机执行"
+          steps={[
+            { title: '登记机器', text: '填名称与类型，生成一次性接入令牌' },
+            { title: '机器接入', text: '目标机上用令牌 dial-out 建心跳，无需暴露端口' },
+            { title: '派任务', text: '定时任务/会话执行面自动分配到该机器' },
+          ]}
+        >
+          <Button type="primary" style={{ marginTop: 12 }} onClick={() => setCreateOpen(true)}>
+            登记执行机器
+          </Button>
+        </EmptyState>
       ) : filtered.length === 0 ? (
         <EmptyState title="无匹配执行机器" hint="调整搜索词/类型筛选，或清除筛选查看全部" />
       ) : (
