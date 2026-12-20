@@ -22,6 +22,7 @@ import type { TestLLMView, LLMRolesView, LLMSettingsView } from '../../../types/
 import { errMsg } from '../../../api/client';
 import { ModelPolicyCard } from '../ModelPolicyCard';
 import { FieldLabel, SettingCard, SettingsSaveBar } from '../ui';
+import { EmptyState } from '../../shared/StateViews';
 import { FIELD_TIP, PLATFORM_FOOTNOTE } from './constants';
 
 // 档案编辑行：提交载荷 + 掩码态 + 新建标记（新档桉名可填，既有档案名=ID 禁改）。
@@ -213,11 +214,15 @@ export function LlmPane() {
         desc="每个档案 = 一套 OpenAI 兼容端点 + 模型 + 密钥；档案名是角色分配的引用键，创建后不可改名。"
       >
         {rows.length === 0 && (
-          <div className="settings-pane-empty">
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              还没有模型档案。添加一个档案并配置端点/模型/密钥后，保存即热切换到真实模型。
-            </Typography.Text>
-          </div>
+          <EmptyState
+            size="compact"
+            title="还没有模型档案"
+            steps={[
+              { title: '添加档案', text: '填名称 + OpenAI 兼容端点/模型/密钥，保存即测活' },
+              { title: '分配角色', text: '档案名被角色分配引用；决策/执行/嵌入各取所需' },
+              { title: '热切换', text: '保存后立即生效，无需重启，会话下一轮即用新模型' },
+            ]}
+          />
         )}
         {rows.map((row, idx) => (
           <div key={row._id} className="llm-profile-card">
