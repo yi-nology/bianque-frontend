@@ -7,7 +7,7 @@ const report = {
   generated_at: '2026-12-20T10:00:00Z',
   daily: [{ date: '2026-12-19', sessions: 3, failed: 1, duration_min: 4.2, prompt_tokens: 100, completion_tokens: 50, cost_usd: 0.123 }],
   by_creator: [{ creator: 'alice', sessions: 3, prompt_tokens: 100, completion_tokens: 50, cost_usd: 0.123 }],
-  by_model: [{ model: 'gpt-x', calls: 5, avg_ms: 900, prompt_tokens: 100, completion_tokens: 50, cost_usd: 0.123 }],
+  by_model: [{ model: 'gpt-x', calls: 5, avg_ms: 900, prompt_tokens: 100, completion_tokens: 50, cost_usd: 0.123, unpriced_calls: 0 }],
   by_team: [],
   unpriced_calls: 2,
 };

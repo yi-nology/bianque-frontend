@@ -3,7 +3,10 @@
 // 全量挂载首屏 JS 执行与 reflow 成本高；below-fold 卡片挂占位骨架，滚动到才真挂载。
 //
 // 挂载后保持挂载（不卸载）——统计页滚动往返不重复取数；未入过视口则一直占位。
+// 挂载时内置卡片级 ErrorBoundary（scope=timeline）：单卡运行期抛错降级为卡片内
+// 错误面板（重试/回总览双出口），不白屏整页总览——R8 错误恢复面。
 import { useEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from '../shared/ErrorBoundary';
 
 export function LazyMount(props: { minHeight: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -30,7 +33,8 @@ export function LazyMount(props: { minHeight: number; children: React.ReactNode 
     return () => io.disconnect();
   }, []);
 
-  if (inView) return <>{props.children}</>;
+  // 挂载即入边界：单卡崩溃只降级本卡，重试=清错原地重渲（LazyMount 不卸载语义不变）
+  if (inView) return <ErrorBoundary scope="timeline">{props.children}</ErrorBoundary>;
   return (
     <div ref={ref} style={{ minHeight: props.minHeight }} className="bq-lazy-placeholder">
       <div style={{ height: 8 }} />
