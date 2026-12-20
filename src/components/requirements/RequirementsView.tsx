@@ -26,6 +26,7 @@ import { usePersistedState } from '../../hooks/usePersistedState';
 import { EmptyState, ErrorState } from '../shared/StateViews';
 import { SessionStatusTag } from '../shared/StatusTag';
 import { useAssetNav } from '../../store/assetNavStore';
+import { useComposerDraftStore } from '../../store/composerDraftStore';
 import { useSessionWatch } from '../../hooks/useSessionWatch';
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
@@ -86,6 +87,7 @@ function toServerOpts(f: Filters, cursor?: string, limit = 50): ListRequirements
 export function RequirementsView() {
   const { message, modal } = AntApp.useApp();
   const openSession = useAssetNav((s) => s.openSession);
+  const openWelcome = useAssetNav((s) => s.openWelcome);
   const [rows, setRows] = useState<RequirementView[]>([]);
   const [next, setNext] = useState('');
   const [loading, setLoading] = useState(false);
@@ -844,7 +846,24 @@ export function RequirementsView() {
                 <Button type="primary" onClick={() => void doLink()}>关联</Button>
               </Space.Compact>
             </div>
-            <Space>
+            <Space wrap>
+              {/* AI 澄清快捷入口（LoopForge issue-drawer /chat-clarify 对位，轻量形态）：
+                  需求上下文预填进欢迎台输入条（composerDraftStore 单源），澄清对话走
+                  既有会话管线（意图路由/专家选择/审批面全部继承），不在抽屉里再造第二套对话流。 */}
+              <Button
+                onClick={() => {
+                  if (!detail) return;
+                  const desc = detail.source_ref?.trim();
+                  useComposerDraftStore.getState().setDraft(
+                    `关于需求 #${detail.requirement_id}「${detail.title}」发起澄清${desc ? `（背景：${desc.slice(0, 120)}${desc.length > 120 ? '…' : ''}）` : ''}：`,
+                    'quick',
+                  );
+                  openWelcome();
+                  closeDetail();
+                }}
+              >
+                AI 澄清
+              </Button>
               <Button onClick={() => openEdit()}>编辑</Button>
               <Button
                 onClick={() => {
