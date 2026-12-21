@@ -39,6 +39,8 @@ vi.mock('../../api/sessions', async (importOriginal) => {
 import { listRequirements, getRequirementBoard, getRequirement, createRequirement, updateRequirement, dispatchRequirement, deleteRequirement } from '../../api/requirements';
 import { getSession } from '../../api/sessions';
 import { useSessionStore } from '../../store/sessionStore';
+import { useComposerDraftStore } from '../../store/composerDraftStore';
+import { useAssetNav } from '../../store/assetNavStore';
 import { RequirementsView } from './RequirementsView';
 
 const mockList = vi.mocked(listRequirements);
@@ -186,6 +188,20 @@ describe('RequirementsView 新建需求（M2c 走查修复）', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('需求 #7')).toBeTruthy());
     expect(mockGetReq).toHaveBeenCalledWith(7);
+  });
+
+  it('AI 澄清入口：抽屉点击预填 composer 草稿（含需求上下文）并回欢迎台', async () => {
+    mockGetReq.mockResolvedValue(row({ requirement_id: 7 }) as never);
+    window.location.hash = '#/requirements/7';
+    useComposerDraftStore.getState().consume();
+    renderPage();
+    await waitFor(() => expect(screen.getByText('AI 澄清')).toBeTruthy());
+    fireEvent.click(screen.getByText('AI 澄清'));
+    const draft = useComposerDraftStore.getState().draft;
+    expect(draft).toContain('需求 #7');
+    expect(draft).toContain('磁盘告警复盘');
+    // openWelcome 回会话页空态（view=sessions）
+    expect(useAssetNav.getState().view).toBe('sessions');
   });
 
   it('点标题打开详情写 hash；关闭抽屉回列表 hash', async () => {
